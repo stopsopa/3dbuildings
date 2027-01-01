@@ -34,6 +34,7 @@ export type PlanContent = {
   walls: readonly PlannedWall[];
   openings: readonly PlacedInWall[];
   stairs: SceneDescription["stairs"];
+  furniture: SceneDescription["furniture"];
   /** rooms and openings left out because of a building problem */
   broken: ReadonlySet<string>;
   selection: Selection | null;
@@ -612,6 +613,27 @@ export function createPlanView(
             "data-testid": `plan-railing:${id}`,
           }),
         ),
+      ...[...content.furniture]
+        .filter(({ level: own }) => own.id === levelId)
+        // big ones first, so that a cat on a rug is seen and can be taken
+        .sort((a, b) => b.size.width * b.size.depth - a.size.width * a.size.depth)
+        .flatMap(({ item: { id }, outline }) => {
+          const [a, b, c, d] = outline as [Point, Point, Point, Point];
+          const chosen = selection?.kind === "furniture" && selection.furnitureId === id;
+          const to = (from: Point, end: Point, share: number) => ({
+            x: from.x + (end.x - from.x) * share,
+            z: from.z + (end.z - from.z) * share,
+          });
+          return [
+            svg("polygon", {
+              class: `dh-furniture${chosen ? " dh-selected" : ""}${broken.has(id) ? " dh-broken" : ""}`,
+              "data-testid": `plan-furniture:${id}`,
+              points: list(outline),
+            }),
+            // a line along its front
+            svg("polyline", { class: "dh-front", points: list([to(a, b, 0.12), to(d, c, 0.12)]) }),
+          ];
+        }),
       ...openings
         .filter(({ wall }) => wall.level === levelId)
         .map((placed) =>

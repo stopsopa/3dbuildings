@@ -60,6 +60,10 @@ export const SLOTS = {
   "interior.floor": "#cfae86",
   "interior.ceiling": "#fbf9f5",
   "interior.stairs": "#b98f63",
+  /** everything in the rooms: flat colours chosen by the user */
+  furniture: "#e3d3ba",
+  /** shines like glass, nothing is seen through it */
+  mirror: "#cfdbe2",
   /** engine-owned, used only by the editor: what is selected, what is being edited, what is not */
   selection: "#1a73e8",
   "selection.soft": "#a8c7fa",
@@ -80,6 +84,8 @@ export const ENGINE_SLOTS = [
   "interior.floor",
   "interior.ceiling",
   "interior.stairs",
+  "furniture",
+  "mirror",
   "selection",
   "selection.soft",
   "faded",

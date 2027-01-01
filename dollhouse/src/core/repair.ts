@@ -59,6 +59,7 @@ export function repairDesign(
       [holder, prefix],
       ...outline.map((corner): [Document, string] => [corner, "v"]),
     ]),
+    ...listOf(design["furniture"]).map((item): [Document, string] => [item, "furniture"]),
     ...listOf(design["openings"]).map((opening): [Document, string] => [opening, "opening"]),
     ...listOf(site["fences"]).flatMap((fence): [Document, string][] => [
       [fence, "fence"],
@@ -104,6 +105,15 @@ export function repairDesign(
           const length = Math.hypot(to.x - from.x, to.z - from.z);
           host["edgeId"] = corners[(index + 1) % corners.length]?.["id"];
           opening["offset"] = snap(length - Number(opening["offset"]) - Number(opening["width"]));
+        }
+      }
+      for (const item of listOf(design["furniture"])) {
+        const place = isDocument(item["place"]) ? item["place"] : {};
+        const index = corners.findIndex(({ id }) => id === place["edgeId"]);
+        const [from, to] = [points[index], points[(index + 1) % points.length]];
+        if (item["roomId"] === room["id"] && from && to) {
+          place["edgeId"] = corners[(index + 1) % corners.length]?.["id"];
+          place["offset"] = snap(Math.hypot(to.x - from.x, to.z - from.z) - Number(place["offset"]));
         }
       }
       room["footprint"] = [...corners].reverse();
@@ -160,6 +170,16 @@ export function repairDesign(
   if (kept.length < openings.length) {
     design["openings"] = kept;
     changes.push(`${openings.length - kept.length} doors or windows of walls which do not exist were dropped`);
+  }
+  const furniture = listOf(design["furniture"]);
+  const housed = furniture.filter(({ roomId, place }) => {
+    const room = rooms.find(({ id }) => id === roomId);
+    const edgeId = isDocument(place) ? place["edgeId"] : undefined;
+    return room && (edgeId === undefined || listOf(room["footprint"]).some(({ id }) => id === edgeId));
+  });
+  if (housed.length < furniture.length) {
+    design["furniture"] = housed;
+    changes.push(`${furniture.length - housed.length} pieces of furniture in rooms which do not exist were dropped`);
   }
   return { design, changes };
 }

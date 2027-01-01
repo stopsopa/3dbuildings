@@ -3,12 +3,29 @@ import type { Runtime } from "../plugin-api/index.ts";
 import doorPanelRuntimeTs from "./door/panel/runtime.ts";
 import fenceTimberPanelRuntimeTs from "./fence/timber-panel/runtime.ts";
 import frameUpvcWhiteRuntimeTs from "./frame/upvc-white/runtime.ts";
+import furnitureBathRuntimeTs from "./furniture/bath/runtime.ts";
+import furnitureBedRuntimeTs from "./furniture/bed/runtime.ts";
+import furnitureBookshelfRuntimeTs from "./furniture/bookshelf/runtime.ts";
+import furnitureChairRuntimeTs from "./furniture/chair/runtime.ts";
+import furnitureFireplaceRuntimeTs from "./furniture/fireplace/runtime.ts";
+import furnitureKitchenRunRuntimeTs from "./furniture/kitchen-run/runtime.ts";
+import furnitureMirrorRuntimeTs from "./furniture/mirror/runtime.ts";
+import furniturePictureRuntimeTs from "./furniture/picture/runtime.ts";
+import furnitureRugRuntimeTs from "./furniture/rug/runtime.ts";
+import furnitureSofaRuntimeTs from "./furniture/sofa/runtime.ts";
+import furnitureTableRuntimeTs from "./furniture/table/runtime.ts";
+import furnitureToiletRuntimeTs from "./furniture/toilet/runtime.ts";
+import furnitureTvRuntimeTs from "./furniture/tv/runtime.ts";
+import furnitureWardrobeRuntimeTs from "./furniture/wardrobe/runtime.ts";
+import furnitureWashbasinRuntimeTs from "./furniture/washbasin/runtime.ts";
 import groundBlockPavingRuntimeTs from "./ground/block-paving/runtime.ts";
 import groundConcreteRuntimeTs from "./ground/concrete/runtime.ts";
 import groundGrassRuntimeTs from "./ground/grass/runtime.ts";
 import groundGravelRuntimeTs from "./ground/gravel/runtime.ts";
 import groundPoolRuntimeTs from "./ground/pool/runtime.ts";
 import hoseGardenRuntimeTs from "./hose/garden/runtime.ts";
+import livingCatRuntimeTs from "./living/cat/runtime.ts";
+import livingFigureRuntimeTs from "./living/figure/runtime.ts";
 import openingPassageRuntimeTs from "./opening/passage/runtime.ts";
 import propBallRuntimeTs from "./prop/ball/runtime.ts";
 import propBasketballRuntimeTs from "./prop/basketball/runtime.ts";
@@ -29,12 +46,29 @@ export const RUNTIMES: readonly Runtime[] = [
   doorPanelRuntimeTs,
   fenceTimberPanelRuntimeTs,
   frameUpvcWhiteRuntimeTs,
+  furnitureBathRuntimeTs,
+  furnitureBedRuntimeTs,
+  furnitureBookshelfRuntimeTs,
+  furnitureChairRuntimeTs,
+  furnitureFireplaceRuntimeTs,
+  furnitureKitchenRunRuntimeTs,
+  furnitureMirrorRuntimeTs,
+  furniturePictureRuntimeTs,
+  furnitureRugRuntimeTs,
+  furnitureSofaRuntimeTs,
+  furnitureTableRuntimeTs,
+  furnitureToiletRuntimeTs,
+  furnitureTvRuntimeTs,
+  furnitureWardrobeRuntimeTs,
+  furnitureWashbasinRuntimeTs,
   groundBlockPavingRuntimeTs,
   groundConcreteRuntimeTs,
   groundGrassRuntimeTs,
   groundGravelRuntimeTs,
   groundPoolRuntimeTs,
   hoseGardenRuntimeTs,
+  livingCatRuntimeTs,
+  livingFigureRuntimeTs,
   openingPassageRuntimeTs,
   propBallRuntimeTs,
   propBasketballRuntimeTs,

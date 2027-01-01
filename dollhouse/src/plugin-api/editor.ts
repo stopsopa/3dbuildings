@@ -33,7 +33,12 @@ export const color = (presets: Record<string, string> = {}) =>
     v.metadata<string, { color: true; presets: Record<string, string> }>({ color: true, presets }),
   );
 
+/** key of a picture uploaded into the project, empty = none */
+export const image = () =>
+  v.pipe(v.string(), v.regex(/^[a-zA-Z0-9._-]{0,200}$/), v.metadata<string, { image: true }>({ image: true }));
+
 export type FormField =
+  | { name: string; type: "image" }
   | { name: string; type: "number"; min: number; max: number; step: number }
   | { name: string; type: "choice"; options: string[] }
   | { name: string; type: "switch" }
@@ -46,7 +51,7 @@ type Inspectable = {
   pipe?: {
     type: string;
     requirement?: number;
-    metadata?: { step?: number; color?: boolean; presets?: Record<string, string> };
+    metadata?: { step?: number; image?: boolean; color?: boolean; presets?: Record<string, string> };
   }[];
 };
 
@@ -57,6 +62,7 @@ export function formOf(schema: ElementEditor["params"]): FormField[] {
     const limit = (type: string) => pipe.find((item) => item.type === type)?.requirement;
     const metadata = Object.assign({}, ...pipe.map((item) => item.metadata ?? {})) as {
       step?: number;
+      image?: boolean;
       color?: boolean;
       presets?: Record<string, string>;
     };
@@ -72,6 +78,9 @@ export function formOf(schema: ElementEditor["params"]): FormField[] {
     }
     if (field.type === "boolean") {
       return { name, type: "switch" };
+    }
+    if (metadata.image) {
+      return { name, type: "image" };
     }
     if (metadata.color) {
       return { name, type: "color", presets: metadata.presets ?? {} };

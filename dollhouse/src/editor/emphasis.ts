@@ -2,9 +2,7 @@
  * The 3D house as the editor shows it: what the plan is working on has to be obvious.
  *   - floors above the edited one are taken off, so its rooms are seen from above
  *   - floors below it are pale
- *   - ground of every room of the edited floor is tinted, of the selected one strongly
- *   - selected things keep their look, under a thin veil
- *   - walls of the selected room are coloured. A selected wall is coloured inside and on top, outside it shows its material
+ *   - what is selected (room, wall, thing) keeps its look, under a thin veil and with its edges drawn
  * Only surfaces are renamed, geometry stays what the core made.
  */
 import type { SceneDescription } from "../core/build.ts";
@@ -49,6 +47,7 @@ export function emphasize(
       (selection?.kind === "ground" && part.entityId === selection.groundId) ||
       (selection?.kind === "fence" && part.entityId === selection.fenceId) ||
       (selection?.kind === "prop" && part.entityId === selection.propId) ||
+      (selection?.kind === "furniture" && part.entityId === selection.furnitureId) ||
       (selection?.kind === "pipe" && part.kind === "pipe" && part.label.endsWith(`/${selection.pipeId}`)) ||
       (selection?.kind === "chimney" && part.entityId === selection.chimneyId);
     const owner =
@@ -77,24 +76,15 @@ export function emphasize(
       return [part];
     }
     if (part.kind === "slab" && part.level === levelId) {
-      // the real floor is coloured, so holes for stairs stay holes
-      const slot: SlotName = part.entityId === selection?.roomId ? "selection" : "selection.soft";
-      const groups = part.groups.map((group) => (group.slot === "interior.floor" ? { ...group, slot } : group));
-      return [{ ...part, groups }];
+      // floor, wallpaper: what is being chosen has to be seen
+      return [part.entityId === selection?.roomId && selection.kind === "room" ? mark(part) : part];
     }
-    const ofRoom = edges.some(({ roomId }) => roomId === selection?.roomId);
+    const ofRoom = selection?.kind === "room" && edges.some(({ roomId }) => roomId === selection.roomId);
     const ofWall =
       selection?.kind === "wall" &&
       edges.some(({ roomId, edgeId }) => roomId === selection.roomId && edgeId === selection.edgeId);
-    if (ofWall) {
-      // outside keeps its material, otherwise nobody sees what choosing another one does
-      const groups = part.groups.map((group) =>
-        group.slot.startsWith("wall.exterior.") ? group : { ...group, slot: "selection" as const },
-      );
-      return [{ ...part, groups }];
-    }
-    if (ofRoom) {
-      return [withSlot(part, "selection.soft")];
+    if (ofWall || ofRoom) {
+      return [mark(part)];
     }
     return [elevation < edited.elevation && !all ? withSlot(part, "faded") : part];
   });

@@ -48,6 +48,18 @@ function clockwise(design: Design): Design {
   return {
     ...design,
     openings: otherEnd(design),
+    furniture: design.furniture.map((item) => {
+      const { place } = item;
+      const room = design.rooms.find(({ id }) => id === item.roomId);
+      const index = "edgeId" in place ? (room?.footprint.findIndex(({ id }) => id === place.edgeId) ?? -1) : -1;
+      const [from, to] = [room?.footprint[index], room?.footprint[(index + 1) % (room?.footprint.length ?? 1)]];
+      return "edgeId" in place && from && to
+        ? {
+            ...item,
+            place: { ...place, edgeId: to.id, offset: snap(Math.hypot(to.x - from.x, to.z - from.z) - place.offset) },
+          }
+        : item;
+    }),
     roofs: design.roofs.map((roof) => ({
       ...turnedRoof(roof, roof.footprint),
       footprint: turn(roof.footprint),
@@ -108,7 +120,8 @@ describe("repairDesign", () => {
     (broken.rooms[1] as { id: string }).id = "room-3";
     (broken.rooms[2] as { walls: Record<string, unknown> }).walls["nowhere"] = { kind: "low" };
     const { design: repaired, changes } = repairDesign(broken, createSequentialIds);
-    assert.strictEqual(changes.length, 4);
+    // the fifth: furniture of the room which got another name
+    assert.strictEqual(changes.length, 5, changes.join("; "));
     assert.ok(validateDesign(repaired).ok);
   });
 

@@ -520,6 +520,73 @@ test("tour-08: roofs over rooms, hip, chimney, window, glass, porch, slope by ha
   await shot("whole");
 });
 
+test("tour-10: wallpaper, floor, sofa, picture, kitchen, cat, person, chimney", async ({ page }, info) => {
+  test.slow();
+  await page.goto("/tour/10");
+  const plan = page.getByTestId("plan");
+  const done = (name: string) => expect(page.getByTestId(`try-${name}`)).toHaveClass("done");
+  const shot = async (name: string) => {
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: info.outputPath(`${name}.png`) });
+  };
+  await expectHouse(page);
+  const living = await boxOf(page.getByTestId("plan-room:room-1"));
+  const bedroom = await boxOf(page.getByTestId("plan-room:room-3"));
+  const inside = (room: typeof living, x: number, y: number) =>
+    [room.x + x * room.width, room.y + y * room.height] as const;
+  const put = async (type: string, room: typeof living, x: number, y: number) => {
+    await page.getByTestId(`furniture:${type}`).click();
+    await page.mouse.move(...inside(room, x, y), { steps: 3 });
+    await page.mouse.click(...inside(room, x, y));
+  };
+  await page.mouse.click(...inside(living, 0.75, 0.35));
+  await page.getByTestId("finish-pattern:stripes").check();
+  await page.getByTestId("finish-second-sage").click();
+  await done("finish");
+  await page.getByTestId("floor-type:carpet").check();
+  await done("floors");
+  await shot("finishes");
+  await put("furniture.sofa", living, 0.78, 0.88);
+  await done("sofa");
+  await put("furniture.picture", living, 0.8, 0.96);
+  await done("picture");
+  await put("furniture.fireplace", living, 0.55, 0.06);
+  await page.getByTestId("chimney-above").click();
+  await done("fire");
+  await page.getByTestId("levels").locator("li").last().click();
+  await put("living.cat", bedroom, 0.5, 0.5);
+  await done("cat");
+  await put("furniture.bed", bedroom, 0.25, 0.6);
+  await put("furniture.wardrobe", bedroom, 0.8, 0.9);
+  await put("living.figure", bedroom, 0.6, 0.35);
+  await done("person");
+  await page.locator('[data-testid^="plan-furniture:furniture-1"]').first().click();
+  await page.getByTestId("param-length").fill("3.6");
+  await done("kitchen");
+  await page.getByTestId("view-house").click();
+  await shot("house");
+  await plan.waitFor({ state: "hidden" });
+});
+
+test("inside of the family house, floor by floor", async ({ page }, info) => {
+  await page.goto("/viewer?project=example-family-house");
+  const canvas = await expectHouse(page);
+  await page.waitForLoadState("networkidle");
+  await canvas.focus();
+  for (let count = 0; count < 3; count += 1) {
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("+");
+    await page.keyboard.press("+");
+  }
+  for (const name of ["first-floor", "ground-floor"]) {
+    await page.getByTestId("peel-off").click();
+    await page.waitForTimeout(1500);
+    await canvas.screenshot({ path: info.outputPath(`${name}.png`) });
+  }
+  await expect(page.getByTestId("event-log").locator("li", { hasText: "warning" })).toHaveCount(0);
+});
+
 test("tour-09: lawn, path, fence, tree, painted car, neighbour", async ({ page }, info) => {
   test.slow();
   await page.goto("/tour/09");
@@ -945,6 +1012,7 @@ for (const [name, url] of [
   ["tuner", "/tuner?project=example-family-house"],
   ["viewer", "/viewer?project=example-semi-detached"],
   ["garden", "/viewer?project=example-family-house"],
+  ["showcase-inside", "/viewer?project=tour-10"],
   ["tour-02", "/tour/02"],
   ["tour-04", "/tour/04"],
   ["tour-05", "/tour/05"],

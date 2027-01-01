@@ -4,7 +4,7 @@
  * Fences and things are put together from equal pieces. The pieces are kept beside the finished mesh, so the viewer can
  * draw many of them at once.
  */
-import type { FenceRuntime, Params } from "../../plugin-api/index.ts";
+import type { FenceRuntime, Params, PropRuntime } from "../../plugin-api/index.ts";
 import { completeParams } from "../../plugin-api/index.ts";
 import { findRuntime } from "../../plugins/registry.ts";
 import type { SlotName } from "../../theme-api/slots.ts";
@@ -160,7 +160,7 @@ function buildFence({ fence, sections, wall, house }: PlacedFence, patches: read
 }
 
 /** box of its size: for what is not installed, and until a model is loaded */
-const boxOf = (slot: SlotName, { width, depth, height }: PlacedProp["size"], color?: string): Shape =>
+export const boxOf = (slot: SlotName, { width, depth, height }: PlacedProp["size"], color?: string): Shape =>
   box(slot, [-width / 2, 0, -depth / 2], [width / 2, height, depth / 2], color);
 
 function buildProp(placed: PlacedProp): Part[] {
@@ -204,6 +204,15 @@ function playOf({ prop, size, height }: PlacedProp, params: Params): Pick<Part, 
     default:
       return {};
   }
+}
+
+/** shape of an element, kept for the next time. null = it cannot be built */
+export function builtShape(runtime: PropRuntime, params: Params, id: string): Shape | null {
+  const variant = Math.floor(randomFrom(id)() * (runtime.variants ?? 1));
+  return attempt(
+    `${keyOf(runtime.id, params)} ${variant}`,
+    () => runtime.build?.(params, randomFrom(`${runtime.id} ${variant}`)) ?? [],
+  );
 }
 
 function buildStill({ prop, size, height }: PlacedProp): Part {

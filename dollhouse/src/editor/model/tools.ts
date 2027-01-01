@@ -10,7 +10,9 @@ import { chimneyOutline } from "../../core/roof/roofs.ts";
 import type { StairsLayout } from "../../core/interior/stairs.ts";
 import type { IdGenerator } from "../../core/ids.ts";
 import { DEFAULT_FRAME } from "../../core/schema/schemas.ts";
-import type { Design, Opening, Point, Room, Stairs, Prop } from "../../core/schema/types.ts";
+import { againstWall, furnitureSize } from "../../core/interior/furnish.ts";
+import { propOutline } from "../../core/site/place.ts";
+import type { Design, Furniture, Opening, Point, Room, Stairs, Prop } from "../../core/schema/types.ts";
 import { straightened } from "./straight.ts";
 import { samePoint } from "../../core/tolerances.ts";
 import {
@@ -39,6 +41,7 @@ import type { Snapping } from "./roof-tools.ts";
 import { dragRoof, pickRoof, planeAt, snapRoof, snapToRidge, spotOnPlane } from "./roof-tools.ts";
 import { addFence, addGround, addPointAt, addProp, previewProp } from "./site-commands.ts";
 import { dragSite, HOSE, pickSite, snapSite, STREET } from "./site-tools.ts";
+import { addFurniture, dragFurniture, placeUnder, startOfFurniture } from "./furniture-commands.ts";
 import { addPipe, gutterAt, snapPipe } from "./pipe-commands.ts";
 import type { Snapped } from "./snap.ts";
 import { snapOffset, snapPoint, snapSideways, snapToWalls, toGrid } from "./snap.ts";
@@ -65,7 +68,9 @@ export type ToolName =
   | "prop"
   /** taken from the list of things */
   | "hose"
-  | "street";
+  | "street"
+  /** taken from the list of furniture */
+  | "furniture";
 
 /** which plan is shown: a floor, all roofs, or what is around the house */
 export type Layer = "floor" | "roof" | "garden";
@@ -81,6 +86,7 @@ const FLOOR_TOOLS: ToolName[] = [
   "railing",
   "porch",
   "conservatory",
+  "furniture",
 ];
 /** each plan has its own tools */
 export const TOOLS_OF: Record<Layer, readonly ToolName[]> = {
@@ -96,6 +102,7 @@ export type ToolContext = {
   layer(): Layer;
   /** what the tool for things puts down, chosen in the catalogue */
   propType(): string;
+  furnitureType(): string;
   /** what ground is made of, null = nobody chose */
   groundType(): string | null;
   /** as it was last built */
@@ -127,7 +134,7 @@ export type Draft =
   /** piece of a wall, and how far it is to both ends of the wall */
   | { kind: "stairs"; layout: StairsLayout }
   /** chimney or window of a roof, as seen from above */
-  | { kind: "outline"; points: Point[]; prop?: Pick<Prop, "type" | "x" | "z" | "rotationDeg"> }
+  | { kind: "outline"; points: Point[]; prop?: Pick<Prop, "type" | "x" | "z" | "rotationDeg">; furniture?: Furniture }
   | { kind: "opening"; from: Point; to: Point; before: number; after: number };
 
 export interface Tool {
@@ -273,6 +280,67 @@ const finishLine =
     context.done();
     return true;
   };
+
+/** follows the pointer inside of rooms and clicks to their walls */
+function createFurnitureTool(context: ToolContext): Tool {
+  let rotationDeg = 0;
+  let pointer: Point | null = null;
+  const where = () =>
+    pointer &&
+    placeUnder(
+      context.design(),
+      context.walls(),
+      context.levelId(),
+      startOfFurniture(context.furnitureType()),
+      pointer,
+      { rotationDeg },
+      snappingOf(context),
+    );
+  return {
+    down(point) {
+      pointer = point;
+      const place = where();
+      if (place) {
+        const added = addFurniture(context.design(), context.ids, startOfFurniture(context.furnitureType()), place);
+        context.apply(added.design);
+        context.select({ kind: "furniture", roomId: null, furnitureId: added.furnitureId });
+        context.done();
+      }
+    },
+    move(point) {
+      pointer = point;
+    },
+    up() {},
+    finish: () => false,
+    cancel() {
+      const had = pointer !== null;
+      pointer = null;
+      return had;
+    },
+    progress: () => ({ placed: 0, dragging: false }),
+    reset() {
+      pointer = null;
+    },
+    turn() {
+      rotationDeg = (rotationDeg + 90) % 360;
+    },
+    draft() {
+      const place = where();
+      if (!place) {
+        return null;
+      }
+      const item: Furniture = { id: "draft", ...startOfFurniture(context.furnitureType()), ...place };
+      const room = context.design().rooms.find(({ id }) => id === place.roomId);
+      const size = furnitureSize(item);
+      const spot =
+        room && "edgeId" in place.place
+          ? againstWall(context.design(), context.walls(), room, place.place.edgeId, place.place.offset, size.depth)
+          : null;
+      const at = spot ? { ...spot, rotationDeg: spot.turnDeg } : "x" in place.place ? place.place : null;
+      return at ? { kind: "outline", points: propOutline(at, size), furniture: item } : null;
+    },
+  };
+}
 
 /** tree, car: its outline follows the pointer, a click puts it there */
 function createPropTool(context: ToolContext): Tool {
@@ -839,6 +907,10 @@ function createSelectTool(context: ToolContext): Tool {
       const moved = stairs && placeStairs(context, { ...stairs, x: stairs.x + by.x, z: stairs.z + by.z }, design);
       return moved ? updateStairs(design, moved.id, moved) : design;
     }
+    if (selection?.kind === "furniture") {
+      const { furnitureId } = selection;
+      return dragFurniture(design, context.walls(), context.levelId(), furnitureId, from, pointer, snappingOf(context));
+    }
     if (selection?.kind === "railing") {
       const lead = design.railings.find(({ id }) => id === selection.railingId)?.path[0];
       const by = subtract(pointer, from);
@@ -901,7 +973,15 @@ function createSelectTool(context: ToolContext): Tool {
           ? pickRoof(context.design(), context.scene(), pointer, context.reach(), before)
           : context.layer() === "garden"
             ? pickSite(context.design(), pointer, context.reach(), before)
-            : pick(context.design(), context.levelId(), pointer, context.reach(), before?.roomId ?? null, before);
+            : pick(
+                context.design(),
+                context.levelId(),
+                pointer,
+                context.reach(),
+                before?.roomId ?? null,
+                before,
+                context.scene().furniture,
+              );
       context.select(selection);
       lastDrag += 1;
       drag = { from: pointer, design: context.design(), selection, merge: `drag-${lastDrag}`, moved: false };
@@ -1008,6 +1088,8 @@ export function createTool(name: ToolName, context: ToolContext): Tool {
       return createPathTool(context, false, finishLine(STREET));
     case "prop":
       return createPropTool(context);
+    case "furniture":
+      return createFurnitureTool(context);
     case "plane":
       return createPathTool(context, true, finishPlane);
     case "pipe":

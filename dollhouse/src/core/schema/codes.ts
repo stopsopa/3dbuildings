@@ -25,6 +25,7 @@ export const DESIGN_CODES = {
   "roof-too-flat-or-steep": "problem",
   "roof-eaves-differ": "problem",
   "chimney-beside-roof": "problem",
+  "furniture-outside": "problem",
   "unknown-plugin": "problem",
 } as const satisfies Record<string, Finding["level"]>;
 

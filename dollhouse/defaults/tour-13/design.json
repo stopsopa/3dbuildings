@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "meta": {},
   "walls": {
     "exteriorThickness": 0.3,
@@ -48,7 +48,25 @@
           "z": 0
         }
       ],
-      "walls": {}
+      "walls": {
+        "v-2": {
+          "kind": "full",
+          "finish": {
+            "color": "#fbf9f5",
+            "pattern": "stripes",
+            "second": "#b9ccb4"
+          }
+        }
+      },
+      "interior": {
+        "walls": {
+          "color": "#f6f1e7"
+        },
+        "floor": {
+          "type": "boards",
+          "color": "#cfae86"
+        }
+      }
     },
     {
       "id": "room-2",
@@ -76,7 +94,16 @@
           "z": 0
         }
       ],
-      "walls": {}
+      "walls": {},
+      "interior": {
+        "walls": {
+          "color": "#f6e8b8"
+        },
+        "floor": {
+          "type": "tiles",
+          "color": "#dcdcd8"
+        }
+      }
     },
     {
       "id": "room-3",
@@ -104,7 +131,16 @@
           "z": 5
         }
       ],
-      "walls": {}
+      "walls": {},
+      "interior": {
+        "walls": {
+          "color": "#fbf9f5"
+        },
+        "floor": {
+          "type": "tiles",
+          "color": "#e3d3ba"
+        }
+      }
     },
     {
       "id": "room-4",
@@ -141,6 +177,15 @@
           "kind": "full",
           "texture": "secondary"
         }
+      },
+      "interior": {
+        "walls": {
+          "color": "#b9ccb4"
+        },
+        "floor": {
+          "type": "boards",
+          "color": "#8f6a4c"
+        }
       }
     },
     {
@@ -169,7 +214,25 @@
           "z": 0
         }
       ],
-      "walls": {}
+      "walls": {
+        "v-20": {
+          "kind": "full",
+          "finish": {
+            "color": "#fbf9f5",
+            "pattern": "floral",
+            "second": "#c6b8da"
+          }
+        }
+      },
+      "interior": {
+        "walls": {
+          "color": "#ddd5ea"
+        },
+        "floor": {
+          "type": "carpet",
+          "color": "#e3d3ba"
+        }
+      }
     },
     {
       "id": "room-6",
@@ -197,7 +260,16 @@
           "z": 0
         }
       ],
-      "walls": {}
+      "walls": {},
+      "interior": {
+        "walls": {
+          "color": "#cfe2f0"
+        },
+        "floor": {
+          "type": "tiles",
+          "color": "#fbf9f5"
+        }
+      }
     },
     {
       "id": "room-7",
@@ -225,7 +297,18 @@
           "z": 0
         }
       ],
-      "walls": {}
+      "walls": {},
+      "interior": {
+        "walls": {
+          "color": "#fbf9f5",
+          "pattern": "dots",
+          "second": "#f7d7bd"
+        },
+        "floor": {
+          "type": "carpet",
+          "color": "#d2e8da"
+        }
+      }
     },
     {
       "id": "room-8",
@@ -290,6 +373,377 @@
           "kind": "low",
           "height": 0.9
         }
+      }
+    }
+  ],
+  "furniture": [
+    {
+      "id": "furniture-1",
+      "roomId": "room-1",
+      "type": "furniture.rug",
+      "place": {
+        "x": 4.4,
+        "z": 2.5,
+        "rotationDeg": 0
+      },
+      "pluginVersion": 1,
+      "params": {
+        "depth": 1.7,
+        "width": 2.4
+      }
+    },
+    {
+      "id": "furniture-10",
+      "roomId": "room-2",
+      "type": "furniture.chair",
+      "place": {
+        "x": 7.95,
+        "z": 2.72,
+        "rotationDeg": 180
+      },
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "furniture-11",
+      "roomId": "room-2",
+      "type": "furniture.chair",
+      "place": {
+        "x": 8.65,
+        "z": 2.72,
+        "rotationDeg": 180
+      },
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "furniture-12",
+      "roomId": "room-2",
+      "type": "furniture.chair",
+      "place": {
+        "x": 7.95,
+        "z": 3.88,
+        "rotationDeg": 0
+      },
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "furniture-13",
+      "roomId": "room-2",
+      "type": "furniture.chair",
+      "place": {
+        "x": 8.65,
+        "z": 3.88,
+        "rotationDeg": 0
+      },
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "furniture-14",
+      "roomId": "room-4",
+      "type": "furniture.table",
+      "place": {
+        "x": 4.6,
+        "z": 5.45,
+        "rotationDeg": 0
+      },
+      "pluginVersion": 1,
+      "params": {
+        "color": "#8f6a4c",
+        "depth": 0.7,
+        "width": 1.3
+      }
+    },
+    {
+      "id": "furniture-15",
+      "roomId": "room-4",
+      "type": "furniture.chair",
+      "place": {
+        "x": 4.6,
+        "z": 6.05,
+        "rotationDeg": 0
+      },
+      "pluginVersion": 1,
+      "params": {
+        "seat": "#cf9f86"
+      }
+    },
+    {
+      "id": "furniture-16",
+      "roomId": "room-4",
+      "type": "furniture.bookshelf",
+      "place": {
+        "x": 3.21,
+        "z": 8.2,
+        "rotationDeg": 90
+      },
+      "pluginVersion": 1,
+      "params": {
+        "height": 2.2
+      }
+    },
+    {
+      "id": "furniture-17",
+      "roomId": "room-3",
+      "type": "furniture.mirror",
+      "place": {
+        "edgeId": "v-9",
+        "offset": 0.9,
+        "up": 0.5
+      },
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "furniture-18",
+      "roomId": "room-5",
+      "type": "furniture.bed",
+      "place": {
+        "x": 2.9,
+        "z": 1.21,
+        "rotationDeg": 180
+      },
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "furniture-19",
+      "roomId": "room-5",
+      "type": "furniture.wardrobe",
+      "place": {
+        "x": 4.63,
+        "z": 4.15,
+        "rotationDeg": 270
+      },
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "furniture-2",
+      "roomId": "room-1",
+      "type": "furniture.sofa",
+      "place": {
+        "x": 4.5,
+        "z": 4.48,
+        "rotationDeg": 0
+      },
+      "pluginVersion": 1,
+      "params": {
+        "seats": "3"
+      }
+    },
+    {
+      "id": "furniture-20",
+      "roomId": "room-5",
+      "type": "living.cat",
+      "place": {
+        "x": 3.3,
+        "z": 1.7,
+        "rotationDeg": 30,
+        "up": 0.59
+      },
+      "pluginVersion": 1,
+      "params": {
+        "coat": "grey",
+        "pose": "lying"
+      }
+    },
+    {
+      "id": "furniture-21",
+      "roomId": "room-6",
+      "type": "furniture.bath",
+      "place": {
+        "x": 6,
+        "z": 0.54,
+        "rotationDeg": 180
+      },
+      "pluginVersion": 1,
+      "params": {
+        "length": 1.7
+      }
+    },
+    {
+      "id": "furniture-22",
+      "roomId": "room-6",
+      "type": "furniture.toilet",
+      "place": {
+        "x": 6.6,
+        "z": 2.2,
+        "rotationDeg": 270
+      },
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "furniture-23",
+      "roomId": "room-6",
+      "type": "furniture.washbasin",
+      "place": {
+        "x": 6.7,
+        "z": 3.4,
+        "rotationDeg": 270
+      },
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "furniture-24",
+      "roomId": "room-7",
+      "type": "furniture.bed",
+      "place": {
+        "x": 7.6,
+        "z": 1.21,
+        "rotationDeg": 180
+      },
+      "pluginVersion": 1,
+      "params": {
+        "cover": "#f6e8b8",
+        "size": "single"
+      }
+    },
+    {
+      "id": "furniture-25",
+      "roomId": "room-7",
+      "type": "furniture.wardrobe",
+      "place": {
+        "x": 7.37,
+        "z": 4.2,
+        "rotationDeg": 90
+      },
+      "pluginVersion": 1,
+      "params": {
+        "doors": 2,
+        "front": "#f7d7bd",
+        "height": 1.4
+      }
+    },
+    {
+      "id": "furniture-26",
+      "roomId": "room-7",
+      "type": "furniture.rug",
+      "place": {
+        "x": 8.9,
+        "z": 3.2,
+        "rotationDeg": 0
+      },
+      "pluginVersion": 1,
+      "params": {
+        "color": "#cfe2f0",
+        "shape": "round",
+        "width": 1.5
+      }
+    },
+    {
+      "id": "furniture-27",
+      "roomId": "room-7",
+      "type": "living.figure",
+      "place": {
+        "x": 8.9,
+        "z": 3.2,
+        "rotationDeg": 200,
+        "up": 0.02
+      },
+      "pluginVersion": 1,
+      "params": {
+        "height": 1.2,
+        "pose": "walking"
+      }
+    },
+    {
+      "id": "furniture-3",
+      "roomId": "room-1",
+      "type": "furniture.tv",
+      "place": {
+        "x": 4.6,
+        "z": 0.37,
+        "rotationDeg": 180
+      },
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "furniture-4",
+      "roomId": "room-1",
+      "type": "furniture.bookshelf",
+      "place": {
+        "x": 0.31,
+        "z": 4.2,
+        "rotationDeg": 90
+      },
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "furniture-5",
+      "roomId": "room-1",
+      "type": "furniture.fireplace",
+      "place": {
+        "x": 1.1,
+        "z": 0.41,
+        "rotationDeg": 180
+      },
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "furniture-6",
+      "roomId": "room-1",
+      "type": "furniture.picture",
+      "place": {
+        "edgeId": "v-2",
+        "offset": 4.5,
+        "up": 1.25
+      },
+      "pluginVersion": 1,
+      "params": {
+        "height": 0.7,
+        "width": 1.1
+      }
+    },
+    {
+      "id": "furniture-7",
+      "roomId": "room-1",
+      "type": "living.cat",
+      "place": {
+        "x": 4,
+        "z": 2.5,
+        "rotationDeg": 200,
+        "up": 0.02
+      },
+      "pluginVersion": 1,
+      "params": {
+        "pose": "lying"
+      }
+    },
+    {
+      "id": "furniture-8",
+      "roomId": "room-2",
+      "type": "furniture.kitchen-run",
+      "place": {
+        "x": 8,
+        "z": 0.48,
+        "rotationDeg": 180
+      },
+      "pluginVersion": 1,
+      "params": {
+        "length": 3.6
+      }
+    },
+    {
+      "id": "furniture-9",
+      "roomId": "room-2",
+      "type": "furniture.table",
+      "place": {
+        "x": 8.3,
+        "z": 3.3,
+        "rotationDeg": 0
+      },
+      "pluginVersion": 1,
+      "params": {
+        "depth": 0.8,
+        "width": 1.4
       }
     }
   ],

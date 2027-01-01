@@ -8,8 +8,8 @@ import type { Config, ConfigLayer, ResolvedConfig } from "./types.ts";
 export const DEFAULT_CONFIG: ResolvedConfig = {
   view: { azimuthDeg: 145, elevationDeg: 25, distance: 1, targetOffset: [0, 0, 0], frame: "house" },
   responsive: { fit: "contain", padding: 0.08 },
-  quality: { tier: "auto", maxPixelRatio: 2 },
-  interior: { peel: { start: 0, control: "stepper", animate: true } },
+  quality: { tier: "auto", maxPixelRatio: 2, adaptive: true },
+  interior: { peel: { start: 0, control: "stepper", animate: true }, showWhenClosed: true },
   openings: { click: true },
   things: { play: true },
   motion: { autoRotate: { enabled: false, delaySec: 5, speedDegPerSec: 6, direction: "ccw" } },

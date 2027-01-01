@@ -66,6 +66,20 @@ export function tickChange(action: string, design: Design): string[] {
     ...(design.site.fences.some(({ type }) => type === "hose.garden") ? ["hose"] : []),
     ...(design.site.fences.some(({ type }) => type.startsWith("street.")) ? ["street"] : []),
     ...(design.rooms.some(({ ghost }) => ghost) ? ["neighbour"] : []),
+    ...(design.rooms.some(
+      ({ interior, walls: own }) => interior?.walls ?? Object.values(own).some(({ finish }) => finish),
+    )
+      ? ["finish"]
+      : []),
+    ...(design.rooms.some(({ interior }) => interior?.floor) ? ["floors"] : []),
+    ...(design.furniture.some(({ type }) => type === "furniture.sofa") ? ["sofa"] : []),
+    ...(design.furniture.some(({ type }) => type === "furniture.picture") ? ["picture"] : []),
+    ...(design.furniture.some(({ params }) => Number(params["length"] ?? 0) > 3) ? ["kitchen"] : []),
+    ...(design.furniture.filter(({ type }) => type === "living.cat").length > 1 ? ["cat"] : []),
+    ...(design.furniture.some(({ type }) => type === "living.figure") ? ["person"] : []),
+    ...(design.chimneys.length > 0 && design.furniture.some(({ type }) => type === "furniture.fireplace")
+      ? ["fire"]
+      : []),
     ...(problems.length > 0 ? ["problem"] : []),
   ];
 }

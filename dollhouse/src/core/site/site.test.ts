@@ -166,7 +166,9 @@ describe("fences and things", () => {
   it("showcase has every element there is", () => {
     const used = new Set([
       ...showcase.openings.flatMap(({ type, frame }) => [type, frame]),
-      ...[...showcase.site.ground, ...showcase.site.fences, ...showcase.site.props].map(({ type }) => type),
+      ...[...showcase.site.ground, ...showcase.site.fences, ...showcase.site.props, ...showcase.furniture].map(
+        ({ type }) => type,
+      ),
     ]);
     assert.deepStrictEqual(
       RUNTIMES.map(({ id }) => id).filter((id) => !used.has(id)),
@@ -202,7 +204,9 @@ describe("models", () => {
   });
 
   it("doors of a car are parts of their own, which turn outwards on their hinges", () => {
-    const doors = complete(buildScene(family)).parts.filter(({ label }) => label.includes("/door-"));
+    const doors = complete(buildScene(family)).parts.filter(
+      ({ label, kind }) => kind === "prop" && label.includes("/door-"),
+    );
     assert.strictEqual(doors.length, 4);
     assert.strictEqual(new Set(doors.map(({ swing }) => swing?.key)).size, 4);
     for (const [file, { leaves }] of readModels()) {
@@ -286,7 +290,13 @@ describe("budget and base", () => {
     const { parts } = complete(buildScene(family));
     const { single, repeated } = splitCopies(parts);
     const surfaces = new Set(
-      single.flatMap(({ level, roof, groups }) => groups.map(({ slot, color }) => `${level} ${roof} ${slot} ${color}`)),
+      single.flatMap(({ level, roof, inside, groups }) =>
+        groups.map(({ slot, color, look }) => {
+          // flat colours of everything inside are one mesh, see FLAT in three-backend.ts
+          const flat = look === undefined && (slot === "furniture" || slot.startsWith("interior."));
+          return `${level} ${roof} ${inside} ${flat ? "flat" : `${slot} ${color} ${look}`}`;
+        }),
+      ),
     );
     const calls = surfaces.size + repeated.reduce((sum, { shape }) => sum + shape.groups.length, 0);
     const triangles = parts.reduce((sum, { indices }) => sum + indices.length / 3, 0);

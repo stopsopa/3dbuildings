@@ -19,6 +19,23 @@ const GAP_MS = 130;
 
 /** a floor and its roof move apart */
 export const peelKey = (level: string, roof: boolean): string => (roof ? `${level} roof` : level);
+/** furniture of a floor goes with it, and may be hidden on its own */
+export const insideKey = (level: string): string => `${level} inside`;
+export const keyOfPart = ({ level, roof, inside }: { level: string; roof?: true; inside?: true }): string =>
+  inside ? insideKey(level) : peelKey(level, roof === true);
+
+/** always: seen through the windows too. Otherwise only on the floor which is open */
+export function withInside(lifts: Lifts, levels: readonly PeelLevel[], peel: number, always: boolean): Lifts {
+  const top = peelSteps(levels)[peel];
+  const open = top && !top.roof && peel > 0 ? top.level.id : null;
+  return new Map([
+    ...lifts,
+    ...levels.map(({ id }): [string, number | null] => {
+      const lift = lifts.get(id);
+      return [insideKey(id), always || id === open ? (lift ?? (lift === null ? null : 0)) : null];
+    }),
+  ]);
+}
 
 /** levels which have rooms. The lowest one always stays */
 export function peelOrder(levels: readonly PeelLevel[]): PeelLevel[] {

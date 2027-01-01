@@ -50,6 +50,8 @@ export type DrawnToy = { pose?: Pose; bend?: Bend; shape?: Shape };
 export type BackendEvents = {
   /** a texture arrived, the picture has to be drawn again */
   changed: () => void;
+  /** where a picture uploaded into the project is. null = it is not there */
+  addressOf: (assetKey: string) => string | null;
   /** something is missing, drawing goes on without it */
   problem: (code: string, message: string) => void;
 };

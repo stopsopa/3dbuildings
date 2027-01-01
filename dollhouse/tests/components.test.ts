@@ -3,6 +3,7 @@
  * (type -> save -> load -> build) without a browser. Drawing goes to the null backend.
  */
 import assert from "node:assert";
+import { File as NodeFile } from "node:buffer";
 import { readFileSync } from "node:fs";
 import { after, afterEach, before, describe, it } from "node:test";
 
@@ -13,6 +14,7 @@ import type { TestServer } from "./helpers/server.ts";
 import { startServer } from "./helpers/server.ts";
 import { createClient } from "../src/client/client.ts";
 import { buildScene } from "../src/core/build.ts";
+import { emptyDesign } from "../src/core/schema/index.ts";
 import type { Bounds, Part, Vec3 } from "../src/core/parts.ts";
 import { boundsOf } from "../src/core/parts.ts";
 import type { Camera } from "../src/viewer/camera.ts";
@@ -29,7 +31,7 @@ const { createDollhouseProjects } = await import("../src/projects/projects.ts");
 
 const complete = readDefault("example-family-house");
 /** most tests are about the house, and count what is drawn */
-const house = { ...complete, site: { northDeg: 0, ground: [], fences: [], props: [] } };
+const house = { ...complete, furniture: [], site: { northDeg: 0, ground: [], fences: [], props: [] } };
 const WALLS = buildScene(house).parts.length;
 
 let server: TestServer;
@@ -678,7 +680,10 @@ describe("editor", () => {
     const empty = async () => {
       count += 1;
       const key = `drawn-${count}`;
-      await createClient(server.settings).createProject(key, "Drawn");
+      const client = createClient(server.settings);
+      await client.createProject(key, "Drawn");
+      // without the cat every new project has
+      await client.writeDesign(key, emptyDesign());
       const mounted = await mount(key, false);
       const plan = byTestId("plan", mounted.el);
       const send = (type: string, x: number, z: number) =>
@@ -785,13 +790,12 @@ describe("editor", () => {
         backend.log.parts
           .filter((part) => part.kind === kind)
           .map(({ groups }) => groups.map(({ slot }) => slot).join());
-      assert.deepStrictEqual(
-        slots("slab").map((slot) => slot.split(",")[0]),
-        ["selection"],
-      );
-      assert.deepStrictEqual(new Set(slots("wall")), new Set(["selection.soft"]));
+      const marked = (kind: string) => backend.log.parts.filter((part) => part.kind === kind && part.marked).length;
+      // everything keeps its look, what is chosen has a veil
+      assert.ok(slots("slab").every((slot) => slot.startsWith("interior.floor")));
+      assert.deepStrictEqual([marked("slab"), marked("wall")], [1, 4]);
       drag([4, 1.5], [4, 1.5]);
-      assert.strictEqual(slots("wall").filter((slot) => /(?:^|,)selection(?:,|$)/.test(slot)).length, 1);
+      assert.deepStrictEqual([marked("slab"), marked("wall")], [0, 1]);
       assert.strictEqual(byTestId("house-caption", el).textContent, "Ground floor – Room 1, one wall");
 
       press("level-add");
@@ -836,7 +840,9 @@ describe("editor", () => {
       fake.frame();
       press("tool-select");
       drag([2, 1.5], [2, 1.5]);
-      const colors = backend.log.parts.flatMap(({ groups }) => groups.flatMap((group) => group.color ?? []));
+      const colors = backend.log.parts
+        .filter(({ kind }) => kind === "opening")
+        .flatMap(({ groups }) => groups.flatMap((group) => group.color ?? []));
       assert.deepStrictEqual([...new Set(colors)], ["#112233"]);
       assert.strictEqual(await editor.flush(), true);
       const { data } = await createClient(server.settings).readDesign(key);
@@ -871,7 +877,7 @@ describe("editor", () => {
       (byTestId("levels", el).firstElementChild as HTMLElement).click();
       press("plan-grid");
       const above = backend.log.parts.find(({ kind, level }) => kind === "slab" && level !== "level-ground");
-      const top = above?.groups.find(({ slot }) => slot.startsWith("selection"));
+      const top = above?.groups.find(({ slot }) => slot === "interior.floor");
       assert.ok((top?.count ?? 0) > 6, "a floor without a hole has two triangles");
       (byTestId("levels", el).lastElementChild as HTMLElement).click();
       press("plan-grid");
@@ -1013,6 +1019,57 @@ describe("editor", () => {
       );
       assert.strictEqual(data.rooms[0]?.ghost, true);
       assert.deepStrictEqual(buildScene(data).problems, []);
+    });
+
+    it("inside: wallpaper, floor, furniture from the list, a picture of one's own, saved", async () => {
+      const { el, fake, backend, editor, key, drag, press } = await empty();
+      press("tool-rectangle");
+      drag([0, 0], [6, 4]);
+      const looks = (kind: string) =>
+        backend.log.parts
+          .filter((part) => part.kind === kind)
+          .flatMap(({ groups }) => groups.map(({ look = "" }) => look));
+      byTestId("finish-pattern:stripes", el).click();
+      byTestId("floor-type:tiles", el).click();
+      fake.frame();
+      fake.frame();
+      assert.ok(looks("wall").some((look) => look.startsWith("stripes")));
+      const choose = (type: string) => {
+        (byTestId(`furniture:${type}`, el) as HTMLElement).click();
+        fake.frame();
+      };
+      const pieces = () => backend.log.parts.filter(({ kind }) => kind === "furniture");
+      choose("furniture.sofa");
+      drag([3, 3.4], [3, 3.4]);
+      fake.frame();
+      assert.strictEqual(byTestId("house-caption", el).textContent, "Ground floor – sofa");
+      assert.strictEqual(pieces().length, 1);
+      byTestId("param-seats:2", el).click();
+      choose("furniture.picture");
+      drag([3, 0.5], [3, 0.5]);
+      fake.frame();
+      const input = byTestId<HTMLInputElement>("param-image-file", el);
+      const png = new NodeFile([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1])], "My Dog!.png", {
+        type: "image/png",
+      });
+      Object.defineProperty(input, "files", { value: [png], configurable: true });
+      input.dispatchEvent(new Event("change"));
+      const client = createClient(server.settings);
+      await until(() => fake.frame() >= 0 && byTestId("param-image-now", el).textContent?.includes("my-dog"), "upload");
+      assert.strictEqual(await editor.flush(), true);
+      const { data } = await client.readDesign(key);
+      const [sofa, picture] = data.furniture;
+      assert.ok(sofa && picture && "z" in sofa.place && "edgeId" in picture.place);
+      assert.deepStrictEqual([sofa.place.z, sofa.params["seats"]], [3.4, "2"]);
+      assert.strictEqual(picture.params["image"], "pictures.my-dog");
+      assert.ok("pictures.my-dog" in (await client.readManifest(key)).assets);
+      assert.strictEqual(data.rooms[0]?.interior?.walls?.pattern, "stripes");
+      assert.strictEqual(data.rooms[0]?.interior?.floor?.type, "tiles");
+      // turned, copied, taken away
+      press("selected-turn");
+      press("selected-duplicate");
+      fake.frame();
+      assert.ok(pieces().length >= 2);
     });
 
     it("garden in the house: thing put down, carried, picked from another plan, one step to undo", async () => {

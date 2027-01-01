@@ -27,6 +27,8 @@ export type Part = {
     start: number;
     count: number;
     /** chosen by the user, wins over the theme */ color?: string;
+    /** pattern or picture on it, see interior/patterns.ts */
+    look?: string;
   }[];
   /** x, y, z per vertex, metres */
   positions: number[];
@@ -52,6 +54,8 @@ export type Part = {
       };
   /** how clear it is at every corner, 1 = solid, 0 = not seen. Missing = solid everywhere */
   fades?: number[];
+  /** furniture: not seen while the house is closed, when the presentation or the device says so */
+  inside?: true;
   /** smoke comes out here */
   smoke?: Vec3[];
   /** belongs to the neighbour: shown faded */
@@ -89,6 +93,44 @@ function addGroup(part: Shape, slot: SlotName, count: number, color?: string): v
   } else {
     part.groups.push({ slot, start: part.indices.length - count, count, ...(color === undefined ? {} : { color }) });
   }
+}
+
+/** another look for some triangles of a surface. pick: by the direction they face and a place on them. null = as it is */
+export function repaint<T extends Shape>(
+  shape: T,
+  slots: readonly SlotName[],
+  pick: (normal: Vec3, middle: Vec3, slot: SlotName) => { color: string; look?: string } | null,
+): T {
+  const { positions, normals, indices } = shape;
+  const groups: Part["groups"] = [];
+  for (const group of shape.groups) {
+    if (!slots.includes(group.slot)) {
+      groups.push(group);
+      continue;
+    }
+    for (let start = group.start; start < group.start + group.count; start += 3) {
+      const corners = [0, 1, 2].map((at) => (indices[start + at] as number) * 3);
+      const first = corners[0] as number;
+      const middle = [0, 1, 2].map(
+        (axis) => corners.reduce((sum, corner) => sum + (positions[corner + axis] as number), 0) / 3,
+      ) as Vec3;
+      const found = pick(normals.slice(first, first + 3) as Vec3, middle, group.slot);
+      const last = groups.at(-1);
+      const next = { slot: group.slot, start, count: 3, ...(found ?? {}) };
+      if (
+        last &&
+        last.slot === next.slot &&
+        last.color === next.color &&
+        last.look === next.look &&
+        last.start + last.count === start
+      ) {
+        last.count += 3;
+      } else {
+        groups.push(next);
+      }
+    }
+  }
+  return { ...shape, groups };
 }
 
 /** flat convex polygon given as corners in order, counter-clockwise when looked at from its visible side */
@@ -449,6 +491,101 @@ export function box(slot: SlotName, min: Vec3, max: Vec3, color?: string): Shape
       // height of the picture goes up: on walls v is y, on flat sides z
       const uvs = ordered.map(([x, y, z]): [number, number] => (axis === 0 ? [z, y] : axis === 1 ? [x, z] : [x, y]));
       addFace(shape, slot, ordered, normal, uvs, color);
+    }
+  }
+  return shape;
+}
+
+/** thin box whose front (-z) shows a picture of the project once, from edge to edge. key: of the uploaded picture */
+export function photo(key: string, min: Vec3, max: Vec3): Shape {
+  const shape = box("furniture", min, max, "#ffffff");
+  const [width, height] = [max[0] - min[0], max[1] - min[1]];
+  const groups = shape.groups.flatMap(({ count, ...group }) => {
+    // faces come axis by axis, the one towards -z is the last but one
+    const face = count / 6;
+    return [
+      { ...group, count: face * 4 },
+      { ...group, start: group.start + face * 4, count: face, look: `image ${key} ${snap(width)} ${snap(height)}` },
+      { ...group, start: group.start + face * 5, count: face },
+    ];
+  });
+  // seen from the front its left is at the greater x
+  const first = (shape.indices[24] as number) * 2;
+  const uvs = shape.uvs.map((value, index) => {
+    const inFace = index >= first && index < first + 8;
+    return inFace ? (index % 2 === 0 ? max[0] - value : value - min[1]) : value;
+  });
+  return { ...shape, groups, uvs };
+}
+
+/** box with cut edges, for furniture: catches the light softly. cut: metres, never more than a third of its thinnest side */
+export function softBox(slot: SlotName, min: Vec3, max: Vec3, color?: string, cut = 0.02): Shape {
+  const shape = emptyShape();
+  const by = Math.min(cut, ...[0, 1, 2].map((axis) => ((max[axis as 0] - min[axis as 0]) / 3) as number));
+  /** corner of the box, pulled in along two of the three directions: the one left out touches its side */
+  const at = (signs: Vec3, touching: number): Vec3 =>
+    signs.map((sign, axis) => {
+      const side = (sign > 0 ? max : min)[axis as 0];
+      return axis === touching ? side : side - sign * by;
+    }) as Vec3;
+  const face = (corners: Vec3[], out: Vec3) => {
+    const [a, b, c] = corners as [Vec3, Vec3, Vec3];
+    const [u, w] = [b, c].map((corner) => corner.map((value, axis) => value - (a[axis] as number)) as Vec3) as [
+      Vec3,
+      Vec3,
+    ];
+    const facing = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]] as Vec3;
+    const right = facing[0] * out[0] + facing[1] * out[1] + facing[2] * out[2] > 0;
+    const ordered = right ? corners : [...corners].reverse();
+    addFace(
+      shape,
+      slot,
+      ordered,
+      unit(out),
+      ordered.map(([x, y, z]) => [x + z, y]),
+      color,
+    );
+  };
+  const SIGNS = [-1, 1];
+  for (const axis of [0, 1, 2] as const) {
+    const [u, v] = [(axis + 1) % 3, (axis + 2) % 3] as [0 | 1 | 2, 0 | 1 | 2];
+    const signs = (a: number, b: number, c: number): Vec3 => {
+      const all: Vec3 = [0, 0, 0];
+      all[axis] = a;
+      all[u] = b;
+      all[v] = c;
+      return all;
+    };
+    for (const side of SIGNS) {
+      const out = signs(side, 0, 0);
+      face(
+        [
+          [-1, -1],
+          [1, -1],
+          [1, 1],
+          [-1, 1],
+        ].map(([b = 0, c = 0]) => at(signs(side, b, c), axis)),
+        out,
+      );
+      // edge running along "axis", between two sides
+      for (const other of SIGNS) {
+        face(
+          [
+            at(signs(-1, side, other), u),
+            at(signs(1, side, other), u),
+            at(signs(1, side, other), v),
+            at(signs(-1, side, other), v),
+          ],
+          signs(0, side, other),
+        );
+      }
+    }
+  }
+  for (const x of SIGNS) {
+    for (const y of SIGNS) {
+      for (const z of SIGNS) {
+        face([at([x, y, z], 0), at([x, y, z], 1), at([x, y, z], 2)], [x, y, z]);
+      }
     }
   }
   return shape;

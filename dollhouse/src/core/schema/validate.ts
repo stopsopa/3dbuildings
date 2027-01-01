@@ -95,6 +95,16 @@ function checkReferences(design: Design): Finding[] {
       findings.push(finding("unknown-reference", `openings[${index}].host.edgeId`, message, id));
     }
   });
+  design.furniture.forEach(({ id, roomId, place }, index) => {
+    unique(id, `furniture[${index}].id`);
+    const room = design.rooms.find((candidate) => candidate.id === roomId);
+    if (!room) {
+      findings.push(finding("unknown-reference", `furniture[${index}].roomId`, `room "${roomId}" not found`, id));
+    } else if ("edgeId" in place && !room.footprint.some((corner) => corner.id === place.edgeId)) {
+      const message = `edge "${place.edgeId}" not found in room "${roomId}"`;
+      findings.push(finding("unknown-reference", `furniture[${index}].place.edgeId`, message, id));
+    }
+  });
   design.stairs.forEach(({ id, fromLevel, toLevel }, index) => {
     unique(id, `stairs[${index}].id`);
     for (const [name, level] of [

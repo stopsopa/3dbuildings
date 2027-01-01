@@ -106,6 +106,7 @@ describe("canonical form", () => {
         chimneys: [...design.chimneys].reverse(),
         porches: [...design.porches].reverse(),
         conservatories: [...design.conservatories].reverse(),
+        furniture: [...design.furniture].reverse(),
         walls: design.walls,
         meta: design.meta,
         schemaVersion: design.schemaVersion,

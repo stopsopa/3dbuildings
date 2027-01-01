@@ -57,6 +57,7 @@ function createSession(start: Design = emptyDesign(), levelId = LEVEL) {
     walls: () => inspectBuilding(undo.current()).walls,
     layer: () => layer,
     propType: () => propType,
+    furnitureType: () => "furniture.table",
     groundType: () => null,
     scene: () => buildScene(undo.current()),
     select: (next) => {

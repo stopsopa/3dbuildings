@@ -17,16 +17,38 @@ export function byId(a: { id: string }, b: { id: string }): number {
 
 function isDefaultWall(wall: WallSettings): boolean {
   return (
-    wall.kind === "full" && wall.height === undefined && wall.thickness === undefined && wall.texture === undefined
+    wall.kind === "full" &&
+    wall.height === undefined &&
+    wall.thickness === undefined &&
+    wall.texture === undefined &&
+    wall.finish === undefined
   );
 }
 
-function canonicalWall({ kind, height, thickness, texture }: WallSettings): WallSettings {
+const canonicalFinish = ({ color, pattern, second, scale, image }: NonNullable<WallSettings["finish"]>) => ({
+  color: color.toLowerCase(),
+  ...(pattern === undefined ? {} : { pattern }),
+  ...(second === undefined ? {} : { second: second.toLowerCase() }),
+  ...(scale === undefined ? {} : { scale: snap(scale) }),
+  ...(image === undefined ? {} : { image }),
+});
+
+function canonicalInterior({ walls, floor, ceiling }: NonNullable<Design["rooms"][number]["interior"]>) {
+  const interior = {
+    ...(walls === undefined ? {} : { walls: canonicalFinish(walls) }),
+    ...(floor === undefined ? {} : { floor: { type: floor.type, color: floor.color.toLowerCase() } }),
+    ...(ceiling === undefined ? {} : { ceiling: ceiling.toLowerCase() }),
+  };
+  return Object.keys(interior).length > 0 ? { interior } : {};
+}
+
+function canonicalWall({ kind, height, thickness, texture, finish }: WallSettings): WallSettings {
   return {
     kind,
     ...(height === undefined ? {} : { height: snap(height) }),
     ...(thickness === undefined ? {} : { thickness: snap(thickness) }),
     ...(texture === undefined ? {} : { texture }),
+    ...(finish === undefined ? {} : { finish: canonicalFinish(finish) }),
   };
 }
 
@@ -110,7 +132,24 @@ export function canonicalizeDesign(design: Design): Design {
           return wall && !isDefaultWall(wall) ? [[id, canonicalWall(wall)]] : [];
         }),
       ),
+      ...(room.interior ? canonicalInterior(room.interior) : {}),
     })),
+    furniture: [...design.furniture]
+      .sort(byId)
+      .map(({ id, roomId, type, place, importance, pluginVersion, params }) => ({
+        id,
+        roomId,
+        type,
+        place: {
+          ...("edgeId" in place
+            ? { edgeId: place.edgeId, offset: snap(place.offset) }
+            : { x: snap(place.x), z: snap(place.z), rotationDeg: snap(place.rotationDeg, ANGLE_GRID) }),
+          ...(place.up === undefined ? {} : { up: snap(place.up) }),
+        },
+        ...(importance === undefined ? {} : { importance }),
+        pluginVersion,
+        params: canonicalParams(params),
+      })),
     openings: [...design.openings].sort(byId).map((opening) => ({
       id: opening.id,
       host:

@@ -71,6 +71,72 @@ export const EDITOR_HELP: HelpRegistry = {
     what: "Which of the three materials of the style is on this wall.",
     how: "Main, second or accent. What they are is decided by the style.",
   },
+  "finish-color": {
+    name: "Colour of walls",
+    what: "Inside, in the whole room or on the chosen wall.",
+    how: "Click one of the soft colours, or the big field for any other.",
+  },
+  "finish-pattern": {
+    name: "Wallpaper",
+    what: "Plain colour, a pattern in two colours, or a picture of yours.",
+    how: "Pick one. Own picture asks for a file the first time.",
+  },
+  "finish-second": {
+    name: "Second colour",
+    what: "Of the pattern.",
+    how: "Click one of the soft colours, or the big field for any other.",
+  },
+  "finish-scale": {
+    name: "Size of the pattern",
+    what: "1 = usual size. Of your own picture: how many metres wide it is.",
+    how: "0.1-10.",
+  },
+  "finish-picture": {
+    name: "Upload a picture",
+    what: "It is kept in this project and repeated over the wall.",
+    how: "Choose a PNG, JPEG or WebP file, up to 10 MB.",
+  },
+  "finish-reset": {
+    name: "As the other walls",
+    what: "This wall looks like the rest of the room again.",
+    how: "Click it.",
+  },
+  "floor-type": { name: "Floor", what: "What the floor of this room is made of.", how: "Pick one." },
+  "floor-color": {
+    name: "Colour of the floor",
+    what: "Woods first, then soft colours.",
+    how: "Click one of them, or the big field for any other.",
+  },
+  "ceiling-color": {
+    name: "Colour of the ceiling",
+    what: "Seen from below only.",
+    how: "Click one of the soft colours, or the big field for any other.",
+  },
+  "furniture-offset": {
+    name: "Along the wall",
+    what: "From the corner its wall starts at to its middle.",
+    how: "Metres. Easier: drag it along the wall on the plan.",
+  },
+  "furniture-rotation": {
+    name: "Direction",
+    what: "Where its front looks: 0 = up on the plan, 90 = right.",
+    how: "Degrees, or a quarter at a time with T.",
+  },
+  "furniture-up": {
+    name: "Above the floor",
+    what: "How high it is: a cat on a sofa, a picture on a wall.",
+    how: "Metres.",
+  },
+  "furniture-important": {
+    name: "Always show",
+    what: "On weak phones details are left out when there are too many. This one stays.",
+    how: "Switch it on for what matters to you.",
+  },
+  "chimney-above": {
+    name: "Chimney above it",
+    what: "Puts a chimney on the roof right over this fireplace.",
+    how: "Click it. The house needs a roof there.",
+  },
   "tool-stairs": {
     name: "Stairs",
     what: "Puts stairs to the next floor, with a hole in it.",

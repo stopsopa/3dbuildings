@@ -90,6 +90,10 @@
     margin: 0 0 4px;
   }
 
+  .dh-side .dh-list + h2 {
+    margin-top: 16px;
+  }
+
   .dh-list {
     margin: 0;
     padding: 0;
@@ -157,6 +161,7 @@
 
   .dh-presets {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
     margin: -8px 0 16px;
 
@@ -426,6 +431,22 @@
 
       &.dh-selected {
         stroke: var(--gcp-css-primary);
+      }
+    }
+
+    .dh-furniture {
+      fill: rgb(227 211 186 / 0.7);
+      stroke: #8f6a4c;
+      stroke-width: 1.5;
+
+      &.dh-selected {
+        fill: #aecbfa;
+        stroke: var(--gcp-css-primary);
+        stroke-width: 3;
+      }
+
+      &.dh-broken {
+        stroke: #d93025;
       }
     }
 

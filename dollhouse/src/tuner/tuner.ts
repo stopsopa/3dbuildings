@@ -296,6 +296,12 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
         (animate) => changePeel({ animate }),
       ),
       toggle(
+        "tuner-inside",
+        "Furniture is seen through windows",
+        () => merged().interior.showWhenClosed,
+        (showWhenClosed) => change({ ...config, interior: { ...config.interior, showWhenClosed } }),
+      ),
+      toggle(
         "tuner-openings",
         "Doors and windows open with a click",
         () => merged().openings.click,
@@ -458,6 +464,9 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
       environment,
       ...(options.createBackend ? { createBackend: options.createBackend } : {}),
     });
+    viewer.setPictures(
+      new Map(Object.entries(manifest.assets).map(([name, { file }]) => [name, client.assetUrl(key, file)])),
+    );
     base.onDestroy(() => viewer.destroy());
     const reload = async () => {
       session.stop();

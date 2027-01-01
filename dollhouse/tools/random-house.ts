@@ -311,6 +311,29 @@ export function randomHouse(seed: number, nearTolerance = false): Design {
       params: {},
     })),
   };
+  // some of it stands across walls, or past the end of one
+  const furniture: Design["furniture"] = rooms.slice(0, 4).flatMap(({ id: roomId, footprint }, index) => {
+    const [a, , c] = footprint as unknown as [Point, Point, Point];
+    const base = { roomId, pluginVersion: 1, params: {} };
+    return [
+      {
+        ...base,
+        id: `furniture-${index * 2 + 1}`,
+        type: pick(["furniture.table", "furniture.wardrobe", "living.cat", "furniture.not-installed"]),
+        place: {
+          x: a.x + (c.x - a.x) * random(),
+          z: a.z + (c.z - a.z) * random(),
+          rotationDeg: between(0, 360),
+        },
+      },
+      {
+        ...base,
+        id: `furniture-${index * 2 + 2}`,
+        type: "furniture.picture",
+        place: { edgeId: (footprint[index % footprint.length] as { id: string }).id, offset: between(0, 5), up: 1 },
+      },
+    ];
+  });
   return {
     schemaVersion: DESIGN_VERSION,
     meta: {},
@@ -324,6 +347,7 @@ export function randomHouse(seed: number, nearTolerance = false): Design {
     chimneys,
     porches,
     conservatories,
+    furniture,
     site,
   };
 }

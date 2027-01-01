@@ -10,8 +10,10 @@
 import type { Shape, Vec3 } from "../core/parts.ts";
 import type { SlotName } from "../theme-api/slots.ts";
 
-export { ball, blob, box, leaned, tube, turnedBody } from "../core/parts.ts";
+export { ball, blob, box, leaned, photo, softBox, tube, turnedBody } from "../core/parts.ts";
 export type { Shape, Vec3 } from "../core/parts.ts";
+
+export { PASTEL, WOOD } from "../core/interior/palette.ts";
 
 export type Params = Record<string, number | string | boolean>;
 
@@ -88,7 +90,16 @@ export type FenceRuntime<P extends Params = Params> = Base<P> & {
  * names of materials are names of surfaces.
  */
 export type PropRuntime<P extends Params = Params> = Base<P> & {
-  kind: "prop";
+  /** furniture: only in rooms. living: in rooms and in the garden */
+  kind: "prop" | "furniture" | "living";
+  /** stands with its back to a wall when there is one near */
+  backs?: true;
+  /** hangs: on a wall, its back is at its greatest z. Missing = on the floor */
+  hangs?: true;
+  /** doors which open when they are clicked, drawn closed */
+  doors?: (params: P) => Leaf[];
+  /** usual height above the floor */
+  up?: number;
   colors?: readonly string[];
   /** width along x, depth along z */
   size: (params: P) => { width: number; depth: number; height: number };

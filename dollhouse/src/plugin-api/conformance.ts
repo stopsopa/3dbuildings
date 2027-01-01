@@ -30,6 +30,8 @@ import type {
 import { completeParams } from "./index.ts";
 
 const MAX_TRIANGLES = 6000;
+/** there are many of them in a house */
+const MAX_FURNITURE = 3000;
 const CASES = 200;
 /** sills and handles may stick out of the wall, not more */
 const STICKS_OUT = 0.3;
@@ -57,7 +59,7 @@ function* paramSets(fields: readonly FormField[], random: () => number): Generat
         case "switch":
           return last;
         default:
-          return last ? "#ffffff" : "#000000";
+          return field.type === "image" ? (last ? "pictures.mine" : "") : last ? "#ffffff" : "#000000";
       }
     });
   yield limit("min");
@@ -73,6 +75,8 @@ function* paramSets(fields: readonly FormField[], random: () => number): Generat
           return field.options[Math.floor(random() * field.options.length)] as string;
         case "switch":
           return random() < 0.5;
+        case "image":
+          return "";
         default:
           return `#${Math.floor(random() * 0xffffff)
             .toString(16)
@@ -157,7 +161,7 @@ function propComplaints(runtime: PropRuntime, params: Params): string[] {
   const built = runtime.build
     ? every.map((random) => (runtime.build as NonNullable<PropRuntime["build"]>)(params, random))
     : [model ? [model, ...model.leaves.map(({ shape }) => shape)] : []];
-  const hanging = runtime.hanging?.(params) ?? [];
+  const hanging = [...(runtime.hanging?.(params) ?? []), ...(runtime.doors?.(params) ?? [])];
   return built.flatMap((still) => {
     const shapes = [...still, ...hanging.flatMap((piece) => piece.shapes)];
     const lowest = Math.min(...shapes.flatMap(({ positions }) => positions.filter((_, index) => index % 3 === 1)));
@@ -176,7 +180,7 @@ function propComplaints(runtime: PropRuntime, params: Params): string[] {
           [0, height],
           [-depth / 2, depth / 2],
         ],
-        MAX_TRIANGLES,
+        runtime.kind === "prop" ? MAX_TRIANGLES : MAX_FURNITURE,
         model ? THIN_MODEL : THIN,
       ),
     ];
@@ -212,6 +216,8 @@ function partComplaints(runtime: Runtime, params: Params): string[] {
     case "fence":
       return fenceComplaints(runtime, params);
     case "prop":
+    case "furniture":
+    case "living":
       return propComplaints(runtime, params);
     case "hose": {
       const path = [

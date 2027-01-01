@@ -69,12 +69,14 @@ export function propOutline({ x, z, rotationDeg }: Pick<Prop, "x" | "z" | "rotat
 
 export function sizeOfProp(type: string, params: Params, version: number): PlacedProp["size"] {
   const runtime = findRuntime(type);
-  return runtime?.kind === "prop" ? runtime.size(completeParams(runtime, params, version)) : UNKNOWN_SIZE;
+  return runtime?.kind === "prop" || runtime?.kind === "living"
+    ? runtime.size(completeParams(runtime, params, version))
+    : UNKNOWN_SIZE;
 }
 
 export const propRuntime = (type: string): PropRuntime | undefined => {
   const runtime = findRuntime(type);
-  return runtime?.kind === "prop" ? runtime : undefined;
+  return runtime?.kind === "prop" || runtime?.kind === "living" ? runtime : undefined;
 };
 
 export const streetRuntime = (type: string): StreetRuntime | undefined => {
@@ -196,7 +198,7 @@ export function placeSite(design: Design, builtRooms: readonly Room[]): PlacedSi
   const streets = fences.flatMap(({ covers }) => covers);
 
   const props = [...site.props].sort(byId).map((prop): PlacedProp => {
-    unknown(["prop"], prop, `site.props[${site.props.indexOf(prop)}]`);
+    unknown(["prop", "living"], prop, `site.props[${site.props.indexOf(prop)}]`);
     const size = sizeOfProp(prop.type, prop.params, prop.pluginVersion);
     return { prop, size, outline: propOutline(prop, size), height: groundAt(prop, streets) || groundAt(prop, patches) };
   });

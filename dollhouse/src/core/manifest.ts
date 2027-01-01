@@ -35,3 +35,8 @@ export function suggestKey(name: string): string {
 
 /** picture of a project, key in manifest.assets */
 export const PREVIEW_ASSET = "preview";
+
+/** "icons/kitchen.svg" -> "icons.kitchen" */
+export function assetKeyOf(path: string): string {
+  return path.replace(/\.[a-z]+$/, "").replaceAll("/", ".");
+}

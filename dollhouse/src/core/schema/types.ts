@@ -1,5 +1,5 @@
 /*
- * Types of the stored documents. Design version 5: rooms, walls with openings, stairs, railings, roofs, porches, garden.
+ * Types of the stored documents. Design version 6: rooms, walls with openings, stairs, railings, roofs, porches, garden, furniture.
  */
 import type * as v from "valibot";
 
@@ -20,6 +20,7 @@ export type Conservatory = Design["conservatories"][number];
 export type Ground = Design["site"]["ground"][number];
 export type Fence = Design["site"]["fences"][number];
 export type Prop = Design["site"]["props"][number];
+export type Furniture = Design["furniture"][number];
 export type AnnexRoof = Porch["roof"];
 /** edge of a room, or side of a roof */
 export type WallHost = Extract<Opening["host"], { roomId: string }>;
@@ -41,8 +42,11 @@ export type ResolvedConfig = {
     frame: "house" | "site";
   };
   responsive: { fit: "contain" | "cover"; padding: number };
-  quality: { tier: "auto" | "low" | "medium" | "high"; maxPixelRatio: number };
-  interior: { peel: { start: number; control: "stepper" | "none"; animate: boolean } };
+  quality: { tier: "auto" | "low" | "medium" | "high"; maxPixelRatio: number; adaptive: boolean };
+  interior: {
+    peel: { start: number; control: "stepper" | "none"; animate: boolean };
+    showWhenClosed: boolean;
+  };
   openings: { click: boolean };
   things: { play: boolean };
   motion: {

@@ -18,7 +18,12 @@ const PLAIN_ROUGHNESS = 0.9;
 
 export function plainLook(): Look {
   return Object.fromEntries(
-    Object.entries(SLOTS).map(([slot, color]) => [slot, { color, roughness: PLAIN_ROUGHNESS, metalness: 0 }]),
+    Object.entries(SLOTS).map(([slot, color]) => [
+      slot,
+      slot === "mirror"
+        ? { color, roughness: 0.05, metalness: 0.85 }
+        : { color, roughness: PLAIN_ROUGHNESS, metalness: 0 },
+    ]),
   ) as Look;
 }
 

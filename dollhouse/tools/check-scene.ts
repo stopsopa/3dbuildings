@@ -19,6 +19,7 @@ export function checkScene(scene: SceneDescription, design: Design): string[] {
     [
       ...design.rooms,
       ...design.openings,
+      ...design.furniture,
       ...design.stairs,
       ...design.railings,
       ...design.roofs,

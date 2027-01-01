@@ -8,6 +8,9 @@
  * 3. parts are emitted in a fixed order, never in the order of the file
  */
 import { inspectBuilding } from "./geometry/inspect.ts";
+import type { PlacedFurniture } from "./interior/furnish.ts";
+import { buildFurniture } from "./interior/furnish.ts";
+import { paintRooms } from "./interior/paint.ts";
 import type { PlacedStairs } from "./interior/floors.ts";
 import { buildFloors } from "./interior/floors.ts";
 import type { PlacedOpening } from "./geometry/openings.ts";
@@ -46,6 +49,7 @@ export type SceneDescription = {
   /** openings which are really there, each with its wall */
   openings: { wall: PlannedWall; placed: PlacedOpening }[];
   stairs: PlacedStairs[];
+  furniture: PlacedFurniture[];
   site: PlacedSite;
   gutters: PlacedGutter[];
 } & Roofs;
@@ -76,7 +80,17 @@ export function buildScene(input: unknown): SceneDescription {
     throw new InvalidDesignError(parsed.findings);
   }
   const design = parsed.value;
-  const { problems, walls: planned, builtRooms, openings, stairs, roofs, annexes, site } = inspectBuilding(design);
+  const {
+    problems,
+    walls: planned,
+    builtRooms,
+    openings,
+    stairs,
+    furniture,
+    roofs,
+    annexes,
+    site,
+  } = inspectBuilding(design);
   const rooms = new Map(design.rooms.map((room) => [room.id, room]));
   const levels = new Map(design.levels.map((level) => [level.id, level]));
   const heights = new Map(builtRooms.map((room) => [room.id, roomHeight(room, levels.get(room.level) as Level)]));
@@ -118,7 +132,7 @@ export function buildScene(input: unknown): SceneDescription {
   const openingParts = inPlace
     .flatMap(({ wall, placed }) => buildOpening(placed, wall, levels.get(wall.level) as Level))
     .sort((a, b) => (a.label < b.label ? -1 : 1));
-  const house = [
+  const house = paintRooms(design, builtRooms, new Map(dressed.map(({ wall, label }) => [label, wall])), [
     ...wallParts,
     ...openingParts,
     ...buildFloors(design, builtRooms, walls, stairs),
@@ -126,11 +140,13 @@ export function buildScene(input: unknown): SceneDescription {
     ...roofs.flatMap(buildRoof),
     ...buildGutters(gutters),
     ...annexes.flatMap((annex) => buildAnnex(annex, builtRooms, walls, design.walls.exteriorThickness)),
-  ];
+  ]);
   const marked = markGhosts(design, house, new Map(dressed.map(({ wall, label }) => [label, wall])));
-  const parts = [...marked, ...buildSite(site)];
+  const parts = [...marked, ...furniture.flatMap(buildFurniture), ...buildSite(site)];
   const allBounds = boundsOf(parts);
-  const siteBounds = boundsOf(parts.filter(({ fades }) => !fades)) ?? allBounds;
+  const siteBounds = parts.some(({ fades }) => fades)
+    ? (boundsOf(parts.filter(({ fades }) => !fades)) ?? allBounds)
+    : allBounds;
   return {
     parts,
     bounds: boundsOf(parts.filter(({ ghost, level }) => !ghost && level !== SITE)) ?? siteBounds,
@@ -152,6 +168,7 @@ export function buildScene(input: unknown): SceneDescription {
     walls,
     openings: inPlace,
     stairs,
+    furniture,
     roofs,
     annexes,
   };

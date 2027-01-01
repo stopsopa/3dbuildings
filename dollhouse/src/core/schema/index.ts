@@ -35,6 +35,7 @@ export function emptyDesign(): Design {
     walls: { ...DEFAULT_WALLS },
     levels: [{ id: "level-ground", name: "Ground floor", elevation: 0, height: 2.7, slabThickness: DEFAULT_SLAB }],
     rooms: [],
+    furniture: [],
     openings: [],
     stairs: [],
     railings: [],
@@ -48,11 +49,13 @@ export function emptyDesign(): Design {
 
 /** every id of a document, for generators which must not give one of them again */
 export function idsOf(design: Design): string[] {
-  const { levels, rooms, openings, stairs, railings, roofs, chimneys, porches, conservatories, site } = design;
+  const { levels, rooms, furniture, openings, stairs, railings, roofs, chimneys, porches, conservatories, site } =
+    design;
   return [
     ...levels,
     ...rooms,
     ...rooms.flatMap(({ footprint }) => footprint),
+    ...furniture,
     ...openings,
     ...stairs,
     ...railings,

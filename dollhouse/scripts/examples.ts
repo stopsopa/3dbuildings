@@ -39,6 +39,7 @@ import { FsStorage } from "../src/server/fs-storage.ts";
 import { createProjectService } from "../src/server/project-service.ts";
 import { encodePng } from "../tools/png.ts";
 import { complete } from "../tools/models.ts";
+import { PASTEL, WOOD } from "../src/core/interior/palette.ts";
 import { renderScene } from "../tools/render.ts";
 
 type Wall = Partial<WallSettings>;
@@ -208,7 +209,7 @@ const withGarden = (design: Design, ids: IdGenerator, { ground = [], fences = []
       })),
       props: props.map(([type, x, z, rotationDeg, params = {}]) => ({
         id: ids("prop"),
-        type: `prop.${type}`,
+        type: type.includes(".") ? type : `prop.${type}`,
         x,
         z,
         rotationDeg,
@@ -219,6 +220,104 @@ const withGarden = (design: Design, ids: IdGenerator, { ground = [], fences = []
   };
 };
 const rectangle = (x: number, z: number, width: number, depth: number) => box("", x, z, width, depth).corners;
+
+/** rooms by name. Place: on the floor [x, z, direction, height], on a wall [number of the wall, along it, height] */
+type Inside = {
+  rooms?: Record<
+    string,
+    NonNullable<Room["interior"]> & { edges?: Record<number, NonNullable<WallSettings["finish"]>> }
+  >;
+  things: [
+    room: string,
+    type: string,
+    place: { at: [x: number, z: number, rotationDeg: number, up?: number] } | { wall: [number, number, number] },
+    params?: Params,
+  ][];
+};
+const withInside = (design: Design, ids: IdGenerator, { rooms = {}, things }: Inside): Design => ({
+  ...design,
+  rooms: design.rooms.map((room) => {
+    const { edges = {}, ...interior } = rooms[room.name ?? ""] ?? {};
+    const walls = { ...room.walls };
+    for (const [index, finish] of Object.entries(edges)) {
+      const edge = (room.footprint[Number(index)] as { id: string }).id;
+      walls[edge] = { kind: "full", ...walls[edge], finish };
+    }
+    return { ...room, walls, ...(Object.keys(interior).length > 0 ? { interior } : {}) };
+  }),
+  furniture: things.map(([name, type, where, params = {}]) => {
+    const room = design.rooms.find((candidate) => candidate.name === name) as Room;
+    const up = "at" in where ? where.at[3] : where.wall[2];
+    return {
+      id: ids("furniture"),
+      roomId: room.id,
+      type: type.includes(".") ? type : `furniture.${type}`,
+      place: {
+        ...("at" in where
+          ? { x: where.at[0], z: where.at[1], rotationDeg: where.at[2] }
+          : { edgeId: (room.footprint[where.wall[0]] as { id: string }).id, offset: where.wall[1] }),
+        ...(up === undefined ? {} : { up }),
+      },
+      pluginVersion: 1,
+      params,
+    };
+  }),
+});
+
+const FURNISHED: Inside = {
+  rooms: {
+    "Living room": {
+      walls: { color: PASTEL.Cream },
+      floor: { type: "boards", color: WOOD.Oak },
+      edges: { 1: { color: PASTEL.Ivory, pattern: "stripes", second: PASTEL.Sage } },
+    },
+    Kitchen: { walls: { color: PASTEL.Butter }, floor: { type: "tiles", color: PASTEL["Pearl grey"] } },
+    Hall: { walls: { color: PASTEL.Ivory }, floor: { type: "tiles", color: PASTEL.Sand } },
+    Study: {
+      walls: { color: PASTEL.Sage },
+      floor: { type: "boards", color: WOOD.Walnut },
+    },
+    Bedroom: {
+      walls: { color: PASTEL.Lavender },
+      floor: { type: "carpet", color: PASTEL.Sand },
+      edges: { 3: { color: PASTEL.Ivory, pattern: "floral", second: PASTEL.Lilac } },
+    },
+    Bathroom: { walls: { color: PASTEL.Sky }, floor: { type: "tiles", color: PASTEL.Ivory } },
+    "Child's room": {
+      walls: { color: PASTEL.Ivory, pattern: "dots", second: PASTEL.Peach },
+      floor: { type: "carpet", color: PASTEL.Mint },
+    },
+  },
+  things: [
+    ["Living room", "rug", { at: [4.4, 2.5, 0] }, { width: 2.4, depth: 1.7 }],
+    ["Living room", "sofa", { at: [4.5, 4.48, 0] }, { seats: "3" }],
+    ["Living room", "tv", { at: [4.6, 0.37, 180] }],
+    ["Living room", "bookshelf", { at: [0.31, 4.2, 90] }],
+    ["Living room", "fireplace", { at: [1.1, 0.41, 180] }],
+    ["Living room", "picture", { wall: [1, 4.5, 1.25] }, { width: 1.1, height: 0.7 }],
+    ["Living room", "living.cat", { at: [4, 2.5, 200, 0.02] }, { pose: "lying" }],
+    ["Kitchen", "kitchen-run", { at: [8, 0.48, 180] }, { length: 3.6 }],
+    ["Kitchen", "table", { at: [8.3, 3.3, 0] }, { width: 1.4, depth: 0.8 }],
+    ["Kitchen", "chair", { at: [7.95, 2.72, 180] }],
+    ["Kitchen", "chair", { at: [8.65, 2.72, 180] }],
+    ["Kitchen", "chair", { at: [7.95, 3.88, 0] }],
+    ["Kitchen", "chair", { at: [8.65, 3.88, 0] }],
+    ["Study", "table", { at: [4.6, 5.45, 0] }, { width: 1.3, depth: 0.7, color: WOOD.Walnut }],
+    ["Study", "chair", { at: [4.6, 6.05, 0] }, { seat: PASTEL.Clay }],
+    ["Study", "bookshelf", { at: [3.21, 8.2, 90] }, { height: 2.2 }],
+    ["Hall", "mirror", { wall: [0, 0.9, 0.5] }],
+    ["Bedroom", "bed", { at: [2.9, 1.21, 180] }],
+    ["Bedroom", "wardrobe", { at: [4.63, 4.15, 270] }],
+    ["Bedroom", "living.cat", { at: [3.3, 1.7, 30, 0.59] }, { pose: "lying", coat: "grey" }],
+    ["Bathroom", "bath", { at: [6, 0.54, 180] }, { length: 1.7 }],
+    ["Bathroom", "toilet", { at: [6.6, 2.2, 270] }],
+    ["Bathroom", "washbasin", { at: [6.7, 3.4, 270] }],
+    ["Child's room", "bed", { at: [7.6, 1.21, 180] }, { size: "single", cover: PASTEL.Butter }],
+    ["Child's room", "wardrobe", { at: [7.37, 4.2, 90] }, { doors: 2, height: 1.4, front: PASTEL.Peach }],
+    ["Child's room", "rug", { at: [8.9, 3.2, 0] }, { shape: "round", width: 1.5, color: PASTEL.Sky }],
+    ["Child's room", "living.figure", { at: [8.9, 3.2, 200, 0.02] }, { height: 1.2, pose: "walking" }],
+  ],
+};
 
 const NONE: Wall = { kind: "none" };
 const LOW: Wall = { kind: "low", height: 0.9 };
@@ -329,7 +428,7 @@ const EXAMPLES: House[] = [
         roofed,
       );
       const house = withChimney(withWindows, ids, { roofId: "roof-1", x: 7, z: 2.5, width: 0.9, cap: "pots" });
-      return withGarden(house, ids, {
+      const garden = withGarden(house, ids, {
         ground: [
           ["grass", rectangle(-5, -6, 20, 22)],
           ["block-paving", rectangle(6.5, 5.4, 3.4, 10.6)],
@@ -376,6 +475,7 @@ const EXAMPLES: House[] = [
           ["swing", 12.4, 12.4, 90, { seats: "two" }],
         ],
       });
+      return withInside(garden, ids, FURNISHED);
     },
     view: { azimuthDeg: 140, elevationDeg: 28, distance: 1 },
   },
@@ -512,6 +612,37 @@ const TOUR: House[] = [
       return { ...design, roofs };
     },
     view: { azimuthDeg: 200, elevationDeg: 28, distance: 1.5 },
+  },
+  {
+    key: "tour-10",
+    name: "Tour: Interior",
+    floors: [
+      [
+        box("Living room", 0, 0, 6, 4.5),
+        box("Kitchen", 6, 0, 4.5, 4.5),
+        box("Bedroom", 0, 4.5, 5, 3.5),
+        box("Bathroom", 5, 4.5, 5.5, 3.5),
+      ],
+    ],
+    holes: [
+      { in: "Living room", wall: 0, at: 1.2, width: 2, window: { sashes: 3 } },
+      { in: "Living room", wall: 2, at: 1.5, width: 1.2, passage: true },
+      { in: "Living room", wall: 1, at: 2, width: 0.9, door: {} },
+      { in: "Living room", wall: 3, at: 0.6, door: {} },
+      { in: "Kitchen", wall: 2, at: 1.4, window: {} },
+      { in: "Bedroom", wall: 1, at: 1.6, width: 1.6, window: {} },
+      { in: "Bedroom", wall: 2, at: 1.3, width: 0.9, door: {} },
+      { in: "Bathroom", wall: 1, at: 1.6, width: 0.9, window: { sashes: 1 } },
+    ],
+    outside: (design, ids) =>
+      withInside(coverRooms(design, ids).design, ids, {
+        things: [
+          ["Kitchen", "kitchen-run", { at: [8.2, 0.48, 180] }, { length: 3 }],
+          ["Kitchen", "table", { at: [7.8, 2.9, 0] }, { width: 1.2 }],
+          ["Living room", "living.cat", { at: [2.4, 2.6, 30] }, { pose: "sitting" }],
+        ],
+      }),
+    view: { azimuthDeg: 150, elevationDeg: 45, distance: 1 },
   },
   forTour("tour-12", "Saving and history", "example-cottage"),
   forTour("tour-13", "Tuner: view and limits", "example-family-house"),
@@ -735,6 +866,44 @@ const SHOWCASE: House = {
         ["swing", -4.3, 11.6, 90, { seats: "two" }],
         ["basketball", 3.5, 10.4, 0],
         ["soccer-ball", 4, 10.8, 0],
+        ["living.figure", 9.3, 11, 60],
+      ],
+    });
+    house = withInside(house, ids, {
+      rooms: {
+        "L-shaped": {
+          walls: { color: PASTEL.Ivory, pattern: "geometric", second: PASTEL.Sage },
+          floor: { type: "boards", color: WOOD.Walnut },
+          ceiling: PASTEL.Sky,
+        },
+        Upstairs: {
+          walls: { color: PASTEL.Blush, pattern: "linen", second: PASTEL.Ivory },
+          floor: { type: "carpet", color: PASTEL.Lilac },
+        },
+        Tower: {
+          walls: { color: PASTEL.Ivory, pattern: "stripes", second: PASTEL.Sky, scale: 2 },
+          floor: { type: "tiles", color: PASTEL.Sand },
+        },
+        "Open plan": { walls: { color: PASTEL.Mint }, floor: { type: "plain", color: PASTEL.Stone } },
+      },
+      things: [
+        ["L-shaped", "fireplace", { at: [5.6, 0.5, 180] }],
+        ["L-shaped", "tv", { at: [3, 0.5, 180] }, { width: 1.2 }],
+        ["L-shaped", "sofa", { at: [5, 2.5, 0] }, { seats: "2", corner: "right" }],
+        ["L-shaped", "rug", { at: [3.3, 1.6, 20] }],
+        ["L-shaped", "picture", { wall: [5, 1, 1.2] }, { motif: "blocks" }],
+        ["Upstairs", "bed", { at: [1.3, 1.25, 180] }],
+        ["Upstairs", "wardrobe", { at: [3.4, 0.5, 180] }, { doors: 4 }],
+        ["Upstairs", "bookshelf", { at: [0.35, 2.9, 90] }],
+        ["Upstairs", "mirror", { wall: [1, 1.5, 0.4] }],
+        ["Tower", "kitchen-run", { at: [2.5, 0.5, 180] }, { length: 4.2 }],
+        ["Tower", "table", { at: [1.5, 2.2, 0] }, { shape: "round", width: 1.1 }],
+        ["Tower", "chair", { at: [1.5, 3, 0] }],
+        ["Open plan", "bath", { at: [1.2, 7.4, 0] }],
+        ["Open plan", "toilet", { at: [2.9, 7.4, 0] }],
+        ["Open plan", "washbasin", { at: [4, 7.5, 0] }],
+        ["Open plan", "living.cat", { at: [2, 6.6, 70] }, { coat: "tuxedo", pose: "stretching" }],
+        ["Carport", "living.figure", { at: [7, 7.5, 0] }, { pose: "walking" }],
       ],
     });
     return withConservatory(
@@ -822,6 +991,7 @@ function designOf({ floors, holes = [], stairs = [], railings = [], outside = (d
     chimneys: [],
     porches: [],
     conservatories: [],
+    furniture: [],
     site: structuredClone(EMPTY_SITE),
   };
   return outside(inside, ids);

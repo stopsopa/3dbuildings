@@ -4,7 +4,7 @@
  */
 import * as v from "valibot";
 
-export const DESIGN_VERSION = 5;
+export const DESIGN_VERSION = 6;
 export const CONFIG_VERSION = 0;
 
 /** coordinates beyond this are a mistake, not a house */
@@ -25,6 +25,15 @@ const openingSize = v.pipe(finite, v.minValue(0.1), v.maxValue(20));
 const pluginId = v.pipe(v.string(), v.regex(/^[a-z]+\.[a-z0-9-]+$/, "expected a name like door.panel"));
 export const DEFAULT_FRAME = "frame.upvc-white";
 
+const hex = v.pipe(v.string(), v.regex(/^#[0-9a-f]{6}$/i, "expected a colour like #f6f1e7"));
+/** surface of a wall inside. image: key of an uploaded picture. scale: 1 = usual size, of an image its width in metres */
+const finish = v.strictObject({
+  color: hex,
+  pattern: v.optional(v.picklist(["stripes", "dots", "floral", "geometric", "linen"])),
+  second: v.optional(hex),
+  scale: v.optional(v.pipe(finite, v.minValue(0.1), v.maxValue(10))),
+  image: v.optional(v.pipe(v.string(), v.regex(/^[a-zA-Z0-9._-]{1,200}$/, "expected the key of an uploaded picture"))),
+});
 const params = v.optional(v.record(v.string(), v.union([finite, v.string(), v.boolean()])), {});
 const pluginVersion = v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 1);
 export const EMPTY_SITE = { northDeg: 0, ground: [], fences: [], props: [] };
@@ -128,10 +137,45 @@ export const designSchema = v.strictObject({
             thickness: v.optional(thickness),
             /** which of the materials of the theme is outside */
             texture: v.optional(v.picklist(WALL_TEXTURES)),
+            /** inside, seen from this room. Missing = as the other walls of the room */
+            finish: v.optional(finish),
           }),
         ),
         {},
       ),
+      /** missing = usual colours, see interior/palette.ts */
+      interior: v.optional(
+        v.strictObject({
+          walls: v.optional(finish),
+          floor: v.optional(v.strictObject({ type: v.picklist(["boards", "tiles", "carpet", "plain"]), color: hex })),
+          ceiling: v.optional(hex),
+        }),
+      ),
+    }),
+  ),
+  furniture: v.array(
+    v.strictObject({
+      id,
+      roomId: id,
+      type: pluginId,
+      /** up: metres above the floor. On a wall: offset from the start of the wall to the middle of the thing */
+      place: v.union([
+        v.strictObject({
+          x: coordinate,
+          z: coordinate,
+          rotationDeg: v.optional(finite, 0),
+          up: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(20))),
+        }),
+        v.strictObject({
+          edgeId: id,
+          offset: coordinate,
+          up: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(20))),
+        }),
+      ]),
+      /** high = shown on weak devices too */
+      importance: v.optional(v.literal("high")),
+      pluginVersion,
+      params,
     }),
   ),
   openings: v.array(
@@ -287,6 +331,7 @@ export const designSchema = v.strictObject({
             x: coordinate,
             z: coordinate,
             rotationDeg: v.optional(finite, 0),
+            importance: v.optional(v.literal("high")),
             pluginVersion,
             params,
           }),
@@ -325,6 +370,8 @@ const layerEntries = {
     v.strictObject({
       tier: v.optional(v.picklist(["auto", "low", "medium", "high"])),
       maxPixelRatio: v.optional(v.pipe(finite, v.minValue(0.5), v.maxValue(4))),
+      /** a weak device gets a lighter house: small things first, see viewer/detail.ts */
+      adaptive: v.optional(v.boolean()),
     }),
   ),
   interior: v.optional(
@@ -337,6 +384,8 @@ const layerEntries = {
           animate: v.optional(v.boolean()),
         }),
       ),
+      /** furniture is seen through the windows of a closed house */
+      showWhenClosed: v.optional(v.boolean()),
     }),
   ),
   /** doors and windows open when they are clicked */

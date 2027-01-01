@@ -82,6 +82,7 @@ describe("seats of a swing", () => {
       roofs: [],
       chimneys: [],
       stairs: [],
+      furniture: [],
       site: {
         northDeg: 0,
         ground: [],

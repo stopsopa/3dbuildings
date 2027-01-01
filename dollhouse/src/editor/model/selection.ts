@@ -6,6 +6,8 @@ import type { StairsLayout } from "../../core/interior/stairs.ts";
 import { layStairs } from "../../core/interior/stairs.ts";
 import type { Design, Opening, Point, Room, Stairs } from "../../core/schema/types.ts";
 import type { Grip } from "./roof-commands.ts";
+import type { PlacedFurniture } from "../../core/interior/furnish.ts";
+import { furnitureAt } from "./furniture-commands.ts";
 import { findAnnex } from "./roof-commands.ts";
 import { gripAt, outlineOfSelected } from "./roof-tools.ts";
 
@@ -26,6 +28,7 @@ export type Selection =
   /** end: its far end is held, dragging it makes the stairs longer */
   | { kind: "stairs"; roomId: null; stairsId: string; end?: true }
   | { kind: "railing"; roomId: null; railingId: string }
+  | { kind: "furniture"; roomId: null; furnitureId: string }
   /** in the garden. grip: as with roofs, of a fence only its points */
   | { kind: "ground"; roomId: null; groundId: string; grip?: Grip }
   | { kind: "fence"; roomId: null; fenceId: string; grip?: Grip }
@@ -70,6 +73,7 @@ export function pick(
   reach: number,
   preferred: string | null,
   selected: Selection | null = null,
+  furniture: readonly PlacedFurniture[] = [],
 ): Selection | null {
   const selectedStairs = selected?.kind === "stairs" ? selected.stairsId : null;
   const annexOutline = selected?.kind === "annex" ? outlineOfSelected(design, selected) : null;
@@ -95,6 +99,10 @@ export function pick(
   const opening = corner ? undefined : openingAt(design, rooms, pointer, reach);
   if (opening) {
     return { kind: "opening", roomId: "roomId" in opening.host ? opening.host.roomId : null, openingId: opening.id };
+  }
+  const thing = corner ? null : furnitureAt(furniture, levelId, pointer);
+  if (thing) {
+    return thing;
   }
   const found =
     corner ??
@@ -137,6 +145,9 @@ export function pick(
 export function stillThere(design: Design, selection: Selection | null): Selection | null {
   if (selection?.kind === "stairs") {
     return design.stairs.some(({ id }) => id === selection.stairsId) ? selection : null;
+  }
+  if (selection?.kind === "furniture") {
+    return design.furniture.some(({ id }) => id === selection.furnitureId) ? selection : null;
   }
   if (selection?.kind === "railing") {
     return design.railings.some(({ id }) => id === selection.railingId) ? selection : null;

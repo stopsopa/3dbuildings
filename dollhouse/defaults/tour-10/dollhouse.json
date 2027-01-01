@@ -1,0 +1,21 @@
+{
+  "formatVersion": 0,
+  "key": "tour-10",
+  "name": "Tour: Interior",
+  "createdWith": "0.0.1",
+  "savedWith": "0.0.1",
+  "updatedAt": "2027-01-01T00:00:00.000Z",
+  "files": {
+    "design": "design.json",
+    "config": "config.json",
+    "events": "events.ts"
+  },
+  "assets": {
+    "preview": {
+      "type": "image/png",
+      "size": 3321,
+      "hash": "9c4421c06bb99a0a",
+      "file": "preview.png"
+    }
+  }
+}

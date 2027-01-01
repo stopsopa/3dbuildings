@@ -29,6 +29,8 @@ const STEPS: ((design: Document) => Document)[] = [
     ...design,
     site: { ...EMPTY_SITE, ...(isDocument(design["site"]) ? design["site"] : {}) },
   }),
+  // 5 -> 6: furniture. Finishes of rooms have defaults
+  (design) => ({ ...design, furniture: [] }),
 ];
 
 /** anything which is not an older design is returned as it is, validation speaks about it */

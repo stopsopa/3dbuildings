@@ -9,6 +9,7 @@ import type {
   Conservatory,
   Design,
   Porch,
+  Prop,
   Roof,
   Railing,
   Room,
@@ -44,6 +45,10 @@ import type { Side } from "./model/pipe-commands.ts";
 import { isPlacedByHand, movePipe, pipesOf, resetPipes } from "./model/pipe-commands.ts";
 import type { Selection } from "./model/selection.ts";
 import { createSwatches } from "./swatches.ts";
+import { colorField, floorForm, pictureButton, wallFinishForm } from "./finishes.ts";
+import { ceilingOf, floorFinishOf, wallFinishOf } from "../core/interior/patterns.ts";
+import { PASTEL } from "../core/interior/palette.ts";
+import { keepInside, updateFurniture } from "./model/furniture-commands.ts";
 import type { Layer } from "./model/tools.ts";
 import { updateFence, updateGround, updateProp } from "./model/site-commands.ts";
 import { isGhostRoof } from "../core/site/ghost.ts";
@@ -75,11 +80,18 @@ export function createInspector(
     split: () => void;
     addPoint: () => void;
     removePoint: () => void;
+    /** puts a picture into the project. null = it did not work, the user was told */
+    upload: (folder: "wallpapers" | "pictures", file: File) => Promise<string | null>;
+    /** where an uploaded picture is */
+    addressOf: (key: string) => string | null;
+    chimneyAbove: (furnitureId: string) => void;
   },
 ) {
   const element = h("div", { class: "dh-inspector", "data-testid": "inspector" });
   let shown = "";
   let fillers: Filler[] = [];
+  /** as they really stand */
+  let walls: readonly PlannedWall[] = [];
   const swatches = createSwatches();
 
   /** optional: empty = default of the house */
@@ -280,6 +292,12 @@ export function createInspector(
         read: ({ design }) => propOf(design)?.rotationDeg,
         write: (design, value) => updateProp(design, propId, { rotationDeg: value as number }),
       }),
+      checkbox(
+        "furniture-important",
+        "Always show",
+        (design) => propOf(design)?.importance === "high",
+        (design, on) => updateProp(design, propId, { importance: on ? "high" : undefined } as Partial<Prop>),
+      ),
     ];
   }
 
@@ -320,6 +338,127 @@ export function createInspector(
         "Belongs to the neighbour",
         (design) => roomOf(design, roomId)?.ghost === true,
         (design, ghost) => updateRoom(design, roomId, { ghost }),
+      ),
+    ];
+  }
+
+  const pictures = {
+    upload: (file: File) => actions.upload("wallpapers", file),
+    addressOf: (key: string) => actions.addressOf(key),
+  };
+
+  /** what a room looks like inside */
+  function interiorFields(roomId: string): HTMLElement[] {
+    const change = (patch: NonNullable<Room["interior"]>, name: string) => {
+      const interior = { ...roomOf(actions.current(), roomId)?.interior, ...patch };
+      actions.apply(updateRoom(actions.current(), roomId, { interior }), `interior-${name}`);
+    };
+    const walls = wallFinishForm(ui, (finish, name) => change({ walls: finish }, `walls-${name}`), pictures);
+    const floorPart = floorForm(ui, (next, name) => change({ floor: next }, `floor-${name}`));
+    const ceiling = colorField(ui, "ceiling-color", "Colour of the ceiling", PASTEL, (color) =>
+      change({ ceiling: color }, "ceiling"),
+    );
+    fillers.push(({ design }) => {
+      const room = roomOf(design, roomId);
+      if (room) {
+        walls.set(wallFinishOf({ ...room, walls: {} }, ""));
+        floorPart.set(floorFinishOf(room));
+        ceiling.set(ceilingOf(room));
+      }
+    });
+    return [
+      h("h2", {}, "Inside: walls"),
+      ...walls.elements,
+      h("h2", {}, "Inside: floor and ceiling"),
+      ...floorPart.elements,
+      ceiling.element,
+    ];
+  }
+
+  /** one wall, as it is seen from this room */
+  function wallInside(roomId: string, edgeId: string): HTMLElement[] {
+    const form = wallFinishForm(
+      ui,
+      (finish, name) => actions.apply(setWall(actions.current(), roomId, edgeId, { finish }), `wall-finish-${name}`),
+      pictures,
+    );
+    const reset = ui.button({
+      testId: "finish-reset",
+      label: "As the other walls",
+      secondary: true,
+      tip: "left",
+      onClick: () => actions.apply(setWall(actions.current(), roomId, edgeId, { finish: undefined }), "finish-reset"),
+    });
+    fillers.push(({ design }) => {
+      const room = roomOf(design, roomId);
+      if (room) {
+        form.set(wallFinishOf(room, edgeId));
+      }
+      reset.button.disabled = room?.walls[edgeId]?.finish === undefined;
+    });
+    return [h("h2", {}, "This wall inside"), ...form.elements, reset];
+  }
+
+  function furnitureFields(furnitureId: string): HTMLElement[] {
+    const itemOf = (design: Design) => design.furniture.find(({ id }) => id === furnitureId);
+    const first = itemOf(actions.current());
+    const patchPlace = (design: Design, patch: object) => {
+      const place = itemOf(design)?.place;
+      return place
+        ? updateFurniture(design, furnitureId, { place: { ...place, ...patch } as NonNullable<typeof first>["place"] })
+        : design;
+    };
+    const placeOf = ({ design }: Inspected) =>
+      itemOf(design)?.place as { rotationDeg?: number; offset?: number; up?: number } | undefined;
+    const hangs = first !== undefined && "edgeId" in first.place;
+    return [
+      ...elementFields("Furniture", itemOf, (design, params) =>
+        keepInside(updateFurniture(design, furnitureId, { params }), walls, furnitureId),
+      ),
+      hangs
+        ? numberField({
+            testId: "furniture-offset",
+            label: "Along the wall (m)",
+            min: 0,
+            max: 1000,
+            step: 0.05,
+            read: (inspected) => placeOf(inspected)?.offset,
+            write: (design, value) => patchPlace(design, { offset: value }),
+          })
+        : numberField({
+            testId: "furniture-rotation",
+            label: "Direction (°)",
+            min: 0,
+            max: 360,
+            step: 5,
+            read: (inspected) => placeOf(inspected)?.rotationDeg,
+            write: (design, value) => keepInside(patchPlace(design, { rotationDeg: value }), walls, furnitureId),
+          }),
+      numberField({
+        testId: "furniture-up",
+        label: "Above the floor (m)",
+        min: 0,
+        max: 20,
+        step: 0.05,
+        read: (inspected) => placeOf(inspected)?.up ?? 0,
+        write: (design, value) => patchPlace(design, { up: value }),
+      }),
+      ...(first?.type === "furniture.fireplace"
+        ? [
+            ui.button({
+              testId: "chimney-above",
+              label: "Chimney above it",
+              secondary: true,
+              tip: "left",
+              onClick: () => actions.chimneyAbove(furnitureId),
+            }),
+          ]
+        : []),
+      checkbox(
+        "furniture-important",
+        "Always show",
+        (design) => itemOf(design)?.importance === "high",
+        (design, on) => updateFurniture(design, furnitureId, { importance: on ? "high" : undefined }),
       ),
     ];
   }
@@ -856,9 +995,15 @@ export function createInspector(
       case "railing":
         return railingFields(selection.railingId);
       case "wall":
-        return [...wallFields(selection.roomId, selection.edgeId), ...roomFields(selection.roomId)];
+        return [
+          ...wallFields(selection.roomId, selection.edgeId),
+          ...wallInside(selection.roomId, selection.edgeId),
+          ...roomFields(selection.roomId),
+        ];
+      case "furniture":
+        return furnitureFields(selection.furnitureId);
       default:
-        return roomFields(selection.roomId);
+        return [...roomFields(selection.roomId), ...interiorFields(selection.roomId)];
     }
   }
 
@@ -946,6 +1091,38 @@ export function createInspector(
         fillers.push((inspected) => (select.value = String(read(inspected, name))));
         return ui.selectField(select, help.label);
       }
+      if (field.type === "image") {
+        const name_ = h("p", { "data-testid": `${testId}-now` });
+        const remove = ui.button({
+          testId: ui.addHelp(`${testId}-remove`, {
+            name: "Take it away",
+            what: "The motif is shown again. The picture stays in the project.",
+            how: "Click it.",
+          }),
+          label: "Take it away",
+          secondary: true,
+          tip: "left",
+          onClick: () => setParam(name, ""),
+        });
+        fillers.push((inspected) => {
+          const key = String(read(inspected, name) ?? "");
+          name_.textContent = key === "" ? "" : `${help.label}: ${key.split(".").at(-1)}`;
+          remove.hidden = key === "";
+        });
+        return h(
+          "div",
+          {},
+          pictureButton(
+            ui,
+            testId,
+            help.label,
+            (file) => actions.upload("pictures", file),
+            (key) => setParam(name, key),
+          ),
+          name_,
+          remove,
+        );
+      }
       const box = ui.toggle(testId, help.label, field.type === "color" ? "color" : "checkbox");
       box.input.addEventListener("input", () =>
         setParam(name, field.type === "color" ? box.input.value : box.input.checked),
@@ -989,6 +1166,7 @@ export function createInspector(
     setLook: swatches.setLook,
     show(inspected: Inspected): void {
       const { selection } = inspected;
+      walls = inspected.walls;
       // which corner is held changes nothing here
       const { grip: _held, ...shape } = (selection ?? {}) as Extract<Selection, { kind: "roof" }>;
       const next = selection

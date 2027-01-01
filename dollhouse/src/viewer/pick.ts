@@ -8,7 +8,7 @@ import type { Point } from "../core/schema/types.ts";
 import type { Camera } from "./camera.ts";
 import { axesOf } from "./camera.ts";
 import type { Lifts } from "./peel.ts";
-import { peelKey } from "./peel.ts";
+import { keyOfPart } from "./peel.ts";
 
 export type Ray = { from: Vec3; towards: Vec3 };
 export type Hit = { part: Part; at: Vec3 };
@@ -108,7 +108,7 @@ export function pickPart(
 ): Hit | null {
   let best: { part: Part; far: number } | null = null;
   for (const part of parts) {
-    const bounds = part.ghost || lifts.get(peelKey(part.level, part.roof === true)) === null ? null : boxOf(part);
+    const bounds = part.ghost || lifts.get(keyOfPart(part)) === null ? null : boxOf(part);
     if (!bounds) {
       continue;
     }

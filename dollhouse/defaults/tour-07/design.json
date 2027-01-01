@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "meta": {},
   "walls": {
     "exteriorThickness": 0.3,
@@ -72,6 +72,7 @@
       "walls": {}
     }
   ],
+  "furniture": [],
   "openings": [
     {
       "id": "opening-1",

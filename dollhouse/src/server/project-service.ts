@@ -11,12 +11,13 @@ import type { Manifest } from "../core/manifest.ts";
 import {
   MANIFEST_VERSION,
   manifestSchema,
+  assetKeyOf,
   PREVIEW_ASSET,
   PROJECT_KEY_PATTERN,
   PROJECT_NAME_MAX,
 } from "../core/manifest.ts";
 import { eventsModuleRevision, generateEventsModule } from "../core/events-module.ts";
-import type { Finding } from "../core/schema/index.ts";
+import type { Design, Finding } from "../core/schema/index.ts";
 import {
   canonicalizeConfig,
   canonicalizeDesign,
@@ -70,9 +71,19 @@ function checkedConfig(body: string): string {
   throw refuse(validated.findings);
 }
 
-/** "icons/kitchen.svg" -> "icons.kitchen" */
-function assetKeyOf(path: string): string {
-  return path.replace(/\.[a-z]+$/, "").replaceAll("/", ".");
+/** an empty plot, and a cat which waits for its house */
+function newDesign(): Design {
+  const design = emptyDesign();
+  const cat = {
+    id: "prop-cat",
+    type: "living.cat",
+    x: -1.5,
+    z: 1.5,
+    rotationDeg: 120,
+    pluginVersion: 1,
+    params: { pose: "sitting", coat: "ginger" },
+  };
+  return { ...design, site: { ...design.site, props: [cat] } };
 }
 
 const ARCHIVED = [
@@ -213,7 +224,7 @@ export function createProjectService(storage: DollhouseStorage, now: () => Date 
 
     createProject: (key: string, name: string) =>
       create(key, name, async () => {
-        await storeDesign(key, JSON.stringify(emptyDesign()));
+        await storeDesign(key, JSON.stringify(newDesign()));
         return newManifest(key, checkName(name));
       }),
 

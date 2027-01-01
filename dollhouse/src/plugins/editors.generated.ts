@@ -3,12 +3,29 @@ import type { ElementEditor } from "../plugin-api/editor.ts";
 import doorPanelEditorTs from "./door/panel/editor.ts";
 import fenceTimberPanelEditorTs from "./fence/timber-panel/editor.ts";
 import frameUpvcWhiteEditorTs from "./frame/upvc-white/editor.ts";
+import furnitureBathEditorTs from "./furniture/bath/editor.ts";
+import furnitureBedEditorTs from "./furniture/bed/editor.ts";
+import furnitureBookshelfEditorTs from "./furniture/bookshelf/editor.ts";
+import furnitureChairEditorTs from "./furniture/chair/editor.ts";
+import furnitureFireplaceEditorTs from "./furniture/fireplace/editor.ts";
+import furnitureKitchenRunEditorTs from "./furniture/kitchen-run/editor.ts";
+import furnitureMirrorEditorTs from "./furniture/mirror/editor.ts";
+import furniturePictureEditorTs from "./furniture/picture/editor.ts";
+import furnitureRugEditorTs from "./furniture/rug/editor.ts";
+import furnitureSofaEditorTs from "./furniture/sofa/editor.ts";
+import furnitureTableEditorTs from "./furniture/table/editor.ts";
+import furnitureToiletEditorTs from "./furniture/toilet/editor.ts";
+import furnitureTvEditorTs from "./furniture/tv/editor.ts";
+import furnitureWardrobeEditorTs from "./furniture/wardrobe/editor.ts";
+import furnitureWashbasinEditorTs from "./furniture/washbasin/editor.ts";
 import groundBlockPavingEditorTs from "./ground/block-paving/editor.ts";
 import groundConcreteEditorTs from "./ground/concrete/editor.ts";
 import groundGrassEditorTs from "./ground/grass/editor.ts";
 import groundGravelEditorTs from "./ground/gravel/editor.ts";
 import groundPoolEditorTs from "./ground/pool/editor.ts";
 import hoseGardenEditorTs from "./hose/garden/editor.ts";
+import livingCatEditorTs from "./living/cat/editor.ts";
+import livingFigureEditorTs from "./living/figure/editor.ts";
 import openingPassageEditorTs from "./opening/passage/editor.ts";
 import propBallEditorTs from "./prop/ball/editor.ts";
 import propBasketballEditorTs from "./prop/basketball/editor.ts";
@@ -29,12 +46,29 @@ export const EDITORS: readonly ElementEditor[] = [
   doorPanelEditorTs,
   fenceTimberPanelEditorTs,
   frameUpvcWhiteEditorTs,
+  furnitureBathEditorTs,
+  furnitureBedEditorTs,
+  furnitureBookshelfEditorTs,
+  furnitureChairEditorTs,
+  furnitureFireplaceEditorTs,
+  furnitureKitchenRunEditorTs,
+  furnitureMirrorEditorTs,
+  furniturePictureEditorTs,
+  furnitureRugEditorTs,
+  furnitureSofaEditorTs,
+  furnitureTableEditorTs,
+  furnitureToiletEditorTs,
+  furnitureTvEditorTs,
+  furnitureWardrobeEditorTs,
+  furnitureWashbasinEditorTs,
   groundBlockPavingEditorTs,
   groundConcreteEditorTs,
   groundGrassEditorTs,
   groundGravelEditorTs,
   groundPoolEditorTs,
   hoseGardenEditorTs,
+  livingCatEditorTs,
+  livingFigureEditorTs,
   openingPassageEditorTs,
   propBallEditorTs,
   propBasketballEditorTs,

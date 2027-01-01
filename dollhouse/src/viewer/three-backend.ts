@@ -22,17 +22,21 @@ import {
   FrontSide,
   IcosahedronGeometry,
   InstancedMesh,
+  LinearFilter,
+  LinearMipmapLinearFilter,
   LineBasicMaterial,
   LineSegments,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  NotEqualStencilFunc,
   PCFShadowMap,
   PerspectiveCamera,
   PMREMGenerator,
   Quaternion,
   RepeatWrapping,
+  ReplaceStencilOp,
   Scene,
   SRGBColorSpace,
   TextureLoader,
@@ -50,7 +54,8 @@ import { GLASS_ORDER, groupGlass, withShine } from "./dress/glass.ts";
 import type { SurfaceLook } from "./dress/look.ts";
 import { plainLook } from "./dress/look.ts";
 import { MOST_LEAVES } from "./leaves.ts";
-import { peelKey } from "./peel.ts";
+import { paintLook, parseLook } from "../core/interior/patterns.ts";
+import { keyOfPart } from "./peel.ts";
 import { bentPoint } from "./play.ts";
 import type { BackendEvents, DrawnToy, Lighting, RenderBackend } from "./render-backend.ts";
 import { UnsupportedBrowserError } from "./render-backend.ts";
@@ -65,6 +70,14 @@ const VEIL = 0.16;
 /** edges of bigger things (trees, fences) would be a tangle of lines */
 const FEW_TRIANGLES = 300;
 const MARK_ORDER = 3;
+/** surfaces without a texture of their own: all of them are one mesh, each in its colour */
+const FLAT: ReadonlySet<SlotName> = new Set([
+  "furniture",
+  "interior.wall",
+  "interior.floor",
+  "interior.ceiling",
+  "interior.stairs",
+]);
 /** before the neighbour, who may stand behind it */
 const FADING_ORDER = GHOST_ORDER - 0.7;
 const SMOKE_ORDER = GLASS_ORDER + 0.5;
@@ -73,7 +86,7 @@ type Drawn = Mesh | LineSegments;
 
 function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
   try {
-    return new WebGLRenderer({ canvas, antialias: true, alpha: true });
+    return new WebGLRenderer({ canvas, antialias: true, alpha: true, stencil: true });
   } catch {
     throw new UnsupportedBrowserError();
   }
@@ -99,7 +112,12 @@ function matrixOf({ at, turnDeg, scale }: Place): Matrix4 {
 }
 
 /** triangles of all parts which show the same surface in the same colour */
-function mergeSurface(parts: readonly Part[], slot: SlotName, color: string | undefined): BufferGeometry {
+function mergeSurface(
+  parts: readonly Part[],
+  isPart: (group: Part["groups"][number]) => boolean,
+  /** every corner gets the colour of its surface, which then share one material */
+  paint: ((group: Part["groups"][number]) => Color) | null = null,
+): BufferGeometry {
   const positions: number[] = [];
   const normals: number[] = [];
   const uvs: number[] = [];
@@ -108,8 +126,11 @@ function mergeSurface(parts: readonly Part[], slot: SlotName, color: string | un
   const colors: number[] = [];
   for (const part of parts) {
     // only used vertices are taken, a part usually shows several surfaces
-    const placed = new Map<number, number>();
-    for (const group of part.groups.filter((candidate) => candidate.slot === slot && candidate.color === color)) {
+    let placed = new Map<number, number>();
+    for (const group of part.groups.filter(isPart)) {
+      const own = paint?.(group);
+      // the same corner may be painted in two colours
+      placed = own ? new Map() : placed;
       for (const index of part.indices.slice(group.start, group.start + group.count)) {
         let vertex = placed.get(index);
         if (vertex === undefined) {
@@ -118,14 +139,14 @@ function mergeSurface(parts: readonly Part[], slot: SlotName, color: string | un
           positions.push(...part.positions.slice(index * 3, index * 3 + 3));
           normals.push(...part.normals.slice(index * 3, index * 3 + 3));
           uvs.push(...part.uvs.slice(index * 2, index * 2 + 2));
-          colors.push(1, 1, 1, part.fades?.[index] ?? 1);
+          colors.push(own?.r ?? 1, own?.g ?? 1, own?.b ?? 1, part.fades?.[index] ?? 1);
         }
         indices.push(vertex);
       }
     }
   }
   const geometry = geometryOf(positions, normals, uvs, indices);
-  if (parts.some(({ fades }) => fades)) {
+  if (paint || parts.some(({ fades }) => fades)) {
     geometry.setAttribute("color", new BufferAttribute(new Float32Array(colors), 4));
   }
   return geometry;
@@ -261,11 +282,71 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     events.changed();
   }
 
-  function materialOf(slot: SlotName, color: string | undefined, fading = false): MeshStandardMaterial {
-    const key = `${slot} ${color ?? ""}${fading ? " fading" : ""}`;
+  /** wallpaper, floor, picture: see core/interior/patterns.ts */
+  function addPattern(material: MeshStandardMaterial, text: string): void {
+    const parsed = parseLook(text);
+    if (parsed?.kind === "pattern") {
+      const picture = paintLook(text);
+      if (picture) {
+        const texture = new DataTexture(picture.rgba, picture.size, picture.size);
+        texture.wrapS = RepeatWrapping;
+        texture.wrapT = RepeatWrapping;
+        texture.repeat.setScalar(1 / picture.metres);
+        texture.anisotropy = ANISOTROPY;
+        texture.colorSpace = SRGBColorSpace;
+        texture.magFilter = LinearFilter;
+        texture.minFilter = LinearMipmapLinearFilter;
+        texture.generateMipmaps = true;
+        texture.needsUpdate = true;
+        material.map = texture;
+      }
+      return;
+    }
+    const address = parsed?.kind === "image" ? events.addressOf(parsed.key) : null;
+    if (parsed?.kind !== "image" || !address) {
+      events.problem(
+        "missing-picture",
+        `picture "${parsed?.kind === "image" ? parsed.key : text}" is not in this project`,
+      );
+      return;
+    }
+    const { width, height } = parsed;
+    loader.loadAsync(address).then(
+      (texture) => {
+        if (disposed) {
+          texture.dispose();
+          return;
+        }
+        const { width: wide, height: high } = texture.image as { width: number; height: number };
+        texture.wrapS = RepeatWrapping;
+        texture.wrapT = RepeatWrapping;
+        texture.repeat.set(1 / width, 1 / (height || (width * high) / wide));
+        texture.colorSpace = SRGBColorSpace;
+        texture.anisotropy = ANISOTROPY;
+        material.map = texture;
+        material.needsUpdate = true;
+        events.changed();
+      },
+      () => events.problem("missing-picture", `picture "${parsed.key}" could not be loaded`),
+    );
+  }
+
+  function materialOf(
+    slot: SlotName,
+    color: string | undefined,
+    fading = false,
+    pattern: string | undefined = undefined,
+  ): MeshStandardMaterial {
+    const key = `${slot} ${color ?? ""}${fading ? " fading" : ""}${pattern ? ` ${pattern}` : ""}`;
     const known = materials.get(key);
     if (known) {
       return known;
+    }
+    if (pattern) {
+      const material = new MeshStandardMaterial({ color: "#ffffff", roughness: 0.9 });
+      materials.set(key, material);
+      addPattern(material, pattern);
+      return material;
     }
     const surface = look[slot];
     const final = color ?? surface.color;
@@ -326,6 +407,10 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
 
   function clearMaterials(): void {
     for (const material of materials.values()) {
+      // pictures of patterns belong to one material only, those of themes are shared and freed at the end
+      if (material.map instanceof DataTexture) {
+        material.map.dispose();
+      }
       (material as Material).dispose();
     }
     materials.clear();
@@ -356,7 +441,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       const painted = places.some(({ colors }) => colors[index] !== undefined);
       // paint of each copy is multiplied with the colour of the material
       const mesh = new InstancedMesh(
-        mergeSurface([{ ...part, groups: [group] }], group.slot, group.color),
+        mergeSurface([{ ...part, groups: [group] }], () => true),
         materialOf(group.slot, painted ? "#ffffff" : undefined),
         places.length,
       );
@@ -465,6 +550,11 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
               polygonOffset: true,
               polygonOffsetFactor: -2,
               polygonOffsetUnits: -2,
+              // once for every pixel: a front lies close before its cupboard, both together would be twice as blue
+              stencilWrite: true,
+              stencilRef: 1,
+              stencilFunc: NotEqualStencilFunc,
+              stencilZPass: ReplaceStencilOp,
             }),
         ),
       );
@@ -535,7 +625,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     }
   }
 
-  const keyOf = ({ level, roof }: Part) => peelKey(level, roof === true);
+  const keyOf = (part: Part) => keyOfPart(part);
   const isOpen = ({ swing }: Part) => swing !== undefined && swings.has(swing.key);
 
   /** everything of the parts by surface, glass by the side it looks to */
@@ -543,24 +633,49 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     const own = all.filter(({ fades }) => !fades);
     for (const part of all.filter(({ fades }) => fades)) {
       for (const { slot, color } of part.groups) {
-        const mesh = new Mesh(mergeSurface([part], slot, color), materialOf(slot, color, true));
+        const mesh = new Mesh(
+          mergeSurface([part], (group) => group.slot === slot && group.color === color),
+          materialOf(slot, color, true),
+        );
         mesh.receiveShadow = true;
         mesh.renderOrder = FADING_ORDER;
         addMesh(level, mesh);
       }
     }
+    const isFlat = ({ slot, look: pattern }: Part["groups"][number]) => FLAT.has(slot) && pattern === undefined;
+    const nameOf = ({ slot, color, look: pattern }: Part["groups"][number]) =>
+      `${slot} ${color ?? ""} ${pattern ?? ""}`;
     const surfaces = new Map(
       own.flatMap(({ groups }) =>
-        groups.map(({ slot, color }) => [`${slot} ${color ?? ""}`, { slot, color }] as const),
+        groups.filter((group) => !isFlat(group)).map((group) => [nameOf(group), group] as const),
       ),
     );
-    for (const { slot, color } of surfaces.values()) {
+    const addSolid = (geometry: BufferGeometry, material: MeshStandardMaterial) => {
+      const mesh = new Mesh(geometry, material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      addMesh(level, mesh);
+    };
+    for (const [name, { slot, color, look: pattern }] of surfaces) {
       if (slot !== "glass") {
-        const mesh = new Mesh(mergeSurface(own, slot, color), materialOf(slot, color));
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        addMesh(level, mesh);
+        addSolid(
+          mergeSurface(own, (group) => nameOf(group) === name),
+          materialOf(slot, color, false, pattern),
+        );
       }
+    }
+    if (own.some(({ groups }) => groups.some(isFlat))) {
+      const paints = new Map<string, Color>();
+      const paint = ({ slot, color }: Part["groups"][number]): Color => {
+        const name = color ?? look[slot].color;
+        const made = paints.get(name) ?? new Color(name);
+        paints.set(name, made);
+        return made;
+      };
+      addSolid(
+        mergeSurface(own, isFlat, paint),
+        kept("flat", () => new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })),
+      );
     }
     for (const { positions, normals } of groupGlass(own)) {
       const pane = new Mesh(geometryOf(positions, normals), glassMaterial());

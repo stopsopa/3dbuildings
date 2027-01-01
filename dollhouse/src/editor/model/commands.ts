@@ -52,6 +52,21 @@ const rehost = (design: Design, change: (opening: Opening) => Opening): Design =
   openings: design.openings.map(change),
 });
 
+/** things hanging on one wall get another place on the walls */
+const rehang = (
+  design: Design,
+  roomId: string,
+  edgeId: string,
+  change: (offset: number) => { edgeId: string; offset: number },
+): Design => ({
+  ...design,
+  furniture: design.furniture.map((item) =>
+    item.roomId === roomId && "edgeId" in item.place && item.place.edgeId === edgeId
+      ? { ...item, place: { ...item.place, ...change(item.place.offset) } }
+      : item,
+  ),
+});
+
 export function addRoom(
   design: Design,
   ids: IdGenerator,
@@ -205,16 +220,29 @@ export function moveCornerKeepingAngles(design: Design, levelId: string, place: 
   return refused ? design : { ...design, rooms };
 }
 
+/** with everything standing in it */
 export function moveRoom(design: Design, roomId: string, by: Point): Design {
-  return by.x === 0 && by.z === 0
-    ? design
-    : replaceRoom(design, roomId, (room) => ({
-        ...room,
-        footprint: room.footprint.map((corner) => ({
-          ...corner,
-          ...snapped({ x: corner.x + by.x, z: corner.z + by.z }),
-        })),
-      }));
+  if ((by.x === 0 && by.z === 0) || !design.rooms.some(({ id }) => id === roomId)) {
+    return design;
+  }
+  const moved = replaceRoom(design, roomId, (room) => ({
+    ...room,
+    footprint: room.footprint.map((corner) => ({
+      ...corner,
+      ...snapped({ x: corner.x + by.x, z: corner.z + by.z }),
+    })),
+  }));
+  return {
+    ...moved,
+    furniture: moved.furniture.map((item) =>
+      item.roomId === roomId && "x" in item.place
+        ? {
+            ...item,
+            place: { ...item.place, ...snapped({ x: item.place.x + by.x, z: item.place.z + by.z }) },
+          }
+        : item,
+    ),
+  };
 }
 
 /** new corner on a wall, both parts keep its settings */
@@ -246,8 +274,11 @@ export function splitEdge(design: Design, ids: IdGenerator, roomId: string, edge
   if (second === null) {
     return design;
   }
-  // nothing moves in the world: openings behind the new corner belong to the second half now
-  return rehost(split, (opening) =>
+  // nothing moves in the world: what is behind the new corner belongs to the second half now
+  const hung = rehang(split, roomId, edgeId, (offset) =>
+    offset > cut ? { edgeId: second, offset: snap(offset - cut) } : { edgeId, offset },
+  );
+  return rehost(hung, (opening) =>
     isIn(opening, roomId, edgeId) && opening.offset + opening.width / 2 > cut
       ? { ...opening, host: { roomId, edgeId: second }, offset: snap(opening.offset - cut) }
       : opening,
@@ -272,7 +303,8 @@ export function removeCorner(design: Design, roomId: string, cornerId: string): 
     return design;
   }
   const length = distance(first, gone);
-  return rehost(removed, (opening) =>
+  const hung = rehang(removed, roomId, cornerId, (offset) => ({ edgeId: first.id, offset: snap(offset + length) }));
+  return rehost(hung, (opening) =>
     isIn(opening, roomId, cornerId)
       ? { ...opening, host: { roomId, edgeId: first.id }, offset: snap(opening.offset + length) }
       : opening,
@@ -296,7 +328,7 @@ export function setWall(
 export function updateRoom(
   design: Design,
   roomId: string,
-  patch: { name?: string; height?: number | undefined; ghost?: boolean },
+  patch: { name?: string; height?: number | undefined; ghost?: boolean; interior?: Room["interior"] },
 ): Design {
   return replaceRoom(design, roomId, (room) => {
     const merged = { ...room, ...patch };
@@ -323,7 +355,12 @@ export function deleteRoom(design: Design, roomId: string): Design {
   const rooms = design.rooms.filter(({ id }) => id !== roomId);
   return rooms.length === design.rooms.length
     ? design
-    : { ...design, rooms, openings: design.openings.filter((opening) => !isIn(opening, roomId)) };
+    : {
+        ...design,
+        rooms,
+        openings: design.openings.filter((opening) => !isIn(opening, roomId)),
+        furniture: design.furniture.filter((item) => item.roomId !== roomId),
+      };
 }
 
 /** the copy stands beside everything else on its level */
@@ -359,7 +396,25 @@ export function duplicateRoom(
       host: { roomId: copy.id, edgeId: names.get((opening.host as WallHost).edgeId) as string },
     }));
   return {
-    design: { ...design, rooms: [...design.rooms, copy], openings: [...design.openings, ...openings] },
+    design: {
+      ...design,
+      rooms: [...design.rooms, copy],
+      openings: [...design.openings, ...openings],
+      furniture: [
+        ...design.furniture,
+        ...design.furniture
+          .filter((item) => item.roomId === roomId)
+          .map((item) => ({
+            ...item,
+            id: ids("furniture"),
+            roomId: copy.id,
+            place:
+              "edgeId" in item.place
+                ? { ...item.place, edgeId: names.get(item.place.edgeId) as string }
+                : { ...item.place, x: snap(item.place.x + shift) },
+          })),
+      ],
+    },
     roomId: copy.id,
   };
 }
@@ -412,6 +467,7 @@ export function removeLevel(design: Design, levelId: string): Design {
     openings: design.openings.filter(({ host }) => !("roomId" in host) || left.has(host.roomId)),
     stairs: design.stairs.filter(({ fromLevel, toLevel }) => fromLevel !== levelId && toLevel !== levelId),
     railings: design.railings.filter(({ level }) => level !== levelId),
+    furniture: design.furniture.filter(({ roomId }) => left.has(roomId)),
     porches: design.porches.filter(({ level }) => level !== levelId),
     conservatories: design.conservatories.filter(({ level }) => level !== levelId),
   };

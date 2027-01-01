@@ -6,6 +6,8 @@
  * Of two rooms which cannot stand together the one with the later id is left out: the order in the file means nothing.
  */
 import type { PlacedStairs } from "../interior/floors.ts";
+import type { PlacedFurniture } from "../interior/furnish.ts";
+import { placeFurniture } from "../interior/furnish.ts";
 import { placeStairs } from "../interior/floors.ts";
 import { byId } from "../schema/canonical.ts";
 import type { DesignCode } from "../schema/codes.ts";
@@ -30,6 +32,7 @@ export type Inspection = {
   builtRooms: Room[];
   openings: Map<PlannedWall, PlacedOpening[]>;
   stairs: PlacedStairs[];
+  furniture: PlacedFurniture[];
   site: PlacedSite;
 } & Roofs;
 
@@ -111,14 +114,16 @@ export function inspectBuilding(design: Design): Inspection {
   const { placed: stairs, problems: lost } = placeStairs(design, builtRooms);
   const { problems: ofRoofs, ...roofs } = placeRoofs(design, builtRooms, walls);
   const tooHigh = dropAboveRoof(design, placed, roofs);
+  const { placed: furniture, problems: ofFurniture } = placeFurniture(design, builtRooms, walls);
   const { problems: ofSite, ...site } = placeSite(design, builtRooms);
   return {
-    problems: [...problems, ...misplaced, ...tooHigh, ...lost, ...ofRoofs, ...ofSite],
+    problems: [...problems, ...misplaced, ...tooHigh, ...lost, ...ofRoofs, ...ofFurniture, ...ofSite],
     site,
     walls,
     builtRooms,
     openings: placed,
     stairs,
+    furniture,
     ...roofs,
   };
 }

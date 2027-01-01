@@ -44,6 +44,7 @@ export const TOOL_TITLES: Record<ToolName, string> = {
   prop: "Thing for the garden",
   hose: "Garden hose",
   street: "Street",
+  furniture: "Furniture",
 };
 
 const LEAVE: Hint = { button: "tool-cancel", text: "back to Select" };
@@ -68,6 +69,7 @@ function selected(kind: Selection["kind"]): Hint[] {
       ];
     case "room":
       return [...common, { button: "selected-duplicate", text: "duplicate" }, remove, leave];
+    case "furniture":
     case "prop":
       return [
         ...common,

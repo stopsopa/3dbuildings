@@ -171,7 +171,7 @@ export const TOUR: Record<string, TourPage> = {
       ],
       ["undo", "Undo it, the whole drag is one step."],
       ["kinds", "Click a wall and make it low, click another one and leave it out."],
-      ["floor", "Add a floor, draw a room on it: in the house the edited floor is blue, the one below pale."],
+      ["floor", "Add a floor, draw a room on it: in the house the floors above are taken off, the one below is pale."],
       [
         "problem",
         "Hold Alt (Option) and draw a very narrow room, about 20 cm. Read the problem below the plan, then undo.",
@@ -279,6 +279,30 @@ export const TOUR: Record<string, TourPage> = {
     load: "editor",
     example: `<div class="fill">${component("editor", "tour-09")}</div>`,
     project: "tour-09",
+  },
+  "10": {
+    heading: "Interior",
+    note: "The list on the left has furniture, people and cats. Everything clicks to walls and stays inside of its room. Colours are soft pastels, any other can be chosen.",
+    tips: [
+      ["sofa", "Click Sofa in the list and move it to a wall: it turns its back to it. Click to put it down."],
+      [
+        "finish",
+        "Click the living room and give its walls another colour or a wallpaper. Click one wall to change only that one.",
+      ],
+      ["floors", "Choose tiles or a carpet for a room."],
+      ["picture", "Hang a picture on a wall, slide it along, upload one of yours."],
+      ["kitchen", "Click the kitchen and make it longer: units are added by themselves."],
+      ["fire", "Put a fireplace to a wall and press Chimney above it."],
+      ["cat", "Put a second cat somewhere. Lift it onto the sofa with Above the floor."],
+      ["person", "Put a person beside the door: is the house as big as you thought?"],
+    ],
+    judge:
+      "Is it quick to furnish a room? Does everything land where you want it? Do the soft colours please you? Which pieces do you miss most?",
+    limits:
+      "One of each kind for now: more pieces are made after the counting gate. No curtains, lamps or plants, nothing stops two pieces from standing in each other.",
+    load: "editor",
+    example: `<div class="fill">${component("editor", "tour-10")}</div>`,
+    project: "tour-10",
   },
   "12": {
     heading: "Saving and history",

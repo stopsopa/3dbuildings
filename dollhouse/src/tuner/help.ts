@@ -55,6 +55,11 @@ export const TUNER_HELP: HelpRegistry = {
     what: "Drops the limits of this house, those set for all houses count again.",
     how: "Click it.",
   },
+  "tuner-inside": {
+    name: "Furniture seen through windows",
+    what: "While the house is closed. On weak phones it is never drawn then.",
+    how: "Switch it off for a house which should be seen only from outside.",
+  },
   "tuner-openings": {
     name: "Doors and windows open",
     what: "A visitor can click a door or a window of the house, or a door of a car: it opens, and closes with the next click.",

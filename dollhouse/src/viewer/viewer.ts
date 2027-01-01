@@ -46,7 +46,9 @@ import {
   wheelZoomFactor,
   zoomView,
 } from "./camera.ts";
-import { clampPeel, createFlights, peelKey, peelSteps, restingLifts } from "./peel.ts";
+import { clampPeel, createFlights, keyOfPart, peelSteps, restingLifts, withInside } from "./peel.ts";
+import type { Detail } from "./detail.ts";
+import { lighten } from "./detail.ts";
 import type { Hit } from "./pick.ts";
 import { onHeight, pickPart, rayThrough } from "./pick.ts";
 import { createLeaves, crownOf } from "./leaves.ts";
@@ -148,6 +150,9 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   let dragging = false;
   let shownTheme: string | null = null;
   let peel = 0;
+  let detail: Detail = { row: 0, hidden: 0, simplified: 0 };
+  /** pictures uploaded into the project, by key */
+  const pictures = new Map<string, string>();
   const flights = createFlights();
   const slam = createSlam();
   const smoke = createSmoke();
@@ -218,6 +223,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     if (changed) {
       applySize();
       applyLighting();
+      showParts();
       base.emit("quality", getQuality());
     }
   }
@@ -229,7 +235,12 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     }
   }
 
-  const getQuality = (): Quality => ({ tier: quality.tier, reason: quality.reason, frameMs: quality.frameMs });
+  const getQuality = (): Quality & { detail: Detail } => ({
+    tier: quality.tier,
+    reason: quality.reason,
+    frameMs: quality.frameMs,
+    detail,
+  });
 
   function requestDraw(): void {
     if (!cancelFrame && backend && visible) {
@@ -277,13 +288,16 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   }
 
   function applyConfig(): void {
-    const { quality: before, base: slab, ghost } = config;
+    const { quality: before, base: slab, ghost, interior } = config;
     config = resolveConfig(settings.defaults, projectConfig, overrides);
     if (config.quality.tier !== before.tier || config.quality.maxPixelRatio !== before.maxPixelRatio) {
       quality = startQuality(config.quality.tier, environment.deviceHints());
       applySize();
     }
-    if (JSON.stringify([slab, ghost.mode]) !== JSON.stringify([config.base, config.ghost.mode])) {
+    if (
+      JSON.stringify([slab, ghost.mode, before.adaptive, interior.showWhenClosed]) !==
+      JSON.stringify([config.base, config.ghost.mode, config.quality.adaptive, config.interior.showWhenClosed])
+    ) {
       showParts();
     }
     showStepper();
@@ -306,6 +320,15 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     stepper.show(steps[peel]?.label ?? "", peel < steps.length - 1, peel > 0);
   }
 
+  /** furniture is seen on the open floor, and through windows when the presentation and the device allow it */
+  const inside = (lifts: ReturnType<typeof restingLifts>) =>
+    withInside(
+      lifts,
+      scene.levels,
+      peel,
+      flights.moving() || (config.interior.showWhenClosed && quality.tier !== "low") || options.tool !== undefined,
+    );
+
   function setPeel(step: number, animate = config.interior.peel.animate): void {
     const wanted = clampPeel(step, scene.levels);
     if (wanted === peel) {
@@ -320,7 +343,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     if (!animate || environment.reducedMotion() || !visible) {
       flights.clear();
       slam.clear();
-      backend?.setLifts(restingLifts(scene.levels, peel));
+      backend?.setLifts(inside(restingLifts(scene.levels, peel)));
       backend?.setBricks([]);
       requestDraw();
       startSmoke();
@@ -340,7 +363,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
           slam.hit(shown, hit, strength, now);
         }
       }
-      backend?.setLifts(flights.at(scene.levels, peel, now, flightHeight()));
+      backend?.setLifts(inside(flights.at(scene.levels, peel, now, flightHeight())));
     }
     backend?.setBricks(slam.bricks(now));
     requestDraw();
@@ -362,7 +385,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       const chimneys = shown.filter((part) => part.smoke && !part.ghost);
       smoke.set(
         chimneys
-          .filter(({ level, roof }) => lifts.get(peelKey(level, roof === true)) === 0)
+          .filter((part) => lifts.get(keyOfPart(part)) === 0)
           .map(({ label, smoke: mouths = [] }) => ({ key: label, mouths })),
         now,
       );
@@ -530,7 +553,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     // those which can be elsewhere by now are looked for by themselves
     const still = canPlay() ? shown.filter(({ play: toy }) => !toy || toy.kind === "bends") : shown;
     return {
-      hit: pickPart(still, ray, restingLifts(scene.levels, peel), swings.at(environment.now())),
+      hit: pickPart(still, ray, inside(restingLifts(scene.levels, peel)), swings.at(environment.now())),
       towards: ray.towards,
       on: (height) => onHeight(ray, height),
     };
@@ -588,9 +611,13 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   }
 
   function showParts(): void {
-    const parts = [...showing(withModels(scene.parts, models))].filter(
+    const all = [...showing(withModels(scene.parts, models))].filter(
       ({ ghost }) => !ghost || config.ghost.mode !== "off",
     );
+    // the editor shows everything, whatever it costs
+    const light = lighten(all, options.tool || !config.quality.adaptive ? "high" : quality.tier, ...marked());
+    detail = light.detail;
+    const parts = [...light.parts];
     const { mode, margin, thickness } = config.base;
     if (mode === "slab" && scene.siteBounds) {
       parts.push(buildBase(scene.siteBounds, margin, thickness));
@@ -599,11 +626,24 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     yard = yardOf(scene);
     play.set(parts, yard);
     backend?.setParts(parts, scene.bounds);
+    if (!flights.moving()) {
+      backend?.setLifts(inside(restingLifts(scene.levels, peel)));
+    }
     drawToys();
     requestDraw();
     startSmoke();
     void loadModels();
   }
+
+  /** what always stays, and who is alive: for taking details away on weak devices */
+  const marked = (): [Set<string>, Set<string>] => [
+    new Set(
+      [...scene.furniture.map(({ item }) => item), ...scene.site.props.map(({ prop }) => prop)]
+        .filter(({ importance }) => importance === "high")
+        .map(({ id }) => id),
+    ),
+    new Set(scene.furniture.filter(({ item }) => item.type.startsWith("living.")).map(({ item }) => item.id)),
+  ];
 
   /** until a model is there a box stands in its place, and stays when it cannot be loaded */
   async function loadModels(): Promise<void> {
@@ -870,6 +910,9 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     const client = createClient(settings, base.signal);
     const loadingManifest = client.readManifest(key).then((manifest) => {
       name = manifest.name;
+      for (const [assetKey, { file }] of Object.entries(manifest.assets)) {
+        pictures.set(assetKey, client.assetUrl(key, file));
+      }
       const preview = manifest.assets[PREVIEW_ASSET];
       if (preview && !poster && options.poster !== false && !base.destroyed()) {
         const image = document.createElement("img");
@@ -911,6 +954,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     }
     backend = (options.createBackend ?? createThreeBackend)(canvas, {
       changed: requestDraw,
+      addressOf: (key) => pictures.get(key) ?? null,
       problem: (code, message) => base.emit("warning", { code, message }),
     });
     el.prepend(canvas);
@@ -994,6 +1038,10 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       }
       overrides = validated.value;
       applyConfig();
+    },
+    /** internal, for the editor and the tuner: pictures of the project, by key */
+    setPictures(next: ReadonlyMap<string, string>): void {
+      next.forEach((address, key) => pictures.set(key, address));
     },
     /** internal: live preview of the editor, which has built the scene already. Camera stays where it is */
     setScene(next: SceneDescription, show: (parts: readonly Part[]) => readonly Part[], hold = false): void {

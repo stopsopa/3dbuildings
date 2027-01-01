@@ -713,7 +713,7 @@ Checked by tests: every rule has a fixture in `tests/fixtures/invalid/` with exp
               glass: { mode: "shine"|"simple"|"opaque", reflectivity, glint, tint, opacity } },
   ghost: { mode: "fade"|"flat"|"solid"|"off", fadeDistance, opacity, desaturate },
   things: { play: bool },                                      // balls, hose, bicycles, trees in the viewer
-  interior: { peel: { start, control: "stepper"|"none", animate: bool }, showWhenClosed: bool },
+  interior: { peel: { start, control: "stepper"|"none", animate: bool }, showWhenClosed: bool },  // never on the low tier
   icons: { scale, occlusion: hide|dim|always }, quality: { tier: "auto"|"low"|"medium"|"high", adaptive: { enabled, floor }, maxPixelRatio, maxFps, antialias, transparency: "sorted"|"dither" } }
 ```
 
@@ -1076,6 +1076,8 @@ Placed in rooms from editor catalog: `furniture[]: {id, pluginId, roomId, positi
 - **Snapping in editor**: items snap to walls and to each other, rotate in 90° steps (free angle with modifier key), cannot be dropped outside the room; wall-mounted items slide along wall like windows.
 - **Not in v1**: animated people/animals, lamps as real light sources (lamp = object only), curtains, plants (exterior plant props may be reused in pots later), custom furniture models upload (plugin system allows adding later).
 
+**As built (stage 6, format 6):** `furniture[]: {id, roomId, type, place: {x, z, rotationDeg, up?} | {edgeId, offset, up?}, importance?, pluginVersion, params}`; finishes are `rooms[].interior {walls, floor, ceiling}` and for one wall `rooms[].walls[edge].finish` (so they follow corners which are added or removed). Patterns are painted by calculation in the browser (`core/interior/patterns.ts`), nothing is downloaded; an uploaded picture is named by its asset key. Furniture elements use the prop contract with `kind: "furniture" | "living"`, `backs` (turns its back to a wall), `hangs` (on a wall), `doors` (open with a click). Made so far: table, chair, sofa, bed, wardrobe, kitchen, toilet, bath, washbasin, fireplace, TV, bookshelf, rug, picture, mirror, cat, person. Lighter house for weak devices: `viewer/detail.ts`, simple form of an item = one box in its main colour, `quality.adaptive: false` switches it off.
+
 ### Interior and the rest of the plan
 
 - **Themes**: interior is engine-owned, one style. Themes style the exterior; only render mode reaches inside (see "Themes"). Figures and cats keep their look outside too.
@@ -1128,6 +1130,7 @@ Closed list; a theme must answer every entry. Adding a new element kind to the e
 | boundaries | `fence.{primary,secondary}`, `hedge`, `garden.wall` |
 | prop parts | `foliage.{primary,secondary}`, `trunk`, `flower`, `wood`, `metal`, `plastic`, `rubber`, `fabric`, `vehicle.{body,trim,glass,light,tail}`, `pool.water`, `pool.edge`, `pool.lining` |
 | street | `street.road`, `street.line`, `street.kerb`, `street.pavement`, `street.driveway` |
+| inside, engine-owned | `interior.{wall,floor,ceiling,stairs}`, `furniture` (everything in the rooms, flat colours, one mesh per floor), `mirror` |
 | special | `ghost` (neighbour house), `selection`, `missing` (engine-owned, bright, used only when something is unresolved) |
 
 ### What a theme can change (four layers, growing effort)
