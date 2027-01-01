@@ -77,6 +77,50 @@ dollhouse/            # everything of this component lives here, repo root stays
 
 Dependencies (all bundled, none at runtime from CDN; dev only: `happy-dom` for component tests): `three`, `three-mesh-bvh` (fast raycast: picking, icon occlusion), `polygon-clipping` (2D booleans — does all cutting, see "Geometry core"), `valibot` (schema validation, tree-shakes small). Server side only: `express`. No UI framework.
 
+### TypeScript: how it is run, bundled and checked
+
+Three different jobs, three different tools — each does one thing, none of them is trusted to do another's.
+
+| job | tool | notes |
+| --- | --- | --- |
+| **run in node** (tests, `dollhouseMiddleware.ts`, scripts, software renderer) | node's **native type stripping** — `node file.ts`, no build step, no loader | node only deletes the type annotations and runs what is left; it does **not** check types |
+| **browser code** (viewer, editor, tuner, themes, plugins) | **esbuild**: transpile + bundle into `dist/`; `xx build` once, `xx dev` in **watch mode** (rebuild on every save, in milliseconds) | esbuild also does not check types |
+| **type checking** | **`tsc --noEmit`** over the **entire codebase** (src, tests, scripts, config files) — `xx type` (`npm run type`) | the only place types are verified; produces no files |
+
+Because neither runner checks types, `xx type` is the safety net: part of `npm run verify` and of CI, and run freely during work — as often as needed, after any change, no asking (`xx type watch` keeps it running and re-checks on save).
+
+**Writing code that native stripping can run.** Stripping only works when deleting the types leaves valid JavaScript. A few TypeScript features are real code, not annotations, and would crash in node while still bundling fine for the browser — a confusing split. So they are forbidden everywhere, and the compiler is set to refuse them at `xx type`, before anything runs:
+
+| not allowed | write instead |
+| --- | --- |
+| `enum` | `as const` object + union type |
+| `namespace` / `module` blocks with code | plain modules |
+| constructor parameter properties (`constructor(private x: number)`) | declare the field, assign in constructor |
+| `import x = require()`, `export =` | `import` / `export` |
+| decorators | not used |
+| importing without extension or with `.js` (`./wall`) | real file name: `./wall.ts` |
+| importing a type as a value (`import { Room }`) | `import type { Room }` (or `import { type Room }`) |
+| path aliases (`@/core/...`) | relative imports — node resolves nothing else without a build |
+
+`tsconfig.json` (one, for the whole `dollhouse/` directory):
+
+```
+"noEmit": true,                       // tsc only checks
+"erasableSyntaxOnly": true,           // refuses every construct from the table above that is "real code"
+"verbatimModuleSyntax": true,         // forces "import type" for types
+"allowImportingTsExtensions": true,   // lets imports say "./wall.ts"
+"rewriteRelativeImportExtensions": false,
+"module": "nodenext", "target": "es2022", "strict": true,
+"noUncheckedIndexedAccess": true, "exactOptionalPropertyTypes": true,
+"lib": ["es2022", "dom", "dom.iterable"], "types": ["node"]
+```
+
+Same source files serve both worlds: a module in `core/` is imported by node tests directly and bundled by esbuild for the browser, unchanged — which is what lets the pure logic be tested without a build (see "Verification").
+
+Node: version with stable native type stripping, pinned identically in `.nvmrc` and `.tool-versions` (24 LTS); `package.json` `engines` repeats it so a too-old node fails with a clear message instead of a syntax error. `"type": "module"` in `package.json`.
+
+Guard tests: a small test imports every entry module in plain node (catches anything stripping cannot handle that slipped past the compiler); esbuild build is part of `verify` (catches browser-only breakage); `xx type` must report zero errors — no `// @ts-ignore` without a reason comment (scanned).
+
 ### Delivery / request count
 
 - `dist/dollhouse-viewer.js` — one ESM file, three.js tree-shaken and inlined. No shadow DOM; viewer CSS is tiny and inlined in JS (injected once into `<head>`), so still no extra request. Editor and tuner ship `dist/dollhouse-editor.css` / `dist/dollhouse-tuner.css`.
@@ -1317,6 +1361,7 @@ How one suite serves all three:
 | --- | --- |
 | `build` | build all bundles (viewer, editor, tuner, themes) into `dist/` and print size table |
 | `dev` | build, then start example server (`dollhouseMiddleware.ts`, rebuild on change) and **print the URLs worth visiting**: guided tour start, admin demo page (editor + tuner), public demo page (viewers), API base, last Playwright report |
+| `type` | type check of the **entire codebase** (`tsc --noEmit`); `type watch` = keep checking on every save |
 | `test` | unit tests — all node tests (`npm test`); optional argument = file or name filter |
 | `test plugins` / `test plugin <id>` | plugin conformance suite for all / one plugin |
 | `test themes` / `test theme <id>` | theme conformance suite for all / one theme |
@@ -1332,7 +1377,7 @@ Every `xx` command is a thin wrapper over an npm script, so CI and people withou
 
 **GitHub Actions** (`.github/workflows/dollhouse.yml`, written following `github-actions-fix` skill): on push and pull request → checkout → Node version from `.nvmrc` → `npm ci` in `dollhouse/` (cached) → `npm run verify` → install Playwright browser (cached by version) → `npm run e2e` (headless) → upload report, traces and failed-picture diffs as artifact (always on failure) → job summary with test counts and size table. Two jobs so fast feedback comes first: `verify` (node only, about a minute) and `e2e` (needs browser). No secrets needed; workflow has read-only permissions.
 
-Rule for AI work: node tests and **headless** e2e are run freely as part of the job; **headed** mode is never started by AI — that window is the user's.
+Rule for AI work: type check (`xx type`), node tests and **headless** e2e are run freely as part of the job, as often as needed; **headed** mode is never started by AI — that window is the user's.
 
 What still needs human eyes, and only that: whether it is *beautiful* (themes, lighting, furniture look) and whether interaction *feels* right (orbit, motion tools). Everything else has a machine answer.
 
@@ -1404,7 +1449,7 @@ Rules of the order:
 
 Goal: empty but complete machine — every tool, every directory, every test type exists and runs, with almost no features. **Work stops after this stage for review before any feature is built.**
 
-1. **Tooling** — `package.json`, `tsconfig.json` (native type stripping rules), `.nvmrc` + `.tool-versions` (matching), prettier, esbuild build script, npm scripts (`test`, `verify`, `renders`, `build`, `dev`, `e2e`), `playwright.config.ts` (headed/headless by env), `xx` menu config, GitHub Actions workflow, `.gitignore`, `.env.example` (`DOLLHOUSE_*`).
+1. **Tooling** — `package.json`, `tsconfig.json` (native type stripping rules), `.nvmrc` + `.tool-versions` (matching), prettier, esbuild build script, npm scripts (`type`, `test`, `verify`, `renders`, `build`, `dev`, `e2e`), `playwright.config.ts` (headed/headless by env), `xx` menu config, GitHub Actions workflow, `.gitignore`, `.env.example` (`DOLLHOUSE_*`).
 2. **Skeleton** — directory tree from "Architecture" with entry module in each place (top comment stating its role), three custom elements registering and mounting, `dollhouseMiddleware.ts` starting, demo pages (admin page, public page) loading the bundles.
 3. **Test scaffolding** — the verification tools themselves, each proven on a trivial subject (a single box): `checkScene()` invariants, `describeScene()` + golden file mechanics, software renderer writing PNGs, seeded random + predictable id generator, temp-directory and free-port server helpers, `happy-dom` + null render backend setup, registries (endpoints, slots, help, keybindings) as empty shared modules with their "cannot drift" tests.
 4. **Walking skeleton** — thinnest real path, deliberately primitive (and the first Playwright test runs over it in all three modes: `xx e2e` headed, `xx e2e headless`, GitHub Actions): schema v0 = project with rectangular rooms only → core builds each room as plain box → middleware + `FsStorage` save/load by project key → client → `<dollhouse-editor>` = project picker + JSON text box (ace editor) with validation messages + live `<dollhouse-viewer>` beside it → viewer draws boxes with orbit/zoom/resize → `<dollhouse-tuner>` mounts and saves one value (start view). All five kinds of evidence exercised once end to end.
@@ -1445,5 +1490,5 @@ Notes on the order:
 - Roof scope is fixed for v1 (see "Geometry core" step 4): no automatic roof over arbitrary outline. Straight skeleton (and its weighted version for different pitches) = possible later addition as new roof `type`, not a v1 dependency.
 - No CSG in v1: each new kind of cut is own 2D code. Shapes needing real solid cutting (arched holes, curved walls, freeform roofs) are out of scope until the optional CSG stage is built (see "Geometry core" step 5).
 - Visual regression flakiness across GPUs → run screenshots only on software GL in CI.
-- Node version to pin (propose 24 LTS) — confirm.
+- Node version to pin: 24 LTS proposed (needs stable native type stripping) — confirm at stage 0.
 - External plugins by URL = executing third-party code on host page; keep opt-in flag in viewer (`allowExternalPlugins`).
