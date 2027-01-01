@@ -80,17 +80,52 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
       throw new Error(`no help entry for data-testid "${testId}"`);
     }
     const id = uniqueId("tip");
-    root.append(
-      h(
-        "div",
-        { id, popover: "hint", "data-popover": true, class: `${place} gcp-popover-card dh-tip` },
-        h("strong", {}, entry.name),
-        h("div", {}, entry.what),
-        h("div", {}, entry.how),
-      ),
+    const card = h(
+      "div",
+      { id, popover: "hint", "data-popover": true, class: `${place} gcp-popover-card dh-tip` },
+      h("strong", {}, entry.name),
+      h("div", {}, entry.what),
+      h("div", {}, entry.how),
     );
+    card.addEventListener("toggle", (event) => {
+      if ((event as ToggleEvent).newState === "open") {
+        raiseKeyTips();
+      }
+    });
+    root.append(card);
     tips.set(testId, id);
     return id;
+  }
+
+  /** what is opened last is on top: a shortcut shown already would be covered by the card, so it is opened again */
+  function raiseKeyTips(): void {
+    for (const tip of root.querySelectorAll<HTMLElement>(".keybinding-tip:popover-open")) {
+      closePopover(tip);
+      openPopover(tip, tip.previousElementSibling as HTMLElement);
+    }
+  }
+
+  /** the browser tells nothing about a mouse over a disabled button, so the element around it listens */
+  function explainDisabled(button: HTMLButtonElement, around: HTMLElement, testId: string): void {
+    const DELAY = 300;
+    let waiting: ReturnType<typeof setTimeout> | undefined;
+    let shown: HTMLElement | null = null;
+    around.addEventListener("mouseenter", () => {
+      waiting = setTimeout(() => {
+        const card = button.disabled ? document.getElementById(tips.get(testId) ?? "") : null;
+        if (card && around.isConnected) {
+          openPopover(card, around);
+          shown = card;
+        }
+      }, DELAY);
+    });
+    around.addEventListener("mouseleave", () => {
+      clearTimeout(waiting);
+      if (shown) {
+        closePopover(shown);
+        shown = null;
+      }
+    });
   }
 
   /** shortcut shown on hover. The tip stands beside the button, so it leaves together with it */
@@ -125,7 +160,10 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
       icon ? h("span", { class: "gcp-icon", "data-icon": icon }) : label,
     );
     el.addEventListener("click", () => onClick(el));
-    return Object.assign(withKeybinding(el, testId), { button: el });
+    const keyed = withKeybinding(el, testId);
+    const around = keyed === el ? h("span", { class: "dh-key" }, el) : keyed;
+    explainDisabled(el, around, testId);
+    return Object.assign(around, { button: el });
   }
 
   function field(options: FieldOptions): Field {

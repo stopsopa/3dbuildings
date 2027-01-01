@@ -98,6 +98,15 @@
     color: #a50e0e;
   }
 
+  .dh-key {
+    display: inline-flex;
+
+    /* then the mouse is over what is around it, which shows the tooltip */
+    button:disabled {
+      pointer-events: none;
+    }
+  }
+
   .keybinding-wrap {
     display: inline-flex;
   }

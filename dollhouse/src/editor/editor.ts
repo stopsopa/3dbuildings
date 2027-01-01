@@ -583,13 +583,18 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
           }),
         "cancel",
       ),
-      duplicate: button("selected-duplicate", "Duplicate", () => {
-        if (selection) {
-          const copy = duplicateRoom(undo.current(), ids, selection.roomId ?? "");
-          apply(copy.design);
-          select(copy.roomId ? { kind: "room", roomId: copy.roomId } : null);
-        }
-      }, "duplicate"),
+      duplicate: button(
+        "selected-duplicate",
+        "Duplicate",
+        () => {
+          if (selection) {
+            const copy = duplicateRoom(undo.current(), ids, selection.roomId ?? "");
+            apply(copy.design);
+            select(copy.roomId ? { kind: "room", roomId: copy.roomId } : null);
+          }
+        },
+        "duplicate",
+      ),
       remove: button("selected-delete", "Delete", (source) => {
         const chosen = selection;
         if (chosen?.kind === "roof") {

@@ -125,7 +125,24 @@ test("tooltip and shortcut are shown on hover", async ({ page }) => {
   const save = page.getByTestId("editor-save");
   await save.hover();
   await expect(page.locator(".dh-tip:popover-open")).toContainText("Sends the last change");
-  await expect(page.locator(".keybinding-tip:popover-open")).toHaveText(/S$/);
+  const key = page.locator(".keybinding-tip:popover-open");
+  await expect(key).toHaveText(/S$/);
+  const onTop = () =>
+    key.evaluate((tip) => {
+      const { x, y, width, height } = tip.getBoundingClientRect();
+      return document.elementFromPoint(x + width / 2, y + height / 2) === tip;
+    });
+  await expect.poll(onTop).toBe(true);
+
+  // also for a button which cannot be pressed now
+  const redo = page.getByTestId("editor-redo");
+  await expect(redo).toBeDisabled();
+  await page.mouse.move(5, 5);
+  await expect(page.locator(".dh-tip:popover-open")).toHaveCount(0);
+  const box = await boxOf(redo);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 3 });
+  await expect(page.locator(".dh-tip:popover-open")).toContainText("Does again what was undone");
+  await expect.poll(onTop).toBe(true);
 });
 
 test("editor without a project shows the list", async ({ page }) => {
@@ -352,7 +369,9 @@ test("tour-07: stairs, railing, taking a floor off", async ({ page }, info) => {
   // as a U they fit: the line about the problem goes, and the plan gets its place
   await expect(page.getByTestId("editor-findings").locator("li")).toHaveCount(0);
 
-  await page.waitForTimeout(500);
+  // tooltip of what was just clicked covers a part of the plan
+  await page.mouse.move(5, 5);
+  await expect(page.locator(".dh-tip:popover-open")).toHaveCount(0);
   const heightBefore = (await plan.boundingBox())?.height;
   await plan.focus();
   await page.keyboard.press("Shift+B");
