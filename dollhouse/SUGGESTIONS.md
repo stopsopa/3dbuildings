@@ -4,17 +4,6 @@ Ordered roughly by impact. Each section: what is wrong (plain words) → what to
 
 ---
 
-## 5. Arbitrary roofs are much harder than the plan admits
-
-**Problem.** "Straight skeleton" (the math for a roof over any outline) is listed as a risk, but the plan also allows a different pitch per edge. That needs the *weighted* version, which is a research-grade problem with no solid JS library. The decision is postponed to phase 3, when schema and editor ideas are already built around it. Also missing: a lower roof ending against a taller wall (extension, porch, garage) — very common in real houses.
-
-**Solution.** Decide scope now:
-
-- v1 roof types: flat, mono, gable, hip on rectangles only, same pitch on opposite edges. L/T shapes = several rectangular roofs overlapping, valleys solved by plane clipping (section 4).
-- `custom` = user draws planes by hand (polygon + pitch + direction). Covers every odd case without the algorithm.
-- add `abutWall` handling: roof planes are clipped by walls of higher levels.
-- straight skeleton moves to "maybe later", not a v1 risk.
-
 ## 6. No way to see inside, but the design describes insides
 
 **Problem.** Rooms have inside textures, floors, ceilings; the example event is `kitchen.open`. But the viewer only orbits around the outside. Interior work is invisible, and an icon placed inside is always hidden behind walls. Also missing for a multi-level house: floor slabs between levels and stairs.

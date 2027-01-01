@@ -305,7 +305,11 @@ Units meters, Y up, right-handed. Every entity has stable `id`. Top level:
 - **rooms** — `{id, level, footprint: {id, x, z}[] (any simple polygon, every vertex has stable id), wallThickness, walls: overrides keyed by edge id `{[edgeId]: {texture inside/outside, height}}`, floor, ceiling, ghost?: bool}`. `ghost: true` = neighbour house part (semi-detached/terraced), rendered faded.
 - **openings** — `{id, host: {roomId, edgeId} | {roofId, planeId}, type: pluginId, offset (metres from start vertex of edge), sill, width, height, params}`. Covers doors, windows, roof windows. `joinGroup` id merges adjacent windows into one frame with mullions.
 - **conservatories** — footprint polygon + `frame: {type, color, profile}` + glazing grid + own glass roof params.
-- **roofs** — `{id, footprint: {id, x, z}[], type: flat|mono|gable|hip|custom, edges: keyed by edge id `{[edgeId]: {pitchDeg, overhang, gable?}}`, texture, planes: keyed by plane id `{[planeId]: {glass?: bool, texture?}}`, customPlanes?: {id, …}[]}`. Editor action "roof over selected rooms" generates the footprint once; roof then owns it (no live `coverRooms` link).
+- **roofs** — `{id, group?, type: flat|mono|gable|hip|custom, footprint: {id, x, z}[], baseElevation, pitchDeg, hipPitchDeg?, ridge?: "long"|"short", highEdgeId? (mono), overhang: {eaves, gables}, thickness, texture, planes: keyed by plane id {[planeId]: {glass?: bool, texture?}}, customPlanes?: […]}`.
+  - `flat` — footprint any simple polygon. `mono`, `gable`, `hip` — footprint must be a **rectangle** (4 corners, any rotation; validated), one `pitchDeg` for the roof (`hip` may give different `hipPitchDeg` for its two end planes).
+  - `custom` — planes drawn by hand: `customPlanes: [{id, outline: {id, x, z}[], pitchDeg, fallDirectionDeg, baseHeight, glass?, texture?}]` (outline seen from above, direction the water runs, height at its lowest edge).
+  - `group` — several roofs edited as one (main roof + wings of L/T house).
+  - Editor action "roof over selected rooms" generates footprint(s) once; roof then owns them (no live link to rooms).
 - **porches** — footprint + `support: walls|pillars|glass` (+ pillar params, textures) + embedded roof object (same roof schema and textures).
 - **chimneys** — `{roofId, position, width, depth, height above ridge, texture, cap}`.
 - **icons** — `{id, anchor: {entityId, localPoint, normal, normalOffset}, svg: assetRef, size, event: eventName, label}`.
@@ -446,7 +450,20 @@ Principle: **everything is solved in 2D — no CSG (3D solid cutting) in v1.** A
    - **Sloped tops** (gable walls, walls under mono-pitch roof): piece is extruded to per-corner heights given by the roof plane above it — still a simple prism with a slanted top, see step 5.
    - Opening plugin then fills the empty bay with frame + glass + leaf.
    - Limit in v1: openings are rectangular. Arched/round holes would need a curved cut → not supported as real holes; themes may suggest an arch with a decorator frame (see "Themes").
-4. **Roofs** — rect/L/T footprints: analytic planes from per-edge pitch (edge marked `gable` = vertical). Arbitrary polygons: straight-skeleton (own implementation or lib, evaluate in phase 3). Overhang = offset footprint outward before plane build. Roof thickness + fascia/soffit.
+4. **Roofs — fixed scope for v1: simple bodies, composed.** No automatic roof over arbitrary outline (that needs "straight skeleton" maths, and with different pitches its weighted version — research-grade, no dependable JS library). Instead:
+   - **Four analytic types**, each a few lines of exact maths:
+     - `flat` — slab over any simple polygon (optional slight fall);
+     - `mono` — one sloping plane over rectangle, rising towards `highEdgeId`;
+     - `gable` — two planes over rectangle meeting at ridge along `ridge` axis (long side by default), the two end edges are gable walls (no plane);
+     - `hip` — four planes over rectangle, end planes may have own `hipPitchDeg`.
+   - **Plane ids** follow "Stable references": plane = id of footprint edge it rises from; gable-end edges have no plane; flat = `"top"`.
+   - **L, T, U shaped houses = several rectangular roofs overlapping**, joined by roof-meets-roof rule of step 5 (valleys and ridges junctions come out of the trimming, nobody draws them). Editor action "roof over selected rooms" does the split for the user: union of selected rooms → cut into rectangles → main roof on the largest + one roof per wing, all in one `group`, same pitch and eaves height. Admin then adjusts any of them.
+   - **`custom` — escape hatch for everything else** (odd angles, non-rectangular wings, unusual shapes): admin draws each plane by hand — outline on plan, pitch, direction of fall, base height. Engine builds exactly those planes and does **not** try to make them meet. Editor helps: plane edges snap to each other, and a shared edge where two planes are at different heights is highlighted ("gap 12 cm") → admin sees and fixes leaks. Custom planes still get roof windows, chimneys and wall trimming like any other plane.
+   - **Lower roof against taller wall** (extension, garage, porch under first-floor wall): automatic — any roof plane running into a wall that rises above it is trimmed at that wall (step 5). No flag to set.
+   - **Overhang** = footprint grown outward by `overhang.eaves` / `overhang.gables` before planes are built (trivial for rectangle). Then thickness, fascia, soffit.
+   - **Porch and conservatory roofs** use the same types and code.
+   - **Not in v1**: automatic roof over arbitrary polygon, different pitch on each edge, dormers as own feature (small `gable` roof body placed on main roof gives a dormer roof through the composition rule; its cheeks are not generated), curved roofs, mansard/gambrel (doable later as new analytic types — each is still a convex body over rectangle).
+   - Validation: non-rectangular footprint on `mono`/`gable`/`hip` → error suggesting "split into several roofs" or `custom`; roof bodies of one `group` with different eaves height → warning.
 5. **Cuts between flat surfaces (2D only)** — every place where one part meets another is handled inside a single plane with `polygon-clipping`:
    - **Wall under a roof** (gable walls, walls under mono-pitch): height of roof plane is read at each top corner of the wall piece → piece extruded to those heights (slanted top from step 3). Wall crossing a ridge or valley is first split at that line so each piece sits under one plane.
    - **Hole in a roof plane** (roof window, chimney): the object's outline is projected into the plane → subtracted as 2D hole from the plane polygon. Chimney straddling a ridge = one hole in each of the two planes.
@@ -779,7 +796,7 @@ Each phase ends with unit tests green + fixture project viewable in viewer throu
 
 ## Open questions / risks
 
-- Straight skeleton for arbitrary roof footprints — hardest algorithm; fallback: restrict v1 to rectilinear footprints + per-plane manual roofs.
+- Roof scope is fixed for v1 (see "Geometry core" step 4): no automatic roof over arbitrary outline. Straight skeleton (and its weighted version for different pitches) = possible later addition as new roof `type`, not a v1 dependency.
 - No CSG in v1: each new kind of cut is own 2D code. Shapes needing real solid cutting (arched holes, curved walls, freeform roofs) are out of scope until the optional CSG stage is built (see "Geometry core" step 5).
 - Visual regression flakiness across GPUs → run screenshots only on software GL in CI.
 - Node version to pin (propose 24 LTS) — confirm.

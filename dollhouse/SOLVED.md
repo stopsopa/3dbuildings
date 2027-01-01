@@ -49,3 +49,16 @@ Each section: original problem and proposed solution, followed by the decision t
 **Solution.** Do the above in 2D. Keep CSG only for roof-meets-roof valleys, or replace even that with plane-vs-plane polygon clipping (roof planes are flat polygons; clip each against the other's planes). Goal: `three-bvh-csg` not in `viewer.js` at all. Smaller download, faster start, far fewer "weird sliver" bugs.
 
 **Decision (2027-01-01).** Accepted, with safeguard. No CSG in v1: `three-bvh-csg` removed from dependencies (`three-mesh-bvh` stays for raycasting). Applied in `PLAN.md` → Geometry core principle + step 5 "Cuts between flat surfaces (2D only)": wall under roof, holes in roof planes, roof meets roof, lower roof against taller wall — all as 2D polygon operations in one plane. Safeguard: empty `postCut` pipeline step reserved for optional lazily loaded CSG stage, so exotic shapes (arched holes, curved walls, freeform roofs) are not closed off. Constraint recorded: each roof body must be convex; complex roofs composed of several bodies.
+
+## 5. Arbitrary roofs are much harder than the plan admits
+
+**Problem.** "Straight skeleton" (the math for a roof over any outline) is listed as a risk, but the plan also allows a different pitch per edge. That needs the *weighted* version, which is a research-grade problem with no solid JS library. The decision is postponed to phase 3, when schema and editor ideas are already built around it. Also missing: a lower roof ending against a taller wall (extension, porch, garage) — very common in real houses.
+
+**Solution.** Decide scope now:
+
+- v1 roof types: flat, mono, gable, hip on rectangles only, same pitch on opposite edges. L/T shapes = several rectangular roofs overlapping, valleys solved by plane clipping (section 4).
+- `custom` = user draws planes by hand (polygon + pitch + direction). Covers every odd case without the algorithm.
+- add `abutWall` handling: roof planes are clipped by walls of higher levels.
+- straight skeleton moves to "maybe later", not a v1 risk.
+
+**Decision (2027-01-01).** Accepted as proposed. Applied in `PLAN.md` → `design.json` roofs schema + Geometry core step 4 "Roofs — fixed scope for v1": four analytic types (`flat` any polygon; `mono`, `gable`, `hip` on rectangles, one `pitchDeg`, optional `hipPitchDeg`), L/T/U houses composed of several rectangular roofs in a `group` (editor splits automatically), `custom` hand-drawn planes with gap highlighting, automatic trimming of lower roof against taller wall (no `abutWall` flag needed). Straight skeleton removed from v1 risks. Explicitly out of v1: per-edge pitch, dormers as own feature, curved roofs, mansard/gambrel.
