@@ -407,8 +407,13 @@ test("tour-07: stairs, railing, taking a floor off", async ({ page }, info) => {
   await expect(viewer.getByTestId("peel-label")).toHaveText("Ground floor");
   await done("peel");
   await page.waitForLoadState("networkidle");
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(1200);
   await viewer.screenshot({ path: info.outputPath("peeled.png") });
+  await viewer.getByTestId("peel-on").click();
+  for (const moment of [1, 2, 3, 4, 5]) {
+    await page.waitForTimeout(200);
+    await viewer.screenshot({ path: info.outputPath(`slam-${moment}.png`) });
+  }
 });
 
 test("tour-08: roofs over rooms, hip, chimney, window, glass, porch, slope by hand", async ({ page }, info) => {

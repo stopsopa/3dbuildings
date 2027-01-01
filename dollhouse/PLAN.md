@@ -1032,7 +1032,7 @@ Simple tool in the viewer to look inside: each step removes the topmost remainin
 - **Start state** from config (`interior.peel.start`) → a page may open directly on "roof off".
 - **Rule behind the steps**: each step hides *everything above one level*. A roof belongs to the level it covers (`coversLevel`), so the low roof of a ground-floor extension or porch stays on while the first floor is still there and leaves together with it — the house never shows an open extension beside a closed upper floor. Step labels use `levels[].name`.
 - **What a removed part takes with it**: the roofs covering it, their chimneys, its walls, openings, slabs above, stairs flights rising from it, furniture, its icons. What stays gets clean wall tops (slot `wall.cut`, a plain colour, so cut walls read like a model).
-- **Animation** (optional, `animate`): removed part lifts up and fades in ~300 ms, put back the same way reversed. Off → instant. Respects reduced-motion setting.
+- **Animation** (optional, `animate`): removed part speeds up until it is out of the picture, wherever the camera is (~0.9 s). Put back it falls from there (~0.5 s) and slams: the picture shakes and a few bricks fly out of the walls below, bounce and vanish (`viewer/slam.ts`, only for the eye). Clicked again on the way it turns back from where it is, several parts go one after another. Off → instant. Respects reduced-motion setting.
 - **Camera**: peeling keeps current view; limits allow higher viewing angle automatically while house is open (looking in from above).
 - **Auto-rotate** continues in any peel state.
 - **Editor**: 3D preview follows the level being edited on the 2D plan (peeled down to it), so admin always sees the room he works on.

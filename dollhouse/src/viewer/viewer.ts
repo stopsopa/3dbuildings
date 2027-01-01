@@ -26,7 +26,7 @@ import { validateConfig, validateConfigLayer } from "../core/schema/validate.ts"
 import type { DollhouseSettings } from "../settings/settings.ts";
 import { validateSettings } from "../settings/settings.ts";
 import type { Theme } from "../theme-api/theme.ts";
-import type { View } from "./camera.ts";
+import type { Camera, View } from "./camera.ts";
 import type { Look } from "./dress/look.ts";
 import { lookOf } from "./dress/look.ts";
 import {
@@ -37,13 +37,16 @@ import {
   keyPan,
   keyView,
   panView,
+  riseOutOfView,
+  shakenCamera,
   viewOf,
   wheelZoomFactor,
   zoomView,
 } from "./camera.ts";
-import { clampPeel, LIFT_MS, liftsAt, peelSteps } from "./peel.ts";
+import { clampPeel, createFlights, peelSteps, restingLifts } from "./peel.ts";
 import type { Hit } from "./pick.ts";
 import { onHeight, pickPart, rayThrough } from "./pick.ts";
+import { createSlam } from "./slam.ts";
 import { createSwings } from "./swing.ts";
 import { createStepper } from "./stepper.ts";
 import type { Quality, QualityState } from "./quality.ts";
@@ -132,6 +135,8 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   let dragging = false;
   let shownTheme: string | null = null;
   let peel = 0;
+  const flights = createFlights();
+  const slam = createSlam();
   let cancelLift: (() => void) | null = null;
   /** as they were handed over for drawing */
   let shown: readonly Part[] = [];
@@ -141,8 +146,27 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   /** while the hand works on the house the camera stands still, although the garden may grow */
   let held: SceneDescription["bounds"] = null;
   const framed = () => held ?? (config.view.frame === "site" ? scene.siteBounds : scene.bounds);
-  const currentCamera = () =>
-    cameraFor(view, framed(), scene.northDeg, size.width / size.height, config.responsive, scene.siteBounds);
+  const cameraSeeing = (everything: SceneDescription["bounds"]) =>
+    cameraFor(view, framed(), scene.northDeg, size.width / size.height, config.responsive, everything);
+  const currentCamera = () => cameraSeeing(scene.siteBounds);
+
+  /** metres a floor flies to be out of the picture, wherever it is looked at from */
+  const flightHeight = (): number => {
+    const lowest = Math.min(...scene.levels.map(({ elevation }) => elevation));
+    return scene.bounds && size.width > 0 && size.height > 0
+      ? riseOutOfView(currentCamera(), scene.bounds, lowest)
+      : 10;
+  };
+
+  /** with what flies above the house, and thrown aside by what fell on it */
+  function drawnCamera(): Camera {
+    const { siteBounds: site } = scene;
+    const camera =
+      site && flights.moving()
+        ? cameraSeeing({ min: site.min, max: [site.max[0], site.max[1] + flightHeight(), site.max[2]] })
+        : currentCamera();
+    return shakenCamera(camera, slam.shake(environment.now()));
+  }
 
   function draw(): void {
     cancelFrame = null;
@@ -150,7 +174,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     if (!backend || !visible || size.width === 0 || size.height === 0) {
       return;
     }
-    backend.render(currentCamera());
+    backend.render(drawnCamera());
     poster?.remove();
     poster = null;
   }
@@ -236,20 +260,33 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     base.emit("peel", { step: peel, topLevelId: peelSteps(scene.levels)[peel]?.level.id ?? null });
     cancelLift?.();
     cancelLift = null;
-    const finish = () => backend?.setLifts(liftsAt(scene.levels, before, peel, 1));
     if (!animate || environment.reducedMotion() || !visible) {
-      finish();
+      flights.clear();
+      slam.clear();
+      backend?.setLifts(restingLifts(scene.levels, peel));
+      backend?.setBricks([]);
       requestDraw();
       return;
     }
-    const start = environment.now();
-    const rise = () => {
-      const progress = Math.min(1, (environment.now() - start) / LIFT_MS);
-      backend?.setLifts(liftsAt(scene.levels, before, peel, progress));
-      requestDraw();
-      cancelLift = progress < 1 ? environment.nextFrame(rise) : null;
-    };
-    rise();
+    flights.change(scene.levels, before, peel, environment.now());
+    fly();
+  }
+
+  /** floors on their way, and what happens when they fall back: until everything is still */
+  function fly(): void {
+    const now = environment.now();
+    if (flights.moving()) {
+      for (const { step, strength } of flights.landed(now)) {
+        const hit = peelSteps(scene.levels)[step]?.level.id;
+        if (hit !== undefined) {
+          slam.hit(shown, hit, strength, now);
+        }
+      }
+      backend?.setLifts(flights.at(scene.levels, peel, now, flightHeight()));
+    }
+    backend?.setBricks(slam.bricks(now));
+    requestDraw();
+    cancelLift = flights.moving() || slam.moving(now) ? environment.nextFrame(fly) : null;
   }
 
   // ---- doors and windows
@@ -295,7 +332,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     const [x, y] = [((clientX - box.left) / size.width) * 2 - 1, 1 - ((clientY - box.top) / size.height) * 2];
     const ray = rayThrough(currentCamera(), x, y);
     return {
-      hit: pickPart(shown, ray, liftsAt(scene.levels, peel, peel, 1), swings.at(environment.now())),
+      hit: pickPart(shown, ray, restingLifts(scene.levels, peel), swings.at(environment.now())),
       towards: ray.towards,
       on: (height) => onHeight(ray, height),
     };

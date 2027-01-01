@@ -6,6 +6,7 @@ import type { Bounds, Part, Vec3 } from "../core/parts.ts";
 import type { ResolvedConfig } from "../core/schema/types.ts";
 import type { Camera } from "./camera.ts";
 import type { Look } from "./dress/look.ts";
+import type { Brick } from "./slam.ts";
 
 export type Lighting = {
   /** towards the sun */
@@ -27,6 +28,8 @@ export interface RenderBackend {
   setLifts(lifts: ReadonlyMap<string, number | null>): void;
   /** how far things are turned (see Part.swing and swing.ts), by key. Missing = at rest */
   setSwings(swings: ReadonlyMap<string, number>): void;
+  /** bricks flying around after a floor fell back. Empty = none */
+  setBricks(bricks: readonly Brick[]): void;
   setSize(width: number, height: number, pixelRatio: number): void;
   render(camera: Camera): void;
   /** frees GPU memory and the 3D context */

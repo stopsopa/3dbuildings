@@ -1231,7 +1231,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
               },
               "tuner",
             ),
-        button("editor-shortcuts", "?", () => openShortcuts(ui)),
+        button("editor-shortcuts", "Shortcuts", () => openShortcuts(ui), "help"),
       ),
       h(
         "div",

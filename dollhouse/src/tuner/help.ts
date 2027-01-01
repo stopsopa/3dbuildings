@@ -91,8 +91,8 @@ export const TUNER_HELP: HelpRegistry = {
     how: "Switch it off when your page has its own buttons for it.",
   },
   "tuner-peel-animate": {
-    name: "Floors lift off slowly",
-    what: "Floors rise before they disappear, instead of at once.",
+    name: "Floors fly off and fall back",
+    what: "Floors fly up out of the picture and slam back, with a shake and a few bricks falling. Otherwise it is at once.",
     how: "Who asked the system for less movement never sees it.",
   },
   "tuner-distance": {

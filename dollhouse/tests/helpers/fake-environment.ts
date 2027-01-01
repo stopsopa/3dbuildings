@@ -7,6 +7,7 @@ import type { Bounds, Part } from "../../src/core/parts.ts";
 import type { Camera } from "../../src/viewer/camera.ts";
 import type { Look } from "../../src/viewer/dress/look.ts";
 import type { Lighting, RenderBackend } from "../../src/viewer/render-backend.ts";
+import type { Brick } from "../../src/viewer/slam.ts";
 
 export function createFakeEnvironment(size: Size = { width: 800, height: 600 }) {
   const sizes = new Set<(size: Size) => void>();
@@ -77,6 +78,7 @@ export function createNullBackend() {
     live: 0,
     lifts: [] as Record<string, number | null>[],
     swings: [] as Record<string, number>[],
+    bricks: [] as (readonly Brick[])[],
     looks: [] as Look[],
     lightings: [] as Lighting[],
   };
@@ -93,6 +95,7 @@ export function createNullBackend() {
         setLighting: (lighting) => log.lightings.push(lighting),
         setLifts: (lifts) => log.lifts.push(Object.fromEntries(lifts)),
         setSwings: (swings) => log.swings.push(Object.fromEntries(swings)),
+        setBricks: (bricks) => log.bricks.push(bricks),
         setSize: (...size) => log.sizes.push(size),
         render: (camera) => log.cameras.push(camera),
         dispose: () => {

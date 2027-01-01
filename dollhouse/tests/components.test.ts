@@ -17,6 +17,7 @@ import type { Bounds, Part, Vec3 } from "../src/core/parts.ts";
 import { boundsOf } from "../src/core/parts.ts";
 import type { Camera } from "../src/viewer/camera.ts";
 import { project } from "../src/viewer/camera.ts";
+import { FALL_MS, RISE_MS } from "../src/viewer/peel.ts";
 import { createSequentialIds } from "../src/core/ids.ts";
 import type { CreateCodeEditor } from "../src/editor/code-editor.ts";
 import { SAVE_DELAY_MS } from "../src/ui/saver.ts";
@@ -193,16 +194,16 @@ describe("viewer", () => {
     assert.deepStrictEqual([viewer.getPeel(), label()], [0, "Roof"]);
     byTestId("peel-off", el).click();
     assert.deepStrictEqual([viewer.getPeel(), label()], [1, "First floor"]);
-    fake.advance(300);
+    fake.advance(RISE_MS);
     fake.frame();
     assert.deepStrictEqual([last()?.["level-2 roof"], last()?.["level-2"]], [null, 0]);
     byTestId("peel-off", el).click();
     assert.deepStrictEqual([viewer.getPeel(), label()], [2, "Ground floor"]);
-    fake.advance(150);
+    fake.advance(RISE_MS / 2);
     fake.frame();
     const rising = last()?.["level-2"] ?? 0;
     assert.ok(rising > 0 && last()?.["level-1"] === 0);
-    fake.advance(150);
+    fake.advance(RISE_MS / 2);
     fake.frame();
     assert.strictEqual(last()?.["level-2"], null);
     fake.frame();
@@ -221,6 +222,35 @@ describe("viewer", () => {
         [2, "level-1"],
       ],
     );
+  });
+
+  it("peel: a floor leaves the picture, slams back, the picture shakes and bricks fall until all is still", async () => {
+    const { el, fake, backend, viewer } = mount();
+    await viewer.ready;
+    fake.frame();
+    const still = backend.log.cameras.at(-1) as Camera;
+    byTestId("peel-off", el).click();
+    fake.advance(RISE_MS - 1);
+    fake.frame();
+    fake.frame();
+    const height = backend.log.lifts.at(-1)?.["level-2 roof"] as number;
+    const { min } = boundsOf(backend.log.parts.filter(({ roof }) => roof)) as Bounds;
+    assert.ok(project(still, [min[0], min[1] + height, min[2]]).y > 1);
+    fake.advance(1);
+    fake.frame();
+    byTestId("peel-on", el).click();
+    fake.advance(FALL_MS);
+    fake.frame();
+    fake.frame();
+    assert.strictEqual(backend.log.lifts.at(-1)?.["level-2 roof"], 0);
+    assert.ok((backend.log.bricks.at(-1)?.length ?? 0) > 10);
+    assert.notDeepStrictEqual(backend.log.cameras.at(-1)?.target, still.target);
+    fake.advance(8000);
+    fake.frame();
+    fake.frame();
+    assert.deepStrictEqual(backend.log.bricks.at(-1), []);
+    assert.deepStrictEqual(backend.log.cameras.at(-1), still);
+    assert.strictEqual(fake.frame(), 0);
   });
 
   it("peel from the config: starts open, without the stepper, without movement", async () => {

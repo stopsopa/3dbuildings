@@ -204,6 +204,35 @@ export function axesOf({
   return { forward, right, up: cross(right, forward) };
 }
 
+/** metres something standing on this height has to rise, anywhere within the bounds, to be above the picture */
+export function riseOutOfView(camera: Camera, { min, max }: Bounds, height: number): number {
+  const { forward, up } = axesOf(camera);
+  const slope = Math.tan(radians(camera.fovDeg) / 2);
+  // upper edge of the picture is a plane through the eye, this points away from what is seen
+  const out = up.map((value, axis) => value - (forward[axis] as number) * slope) as Vec3;
+  const rises = [min[0], max[0]].flatMap((x) =>
+    [min[2], max[2]].map((z) => {
+      const offset: Vec3 = [x - camera.position[0], height - camera.position[1], z - camera.position[2]];
+      return -(offset[0] * out[0] + offset[1] * out[1] + offset[2] * out[2]) / out[1];
+    }),
+  );
+  return Math.max(3, ...rises) * 1.05;
+}
+
+/** the whole picture thrown aside, x and y in heights of it */
+export function shakenCamera(camera: Camera, { x, y }: { x: number; y: number }): Camera {
+  if (x === 0 && y === 0) {
+    return camera;
+  }
+  const { right, up } = axesOf(camera);
+  const away = Math.hypot(...camera.position.map((value, axis) => value - (camera.target[axis] as number)));
+  const height = 2 * away * Math.tan(radians(camera.fovDeg) / 2);
+  // the scene goes up when the camera goes down
+  const moved = (place: Vec3) =>
+    place.map((value, axis) => value - ((right[axis] as number) * x + (up[axis] as number) * y) * height) as Vec3;
+  return { ...camera, position: moved(camera.position), target: moved(camera.target) };
+}
+
 /** point of the scene -> position in the picture, -1..1 on both axes when it is inside. For framing tests and tools */
 export function project(camera: Camera, point: Vec3): { x: number; y: number; depth: number } {
   const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

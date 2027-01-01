@@ -9,6 +9,7 @@
 import type { Material, Texture } from "three";
 import {
   ACESFilmicToneMapping,
+  BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   Color,
@@ -48,6 +49,8 @@ import { plainLook } from "./dress/look.ts";
 import { peelKey } from "./peel.ts";
 import type { BackendEvents, Lighting, RenderBackend } from "./render-backend.ts";
 import { UnsupportedBrowserError } from "./render-backend.ts";
+import type { Brick } from "./slam.ts";
+import { BRICK, MOST_BRICKS } from "./slam.ts";
 
 const ANISOTROPY = 4;
 /** veil over what is selected: seen, but what is under it too */
@@ -158,6 +161,8 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
   let swings: ReadonlyMap<string, number> = new Map();
   /** leaves of doors and windows: closed ones are merged, each open one is a mesh which turns */
   let leaves: { mesh: Drawn; part: Part | null }[] = [];
+  /** made when the first floor falls */
+  let rubble: InstancedMesh | null = null;
   let disposed = false;
   /** by address: shared by all surfaces which use them */
   const textures = new Map<string, Promise<Texture | null>>();
@@ -318,6 +323,42 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       mesh.receiveShadow = true;
       addMesh(level, mesh);
     });
+  }
+
+  function makeRubble(): InstancedMesh {
+    const mesh = new InstancedMesh(
+      new BoxGeometry(...BRICK),
+      new MeshStandardMaterial({ color: "#ffffff", roughness: 0.95 }),
+      MOST_BRICKS,
+    );
+    // not all bricks were fired the same
+    for (let index = 0; index < MOST_BRICKS; index += 1) {
+      mesh.setColorAt(index, new Color(SLOTS.chimney).multiplyScalar(0.75 + ((index * 7) % 10) / 20));
+    }
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    // they are somewhere else in every frame
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    return mesh;
+  }
+
+  function placeBricks(bricks: readonly Brick[]): void {
+    if (!rubble && bricks.length === 0) {
+      return;
+    }
+    rubble ??= makeRubble();
+    rubble.count = bricks.length;
+    rubble.visible = bricks.length > 0;
+    bricks.forEach(({ at, axis, tumble, turn, size }, index) => {
+      const turned = new Quaternion()
+        .setFromAxisAngle(new Vector3(...axis), tumble)
+        .multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), turn));
+      const place = new Matrix4().compose(new Vector3(...at), turned, new Vector3().setScalar(size));
+      rubble?.setMatrixAt(index, place);
+    });
+    rubble.instanceMatrix.needsUpdate = true;
+    renderer.shadowMap.needsUpdate = true;
   }
 
   function kept<T extends Material>(name: string, make: () => T): T {
@@ -546,6 +587,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
         buildLeaves();
       }
     },
+    setBricks: placeBricks,
     setSize(width, height, pixelRatio) {
       renderer.setPixelRatio(pixelRatio);
       // false: size in the page is set by css, only the drawing buffer changes
@@ -564,6 +606,9 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     dispose() {
       disposed = true;
       clearMeshes();
+      rubble?.geometry.dispose();
+      (rubble?.material as Material | undefined)?.dispose();
+      rubble?.dispose();
       clearMaterials();
       for (const loading of textures.values()) {
         void loading.then((texture) => texture?.dispose());
