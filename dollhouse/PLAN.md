@@ -221,7 +221,7 @@ Rules:
 - Component fills its host element (100%/100%). No shadow DOM — isolation by scoped CSS, see "Web components, no shadow DOM".
 - No globals, no singletons, no reading of page URL → many instances on one page, mixed projects.
 - **No state kept in the browser** — see "Single source of truth" below.
-- Component never navigates. Things which would need navigation are events for host (`dollhouse:open-tuner`, `dollhouse:project-created`, `dollhouse:saved`).
+- Component never navigates by itself. Things which would need navigation are events for host (`dollhouse:open-tuner`, `dollhouse:project-created`, `dollhouse:saved`). When the host gives addresses (`project-url="/editor?project={key}"` on projects, editor and tuner, `tuner-url` on editor), Open and Open in tuner are real links (`<a class="gcp-css">`) instead, without these events; the host's page saves first (`el.flush()`) and follows them.
 - **Two kinds of trouble, two events**: `dollhouse:error` = component cannot do what was asked (cannot start, cannot load, cannot save); `dollhouse:warning` = it coped, but somebody should know (fallback used, asset missing, device too slow, events module out of date). Both carry `{code, message, details?}` with stable `code`s listed in one table in the README → host can show errors to the visitor and send warnings to its log.
 - `destroy()` removes listeners, aborts running requests, frees GPU memory → safe in SPA route changes.
 - Only `src/client/` calls `fetch`. Host may pass own `settings.fetch` (auth tokens, CSRF header, logging, mocks in tests).

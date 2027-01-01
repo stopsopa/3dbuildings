@@ -42,6 +42,16 @@ type ButtonOptions = {
   row?: string;
 };
 
+type LinkOptions = {
+  testId: string;
+  label: string;
+  /** null = leads nowhere now, looks like a disabled button */
+  href: string | null;
+  secondary?: boolean;
+  /** as in ButtonOptions */
+  row?: string;
+};
+
 type FieldOptions = {
   testId: string;
   label: string;
@@ -106,13 +116,14 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
   }
 
   /** the browser tells nothing about a mouse over a disabled button, so the element around it listens */
-  function explainDisabled(button: HTMLButtonElement, around: HTMLElement, testId: string): void {
+  function explainDisabled(el: HTMLButtonElement | HTMLAnchorElement, around: HTMLElement, testId: string): void {
     const DELAY = 300;
     let waiting: ReturnType<typeof setTimeout> | undefined;
     let shown: HTMLElement | null = null;
     around.addEventListener("mouseenter", () => {
       waiting = setTimeout(() => {
-        const card = button.disabled ? document.getElementById(tips.get(testId) ?? "") : null;
+        const disabled = el.matches(":disabled, [aria-disabled=true]");
+        const card = disabled ? document.getElementById(tips.get(testId) ?? "") : null;
         if (card && around.isConnected) {
           openPopover(card, around);
           shown = card;
@@ -160,10 +171,30 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
       icon ? h("span", { class: "gcp-icon", "data-icon": icon }) : label,
     );
     el.addEventListener("click", () => onClick(el));
+    return Object.assign(withTips(el, testId), { button: el });
+  }
+
+  /** looks like a button, but leads to another address: it can be opened in a new tab, copied, seen before the click */
+  function link({ testId, label, href, secondary, row }: LinkOptions): HTMLElement {
+    const el = h(
+      "a",
+      {
+        href,
+        "aria-disabled": href === null ? "true" : null,
+        "data-testid": row === undefined ? testId : `${testId}:${row}`,
+        class: secondary ? "gcp-css secondary" : "gcp-css",
+        interestfor: tooltip(testId),
+      },
+      label,
+    );
+    return withTips(el, testId);
+  }
+
+  function withTips(el: HTMLButtonElement | HTMLAnchorElement, testId: string): HTMLElement {
     const keyed = withKeybinding(el, testId);
     const around = keyed === el ? h("span", { class: "dh-key" }, el) : keyed;
     explainDisabled(el, around, testId);
-    return Object.assign(around, { button: el });
+    return around;
   }
 
   function field(options: FieldOptions): Field {
@@ -361,6 +392,7 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
 
   return {
     button,
+    link,
     field,
     select,
     selectField,

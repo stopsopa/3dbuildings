@@ -8,6 +8,9 @@ export function toolUrl(tool: ToolName, project: string | null): string {
   return project ? `/${tool}?project=${encodeURIComponent(project)}` : `/${tool}`;
 }
 
+/** the same for components, which put the key in */
+export const projectUrl = (tool: ToolName): string => `/${tool}?project={key}`;
+
 /** waits for the pending save. When it fails the browser itself asks whether to leave */
 export async function leave(
   tool: { flush?: () => Promise<boolean> },

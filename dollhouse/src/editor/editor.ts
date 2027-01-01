@@ -12,7 +12,7 @@ import { detectPlatform, formatShortcutValue } from "../../vendor/keys/keys.js";
 import type { DollhouseClient, Loaded } from "../client/client.ts";
 import { createClient, loadSettings } from "../client/client.ts";
 import { createBase, startComponent } from "../component/base.ts";
-import { defineElement } from "../component/element.ts";
+import { defineElement, fillKey } from "../component/element.ts";
 import type { MountOptions } from "../component/element.ts";
 import type { Environment } from "../component/environment.ts";
 import { browserEnvironment } from "../component/environment.ts";
@@ -86,6 +86,10 @@ import { createPlanView, FREE_KEY } from "./plan/plan-view.ts";
 import { openHistory, openShortcuts } from "./windows.ts";
 
 export type EditorOptions = MountOptions & {
+  /** attribute project-url: where the list shown without a project leads, see projects.ts */
+  projectUrl?: string | undefined;
+  /** attribute tuner-url: address of the tuner, {key} is replaced. Missing = event dollhouse:open-tuner */
+  tunerUrl?: string | undefined;
   /** tests only */
   environment?: Environment;
   createBackend?: CreateBackend;
@@ -803,6 +807,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     }
     let openingCode: Promise<void> | null = null;
 
+    const tunerUrl = options.tunerUrl ?? el.getAttribute("tuner-url");
     const withHistory = hasEndpoint(settings, "listHistory") && hasEndpoint(settings, "readHistory");
     workspace.replaceChildren(
       session.notice,
@@ -824,10 +829,17 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
             })
           : null,
         button("editor-save", "Save now", () => void session.saver.flush()),
-        button("editor-open-tuner", "Open in tuner", async () => {
-          await session.saver.flush();
-          base.emit("open-tuner", { key });
-        }),
+        tunerUrl
+          ? ui.link({
+              testId: "editor-open-tuner",
+              label: "Open in tuner",
+              secondary: true,
+              href: fillKey(tunerUrl, key),
+            })
+          : button("editor-open-tuner", "Open in tuner", async () => {
+              await session.saver.flush();
+              base.emit("open-tuner", { key });
+            }),
         button("editor-shortcuts", "?", () => openShortcuts(ui)),
       ),
       h(
@@ -904,7 +916,8 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       await openProject(settings, options.projectKey);
       return;
     }
-    const picker = createDollhouseProjects(workspace, { settings });
+    const projectUrl = options.projectUrl ?? el.getAttribute("project-url") ?? undefined;
+    const picker = createDollhouseProjects(workspace, { settings, projectUrl });
     base.onDestroy(() => picker.destroy());
     picker.on("project-selected", (event) => {
       picker.destroy();

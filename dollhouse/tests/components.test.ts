@@ -817,6 +817,28 @@ describe("editor", () => {
     assert.match(byTestId("shortcuts", el).textContent ?? "", /Rectangular room/);
   });
 
+  it("Open in tuner: a link with tuner-url, otherwise an event", async () => {
+    const key = await newProject();
+    const plain = await mount(key);
+    const asked = collect(plain.el, "open-tuner");
+    byTestId("editor-open-tuner", plain.el).click();
+    await until(() => asked.length > 0, "event");
+    assert.deepStrictEqual(asked, [{ key }]);
+    const linked = mountPoint();
+    linked.setAttribute("tuner-url", "/tuner?project={key}");
+    const editor = keep(
+      createDollhouseEditor(linked, {
+        settings: server.settings,
+        projectKey: key,
+        environment: createFakeEnvironment().environment,
+        createBackend: createNullBackend().create,
+      }),
+    );
+    await editor.ready;
+    const link = byTestId("editor-open-tuner", linked);
+    assert.strictEqual(link.getAttribute("href"), `/tuner?project=${key}`);
+  });
+
   it("without a key: project list first, then the picked project", async () => {
     const key = await newProject();
     const { el } = await mount();
@@ -901,7 +923,9 @@ describe("tuner", () => {
 });
 
 describe("project list", () => {
-  async function mount(options: { mode?: "manage" | "pick" | "switcher"; projectKey?: string } = {}) {
+  async function mount(
+    options: { mode?: "manage" | "pick" | "switcher"; projectKey?: string; projectUrl?: string } = {},
+  ) {
     const el = mountPoint();
     const list = keep(createDollhouseProjects(el, { settings: server.settings, ...options }));
     await list.ready;
@@ -987,6 +1011,15 @@ describe("project list", () => {
     const el = await mount({ mode: "pick" });
     assert.ok(byTestId(`project-open:${key}`, el));
     assert.strictEqual(el.querySelector("[data-testid^=project-delete], [data-testid=projects-new]"), null);
+  });
+
+  it("Open is a link when the host says where projects are", async () => {
+    const key = await newProject();
+    const el = await mount({ projectUrl: "/editor?project={key}" });
+    const open = byTestId(`project-open:${key}`, el);
+    assert.strictEqual(open.localName, "a");
+    assert.strictEqual(open.getAttribute("href"), `/editor?project=${key}`);
+    assert.ok(open.classList.contains("gcp-css"));
   });
 
   it("switcher filters while typing and picks with the keyboard", async () => {

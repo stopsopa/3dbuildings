@@ -154,6 +154,12 @@ test("editor without a project shows the list", async ({ page }) => {
 
 test("tour-04: Open leads to the editor, Open in tuner from a tour page to the tuner", async ({ page }) => {
   await page.goto("/tour/04");
+  await expect(page.getByTestId("tour-next")).toHaveAttribute("href", "/tour/05");
+  await page.getByTestId("tour-previous").click();
+  await expect(page).toHaveURL("/tour/02");
+  await expect(page.getByTestId("tour-previous")).toHaveAttribute("aria-disabled", "true");
+  await page.getByTestId("tour-next").click();
+  await expect(page).toHaveURL("/tour/04");
   await page.getByTestId("project-open:example-cottage").click();
   await expect(page).toHaveURL("/editor?project=example-cottage");
   await expectHouse(page);

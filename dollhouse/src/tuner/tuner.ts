@@ -29,6 +29,8 @@ import { createDollhouseViewer } from "../viewer/viewer.ts";
 import { TUNER_HELP } from "./help.ts";
 
 export type TunerOptions = MountOptions & {
+  /** attribute project-url: where the list shown without a project leads, see projects.ts */
+  projectUrl?: string | undefined;
   /** tests only */
   environment?: Environment;
   createBackend?: CreateBackend;
@@ -369,7 +371,8 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
       await openProject(settings, options.projectKey);
       return;
     }
-    const picker = createDollhouseProjects(workspace, { settings, mode: "pick" });
+    const projectUrl = options.projectUrl ?? el.getAttribute("project-url") ?? undefined;
+    const picker = createDollhouseProjects(workspace, { settings, mode: "pick", projectUrl });
     base.onDestroy(() => picker.destroy());
     picker.on("project-selected", (event) => {
       picker.destroy();

@@ -5,13 +5,14 @@
  * mode "pick"     - cards which can only be opened (picker of the tuner)
  * mode "switcher" - one field with search, for a bar of a page
  *
- * Never navigates: emits dollhouse:project-selected {key}, dollhouse:project-created {key, name},
- * dollhouse:project-deleted {key}.
+ * Never navigates by itself: emits dollhouse:project-selected {key}, dollhouse:project-created {key, name},
+ * dollhouse:project-deleted {key}. With project-url="/editor?project={key}" Open is a link to that address, and the
+ * browser (or the host) follows it, without project-selected.
  */
 import type { DollhouseClient, ProjectSummary } from "../client/client.ts";
 import { createClient, DollhouseApiError, loadSettings } from "../client/client.ts";
 import { createBase, startComponent } from "../component/base.ts";
-import { defineElement } from "../component/element.ts";
+import { defineElement, fillKey } from "../component/element.ts";
 import type { MountOptions } from "../component/element.ts";
 import { PREVIEW_ASSET, PROJECT_KEY_PATTERN, PROJECT_NAME_MAX, suggestKey } from "../core/manifest.ts";
 import { hasEndpoint, validateSettings } from "../settings/settings.ts";
@@ -23,12 +24,17 @@ import { PROJECTS_HELP } from "./help.ts";
 
 export type ProjectsMode = "manage" | "pick" | "switcher";
 /** projectKey: the project shown as current by the switcher */
-export type ProjectsOptions = MountOptions & { mode?: ProjectsMode };
+export type ProjectsOptions = MountOptions & {
+  mode?: ProjectsMode;
+  /** attribute project-url: where a project is opened, {key} is replaced. Missing = Open only tells the host */
+  projectUrl?: string | undefined;
+};
 
 const EMPTY = "(empty)";
 
 export function createDollhouseProjects(el: HTMLElement, options: ProjectsOptions) {
   const mode = options.mode ?? ((el.getAttribute("mode") as ProjectsMode | null) || "manage");
+  const projectUrl = options.projectUrl ?? el.getAttribute("project-url");
   const base = createBase(el, "projects");
   el.classList.add("gcp-css");
   el.classList.toggle("dh-switcher", mode === "switcher");
@@ -285,7 +291,9 @@ export function createDollhouseProjects(el: HTMLElement, options: ProjectsOption
 
   function card(project: ProjectSummary): HTMLElement {
     const row = project.key;
-    const open = ui.button({ testId: "project-open", row, label: "Open", onClick: () => select(row) });
+    const open = projectUrl
+      ? ui.link({ testId: "project-open", row, label: "Open", href: fillKey(projectUrl, row) })
+      : ui.button({ testId: "project-open", row, label: "Open", onClick: () => select(row) });
     const actions =
       mode === "pick"
         ? [open]

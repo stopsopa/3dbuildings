@@ -2,7 +2,7 @@
  * Script of every page of the example app: the page owns the address and the bar, components only send events.
  *
  * - tabs keep the project and change the tool, the switcher keeps the tool and changes the project
- * - leaving waits for a pending save
+ * - leaving waits for a pending save, for every link of the page
  */
 import "../../vendor/alert-box/alert-box.js";
 import "./page.css";
@@ -27,17 +27,38 @@ const bar = document.querySelector<HTMLElement>(".bar") as HTMLElement;
 const ui = createUi(bar, PAGE_HELP);
 useKeys();
 
-const go = (url: string) => leave(tool, url, (next) => location.assign(next));
+/** tour pages may have more than one editor */
+const tools = {
+  async flush(): Promise<boolean> {
+    const editing = [...document.querySelectorAll<ToolElement>("dollhouse-editor, dollhouse-tuner")];
+    const saved = await Promise.all(editing.map((one) => one.flush?.()));
+    return saved.every((done) => done !== false);
+  },
+};
+const go = (url: string) => leave(tools, url, (next) => location.assign(next));
 
-/** components only say what was picked, going there is up to the page */
-function goWhen(name: string, to: ToolName): void {
-  document.addEventListener(`dollhouse:${name}`, (event) => {
+/** a new tab, a download and another site stay with the browser */
+function followLinks(): void {
+  document.addEventListener("click", (event) => {
+    const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
+    const plain = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+    const here = link && link.origin === location.origin && !link.target && !link.hasAttribute("download");
+    if (here && plain && !event.defaultPrevented) {
+      event.preventDefault();
+      void go(link.href);
+    }
+  });
+}
+
+/** a project just created, or picked in the switcher: components only say so, going there is up to the page */
+function openSelected(to: ToolName): void {
+  document.addEventListener("dollhouse:project-selected", (event) => {
     void go(toolUrl(to, (event as CustomEvent<{ key: string }>).detail.key));
   });
 }
 
 function setUpProjects(): void {
-  goWhen("project-selected", "editor");
+  openSelected("editor");
   const restore = ui.button({
     testId: "restore-examples",
     label: "Restore examples",
@@ -73,22 +94,7 @@ function setUpTool(current: ToolName): void {
   });
   document.querySelector("#tabs")?.append(...tabs);
 
-  bar.addEventListener("click", (event) => {
-    const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
-    const plain = !event.ctrlKey && !event.metaKey && !event.shiftKey;
-    if (link && plain) {
-      event.preventDefault();
-      void go(link.href);
-    }
-  });
-  const openOther = (event: Event) => {
-    void go(toolUrl(current, (event as CustomEvent<{ key: string }>).detail.key));
-  };
-  bar.addEventListener("dollhouse:project-selected", openOther);
-  tool.addEventListener("dollhouse:project-selected", openOther);
-  tool.addEventListener("dollhouse:open-tuner", (event) => {
-    void go(toolUrl("tuner", (event as CustomEvent<{ key: string }>).detail.key));
-  });
+  openSelected(current);
   const status = document.querySelector("#save-status") as HTMLElement;
   tool.addEventListener("dollhouse:dirty", () => {
     status.textContent = "Saving…";
@@ -187,11 +193,8 @@ function watchEvents(): void {
 function setUpTour(): void {
   const nav = document.querySelector<HTMLElement>("#tour-nav") as HTMLElement;
   const { previous, next, project: own } = nav.dataset;
-  const step = (testId: string, label: string, page: string | undefined) => {
-    const button = ui.button({ testId, label, secondary: true, onClick: () => void go(`/tour/${page}`) });
-    button.button.disabled = page === undefined;
-    return button;
-  };
+  const step = (testId: string, label: string, page: string | undefined) =>
+    ui.link({ testId, label, secondary: true, href: page === undefined ? null : `/tour/${page}` });
   if (own) {
     nav.append(
       ui.button({
@@ -209,13 +212,14 @@ function setUpTour(): void {
     );
   }
   nav.append(step("tour-previous", "Previous", previous), step("tour-next", "Next", next));
-  goWhen("project-selected", "editor");
-  goWhen("open-tuner", "tuner");
+  openSelected("editor");
   watchEvents();
   if (tool.localName === "dollhouse-viewer") {
     void watchViewer();
   }
 }
+
+followLinks();
 
 if (document.querySelector("ace-editor")) {
   void loadAce();

@@ -8,6 +8,10 @@
 import type { DollhouseSettings } from "../settings/settings.ts";
 
 export type MountOptions = { projectKey?: string | undefined; settings?: string | DollhouseSettings | undefined };
+
+/** address of a project, made from what the host gave: "/editor?project={key}" */
+export const fillKey = (template: string, key: string): string => template.replaceAll("{key}", encodeURIComponent(key));
+
 export type Handle = { ready: Promise<void>; destroy(): void };
 
 export interface DollhouseElement<O extends MountOptions, H extends Handle> extends HTMLElement {

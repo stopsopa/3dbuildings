@@ -3,12 +3,22 @@
  * through the loader and the settings file. The bar around them is src/example/page.ts.
  */
 import { DOLLHOUSE_VERSION } from "../version.ts";
+import { projectUrl } from "./navigation.ts";
 
 export const STATIC_BASE = "/static/dollhouse";
 export const API_BASE = "/api/dollhouse";
 export const SETTINGS_URL = "/dollhouse.settings.json";
 
 export type Tool = "editor" | "tuner" | "viewer";
+
+/** addresses which components need to show links. They know nothing about the pages of their host */
+const LINKS: Record<Tool | "projects", string> = {
+  projects: ` project-url="${projectUrl("editor")}"`,
+  editor: ` project-url="${projectUrl("editor")}" tuner-url="${projectUrl("tuner")}"`,
+  tuner: ` project-url="${projectUrl("tuner")}"`,
+  viewer: "",
+};
+
 export type PageFiles = { script: string; styles: string };
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -45,7 +55,7 @@ export function projectsPage(files: PageFiles): string {
       <span id="restore"></span>
       <a href="/tour/02" data-testid="link-tour">Guided tour</a>
     </header>
-    <main><dollhouse-projects id="tool" settings="${SETTINGS_URL}"></dollhouse-projects></main>`,
+    <main><dollhouse-projects id="tool"${LINKS.projects} settings="${SETTINGS_URL}"></dollhouse-projects></main>`,
   );
 }
 
@@ -64,7 +74,7 @@ function bar(project: string | null): string {
 
 export function toolPage(files: PageFiles, tool: Tool, project: string | null): string {
   const key = project ? ` project-key="${escape(project)}"` : "";
-  const component = `<dollhouse-${tool} id="tool"${key} settings="${SETTINGS_URL}"></dollhouse-${tool}>`;
+  const component = `<dollhouse-${tool} id="tool"${key}${LINKS[tool]} settings="${SETTINGS_URL}"></dollhouse-${tool}>`;
   const body =
     tool === "viewer"
       ? `    <main class="viewer-page">
@@ -103,8 +113,8 @@ type TourPage = {
   project?: string;
 };
 
-const component = (tag: string, project: string, id = "tool") =>
-  `<dollhouse-${tag} id="${id}" project-key="${project}" settings="${SETTINGS_URL}"></dollhouse-${tag}>`;
+const component = (tag: Tool, project: string, id = "tool") =>
+  `<dollhouse-${tag} id="${id}" project-key="${project}"${LINKS[tag]} settings="${SETTINGS_URL}"></dollhouse-${tag}>`;
 
 const VIEWER_PROJECT = "tour-02";
 const EMBED = `<script type="module" src="${STATIC_BASE}/dollhouse.js" data-load="viewer"></script>
@@ -141,7 +151,7 @@ export const TOUR: Record<string, TourPage> = {
     judge: "Is it clear what name and key are for? Are the two questions before deleting enough, or too much?",
     limits: "Opening a project leaves the tour.",
     load: "projects",
-    example: `<div class="fill"><dollhouse-projects id="tool" settings="${SETTINGS_URL}"></dollhouse-projects></div>`,
+    example: `<div class="fill"><dollhouse-projects id="tool"${LINKS.projects} settings="${SETTINGS_URL}"></dollhouse-projects></div>`,
   },
   "05": {
     heading: "Rooms and walls",
