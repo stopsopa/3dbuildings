@@ -273,18 +273,25 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       buildMeshes();
     },
     setLighting(next) {
+      // comes with every change of the config: only what is really different is made again
+      const before = lighting;
+      const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
       lighting = next;
       light.position.set(...next.sun);
       light.intensity = next.sunIntensity;
       light.color = new Color("#fff4e2");
-      const sky = paintSky(next.sun);
-      scene.environment?.dispose();
-      scene.environment = skies.fromEquirectangular(sky).texture;
-      sky.dispose();
       scene.environmentIntensity = next.ambientIntensity;
-      materials.get("glass")?.dispose();
-      materials.delete("glass");
-      buildMeshes();
+      if (!same(before?.sun, next.sun)) {
+        const sky = paintSky(next.sun);
+        scene.environment?.dispose();
+        scene.environment = skies.fromEquirectangular(sky).texture;
+        sky.dispose();
+      }
+      if (!same(before?.glass, next.glass)) {
+        materials.get("glass")?.dispose();
+        materials.delete("glass");
+        buildMeshes();
+      }
     },
     setSize(width, height, pixelRatio) {
       renderer.setPixelRatio(pixelRatio);

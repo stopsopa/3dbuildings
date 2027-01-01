@@ -15,6 +15,10 @@ import type { Selection } from "./model/selection.ts";
 type Inspected = { design: Design; levelId: string; selection: Selection | null; walls: readonly PlannedWall[] };
 type Filler = (inspected: Inspected) => void;
 
+/** more choices than this go into a dropdown */
+const MOST_RADIOS = 5;
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 const WALL_KIND_LABELS: Record<WallKind, string> = { full: "Full wall", low: "Low wall", none: "No wall (open)" };
 
 export function createInspector(
@@ -137,25 +141,26 @@ export function createInspector(
   }
 
   function wallFields(roomId: string, edgeId: string): HTMLElement[] {
-    const kind = ui.select(
+    const kind = ui.radios(
       "wall-kind",
       "Kind of wall",
       Object.entries(WALL_KIND_LABELS).map(([value, label]) => ({ value, label })),
+      (value) => actions.apply(setWall(actions.current(), roomId, edgeId, { kind: value as WallKind }), "wall-kind"),
     );
-    kind.addEventListener("change", () => {
-      actions.apply(setWall(actions.current(), roomId, edgeId, { kind: kind.value as WallKind }), "wall-kind");
-    });
     const settings = ({ design }: Inspected) => roomOf(design, roomId)?.walls[edgeId];
-    const look = ui.select("wall-texture", "Outside look", [
-      { value: "primary", label: "Main" },
-      { value: "secondary", label: "Second" },
-      { value: "accent", label: "Accent" },
-    ]);
-    look.addEventListener("change", () => {
-      const texture = look.value as NonNullable<WallSettings["texture"]>;
-      actions.apply(setWall(actions.current(), roomId, edgeId, { texture }), "wall-texture");
-    });
-    const lookField = ui.selectField(look, "Outside look");
+    const look = ui.radios(
+      "wall-texture",
+      "Outside look",
+      [
+        { value: "primary", label: "Main" },
+        { value: "secondary", label: "Second" },
+        { value: "accent", label: "Accent" },
+      ],
+      (value) => {
+        const texture = value as NonNullable<WallSettings["texture"]>;
+        actions.apply(setWall(actions.current(), roomId, edgeId, { texture }), "wall-texture");
+      },
+    );
     const height = numberField({
       testId: "wall-height",
       label: "Height of low wall (m)",
@@ -168,22 +173,23 @@ export function createInspector(
     });
     const shared = h("p", { "data-testid": "wall-shared" });
     fillers.push((inspected) => {
-      kind.value = settings(inspected)?.kind ?? "full";
-      height.hidden = kind.value !== "low";
-      look.value = settings(inspected)?.texture ?? "primary";
+      const current = settings(inspected)?.kind ?? "full";
+      kind.set(current);
+      height.hidden = current !== "low";
+      look.set(settings(inspected)?.texture ?? "primary");
       const other = inspected.walls
         .filter(({ edges }) => edges.some((edge) => edge.roomId === roomId && edge.edgeId === edgeId))
         .flatMap(({ edges }) => edges.filter((edge) => edge.roomId !== roomId))
         .map((edge) => roomOf(inspected.design, edge.roomId)?.name ?? edge.roomId);
-      lookField.hidden = other.length > 0;
+      look.element.hidden = other.length > 0;
       shared.textContent = other.length > 0 ? `Shared with: ${[...new Set(other)].join(", ")}` : "Outside wall";
     });
     return [
       h("h2", {}, "Wall"),
       shared,
-      ui.selectField(kind, "Kind of wall"),
+      kind.element,
       height,
-      lookField,
+      look.element,
       numberField({
         testId: "wall-thickness",
         label: "Own thickness (m)",
@@ -246,11 +252,17 @@ export function createInspector(
           },
         });
       }
+      if (field.type === "choice" && field.options.length <= MOST_RADIOS) {
+        const choices = field.options.map((value) => ({ value, label: capital(value) }));
+        const group = ui.radios(testId, help.label, choices, (value) => setParam(name, value));
+        fillers.push((inspected) => group.set(String(read(inspected, name))));
+        return group.element;
+      }
       if (field.type === "choice") {
         const select = ui.select(
           testId,
           help.label,
-          field.options.map((value) => ({ value, label: value })),
+          field.options.map((value) => ({ value, label: capital(value) })),
         );
         select.addEventListener("change", () => setParam(name, select.value));
         fillers.push((inspected) => (select.value = String(read(inspected, name))));

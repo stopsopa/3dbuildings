@@ -213,6 +213,43 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
     return { element, input };
   }
 
+  /** few choices, all visible: one click instead of two. For many use select() */
+  function radios(
+    testId: string,
+    label: string,
+    choices: { value: string; label: string }[],
+    onPick: (value: string) => void,
+  ): { element: HTMLElement; set: (value: string) => void } {
+    const name = uniqueId("radio");
+    const inputs = choices.map(({ value }) => {
+      const input = h("input", { type: "radio", name, value, "data-testid": `${testId}:${value}` });
+      input.addEventListener("change", () => onPick(value));
+      return input;
+    });
+    const element = h(
+      "div",
+      {
+        class: "dh-radios",
+        role: "radiogroup",
+        "aria-label": label,
+        "data-testid": testId,
+        popovertarget: tooltip(testId, "left"),
+        popovertargetaction: "hide",
+        "data-popover-hover": "600:200",
+      },
+      h("div", { class: "dh-radios-label" }, label),
+      ...inputs.map((input, index) => h("label", {}, input, ` ${choices[index]?.label}`)),
+    );
+    return {
+      element,
+      set(value) {
+        for (const input of inputs) {
+          input.checked = input.value === value;
+        }
+      },
+    };
+  }
+
   /** wraps a select created above into the look of other fields */
   function selectField(el: HTMLSelectElement, label: string): HTMLElement {
     const testId = el.dataset["testid"] as string;
@@ -287,6 +324,7 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
     select,
     selectField,
     toggle,
+    radios,
     addHelp,
     withKeybinding,
     tooltip,

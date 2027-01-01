@@ -424,9 +424,8 @@ describe("editor", () => {
       assert.strictEqual(shownWalls(backend), 4);
       drag([4, 1.5], [4, 1.5]);
       assert.match(byTestId("wall-shared", el).textContent ?? "", /Outside wall/);
-      const kind = byTestId<HTMLSelectElement>("wall-kind", el);
-      kind.value = "none";
-      kind.dispatchEvent(new Event("change"));
+      assert.strictEqual(byTestId<HTMLInputElement>("wall-kind:full", el).checked, true);
+      byTestId("wall-kind:none", el).click();
       byTestId("plan", el).dispatchEvent(new PointerEvent("pointermove", at(20, 20)));
       press("tool-select");
       assert.strictEqual(shownWalls(backend), 3);
@@ -520,6 +519,8 @@ describe("editor", () => {
       drag([1, 3], [1, 3]);
       assert.strictEqual(byTestId("house-caption", el).textContent, "Ground floor – Room 1, panel door");
       assert.ok(byTestId("plan", el).querySelector("[data-testid^='plan-opening:']"));
+      assert.strictEqual(byTestId<HTMLInputElement>("param-hinges:left", el).checked, true);
+      byTestId("param-hinges:right", el).click();
       const own = byTestId<HTMLInputElement>("param-ownColor", el);
       own.checked = true;
       own.dispatchEvent(new Event("input"));
@@ -535,6 +536,7 @@ describe("editor", () => {
       assert.strictEqual(await editor.flush(), true);
       const { data } = await createClient(server.settings).readDesign(key);
       assert.strictEqual(data.openings[0]?.width, 1.2);
+      assert.strictEqual(data.openings[0]?.params["hinges"], "right");
       assert.deepStrictEqual(buildScene(data).problems, []);
       // deleted after a question
       drag([1, 3], [1, 3]);

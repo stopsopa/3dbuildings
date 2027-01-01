@@ -63,6 +63,26 @@
     border-bottom: 1px solid #f9ab00;
   }
 
+  .dh-radios {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-bottom: var(--gcp-css-field-gap, 19px);
+
+    .dh-radios-label {
+      width: 100%;
+      color: #5f6368;
+      font-size: 12px;
+    }
+
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+  }
+
   .dh-actions {
     display: flex;
     justify-content: flex-end;

@@ -36,6 +36,8 @@ test("viewer: drag turns, wheel zooms, resizing keeps it filled", async ({ page 
 });
 
 test("full loop: copy an example, edit, view, tune, switch, delete", async ({ page }) => {
+  // many page loads, each drawn by the processor
+  test.slow();
   const key = "loop-house";
   await page.goto("/");
   await page.getByTestId("project-duplicate:example-cottage").click();
@@ -183,11 +185,11 @@ test("tour-05: two rooms drawn with a real mouse, everything to try ticks", asyn
   await done("undo");
 
   await page.mouse.click(box.x + 0.2 * box.width, box.y + 0.45 * box.height);
-  await expect(page.getByTestId("wall-kind")).toHaveValue("full");
-  await page.getByTestId("wall-kind").selectOption("low");
+  await expect(page.getByTestId("wall-kind:full")).toBeChecked();
+  await page.getByTestId("wall-kind:low").check();
   await page.mouse.click(box.x + 0.8 * box.width, box.y + 0.45 * box.height);
-  await expect(page.getByTestId("wall-kind")).toHaveValue("full");
-  await page.getByTestId("wall-kind").selectOption("none");
+  await expect(page.getByTestId("wall-kind:full")).toBeChecked();
+  await page.getByTestId("wall-kind:none").check();
   await done("kinds");
 
   await page.getByTestId("level-add").click();
@@ -286,11 +288,12 @@ test("tour-06: door, windows, passage, brick", async ({ page }, info) => {
   await done("passage");
 
   await clickAt(await wall("room-2", "bottom", 0.8));
-  await page.getByTestId("wall-texture").selectOption("secondary");
+  await page.getByTestId("wall-texture:secondary").check();
   await done("texture");
   await page.getByTestId("view-house").click();
   await page.waitForLoadState("networkidle");
   await page.screenshot({ path: info.outputPath("doors-and-windows.png") });
+  await expect(page.getByTestId("wall-texture:secondary")).toBeChecked();
 });
 
 test("textures and theme arrive, glass shines without complaints", async ({ page }) => {
