@@ -4,23 +4,6 @@ Ordered roughly by impact. Each section: what is wrong (plain words) → what to
 
 ---
 
-## 7. Editor comes last, so nobody can make test houses for 7 phases
-
-**Problem.** Phases 2–7 all need designs to look at, but the editor is phase 8. Until then every house is hand-typed JSON with coordinates. Mistakes in the data format show up only when the editor is finally built — the most expensive moment to change it.
-
-**Solution.** In phase 2 add a tiny dev page: JSON text box on the left (ace editor skill), live viewer on the right, validation errors listed below. Costs a day, serves all phases, and later becomes the editor's "raw JSON" tab. Additionally grow the real editor per phase (room drawing in 2, roof inspector in 3, …) instead of all at the end.
-
-## 8. "Small viewer" carries a lot of weight
-
-**Problem.** The public viewer must contain three.js, polygon math, CSG, validation library and all builders. three.js alone is roughly 150–200 KB gzipped and tree-shakes poorly. The plan promises "small" but sets no number, so nobody notices when it grows.
-
-**Solution.**
-
-- set a budget (e.g. `viewer.js` ≤ 250 KB gzip) and fail the build when exceeded.
-- validate fully in editor/tuner at export; viewer checks only `schemaVersion` → `valibot` leaves the viewer.
-- sections 4 and 9 remove CSG and plugin schemas from the viewer.
-- optional later: editor "bake" export (ready geometry in one GLB) for pages that want the fastest start. Parametric JSON stays the source of truth.
-
 ## 9. Plugin contract mixes editor stuff with viewer stuff
 
 **Problem.** One plugin object holds label, icon, form schema, footprint and the builder. The plan says the viewer ships "only builders", but with one object the bundler cannot separate them. Also: `build()` is instant, GLB loading is not; plugins have no version, so changing a plugin's params breaks old designs; and a design naming an unknown plugin has no defined behaviour.

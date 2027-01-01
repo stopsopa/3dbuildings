@@ -73,3 +73,24 @@ Each section: original problem and proposed solution, followed by the decision t
 - **B:** add view modes to viewer + config: `hideRoof`, `showLevelsUpTo(n)` (dollhouse view), toggled by API/icon event. Then add floor slabs (auto from room footprints) and a simple stairs prop.
 
 **Decision (2027-01-01).** Option B chosen and extended by user. Applied in `PLAN.md` → new section "Interior": level peel tool (roof off, then level by level; stepper control, `setPeel()` API, config start state), automatic floor slabs, stairs (straight/L/U) with stairwell holes and railings, free-standing railings, interior finishes (pastel palette colours, wallpapers, floor types), furniture set (tables, chairs, couch, beds, wardrobes 1–6 doors, cupboards, kitchen run, toilet, bath, shower, TV, fireplace, rugs, mirrors, pictures), cats (several variants, in default set) and human figure for scale (inside and outside). User decisions: interior has **one** fixed pastel style, not themed → interior slots removed from theme slot registry. Also touched: `design.json` (`stairs[]`, `railings[]`, `furniture[]`, room `interior`), `config.json` (`interior.peel`), viewer API, tuner tab "Interior", phase 5.
+
+## 7. Editor comes last, so nobody can make test houses for 7 phases
+
+**Problem.** Phases 2–7 all need designs to look at, but the editor is phase 8. Until then every house is hand-typed JSON with coordinates. Mistakes in the data format show up only when the editor is finally built — the most expensive moment to change it.
+
+**Solution.** In phase 2 add a tiny dev page: JSON text box on the left (ace editor skill), live viewer on the right, validation errors listed below. Costs a day, serves all phases, and later becomes the editor's "raw JSON" tab. Additionally grow the real editor per phase (room drawing in 2, roof inspector in 3, …) instead of all at the end.
+
+**Decision (2027-01-01).** Accepted and widened by user: whole build order redone. Applied in `PLAN.md` → new sections "Verification" (replaces "Testing") and "Build order" (replaces "Phases"). Key points: logic in node / browser as thin shell; five kinds of evidence (exact tiny cases, invariants + fuzz, readable scene reports, pictures from software renderer without browser, components checked against each other); `npm run verify` as gate. Order: Stage 0 = setup + scaffolding + walking skeleton (incl. JSON text box editor with live viewer, as proposed), then **STOP for review**; stages 1–10 each add one capability across geometry, editor, viewer, platform, tuner in parallel tracks; editor grows from stage 1 instead of being built last.
+
+## 8. "Small viewer" carries a lot of weight
+
+**Problem.** The public viewer must contain three.js, polygon math, CSG, validation library and all builders. three.js alone is roughly 150–200 KB gzipped and tree-shakes poorly. The plan promises "small" but sets no number, so nobody notices when it grows.
+
+**Solution.**
+
+- set a budget (e.g. `viewer.js` ≤ 250 KB gzip) and fail the build when exceeded.
+- validate fully in editor/tuner at export; viewer checks only `schemaVersion` → `valibot` leaves the viewer.
+- sections 4 and 9 remove CSG and plugin schemas from the viewer.
+- optional later: editor "bake" export (ready geometry in one GLB) for pages that want the fastest start. Parametric JSON stays the source of truth.
+
+**Decision (2027-01-01).** Rejected as hard constraint (user: functionality is most important, no tight file-size constraints; just be reasonable, not wasteful, gzip well). No size budget, no failing build on size. Applied in `PLAN.md` → "Performance budget" → new subsection "File sizes (soft, not a budget)": download row of budget table set to no hard limit, theme weight only reported, `verify` prints size table without failing. Kept only no-cost habits (compression, viewer-only bundle, on-demand chunks, webp, single three.js copy). Optional baked export not adopted. GPU budgets (triangles, draw calls, texture resolution) stay hard.

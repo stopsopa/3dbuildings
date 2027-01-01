@@ -60,7 +60,7 @@ dollhouse/            # everything of this component lives here, repo root stays
       build.ts       # buildScene(design, catalog) -> THREE.Group (pure, deterministic)
     theme-api/       # slot registry, theme contract, render modes, conformance suite (see "Themes")
     themes/          # one directory per theme, self-contained: generic/ english-cottage/ low-poly/ …
-    plugins/         # builtin modules, one dir each (see "Plugin modules")
+    plugins/         # builtin modules, one dir each: runtime.ts + editor.ts (see "Plugin modules")
       doors/ windows/ roofs/ frames/ props/ ground/
     settings/        # settings schema + per-component validation (shared by viewer, tuner, editor)
     client/          # browser API client: only place which does fetch(), built from settings
@@ -75,7 +75,7 @@ dollhouse/            # everything of this component lives here, repo root stays
   tests/e2e/         # Playwright
 ```
 
-Dependencies (all bundled, none at runtime from CDN): `three`, `three-mesh-bvh` (fast raycast: picking, icon occlusion), `polygon-clipping` (2D booleans — does all cutting, see "Geometry core"), `valibot` (schema validation, tree-shakes small). Server side only: `express`. No UI framework.
+Dependencies (all bundled, none at runtime from CDN; dev only: `happy-dom` for component tests): `three`, `three-mesh-bvh` (fast raycast: picking, icon occlusion), `polygon-clipping` (2D booleans — does all cutting, see "Geometry core"), `valibot` (schema validation, tree-shakes small). Server side only: `express`. No UI framework.
 
 ### Delivery / request count
 
@@ -483,25 +483,11 @@ Texture UVs: world-scale box/planar mapping so `meta.json {repeatMeters}` gives 
 
 ## Plugin modules (extensibility)
 
-One contract for doors, windows, roof coverings, frame types, fence types, props:
-
-```ts
-export default definePlugin({
-  id: "prop.pool", kind: "prop", label: "Pool", icon: svg,
-  params: schema,                 // valibot schema -> editor auto-builds inspector form
-  build(params, ctx): Object3D,   // procedural Three.js, OR
-  model: "models/pool.glb",       // GLB asset + param hooks (scale, color slots)
-  footprint(params): polygon      // for editor snapping / collision
-})
-```
-
-- Builtins in `dollhouse/src/plugins/*`, registered in one index; viewer bundle includes only builders (no editor forms).
-- Third-party/new element: drop directory with `index.ts` (+ optional `.glb`) → add to registry. External plugins loadable by URL (dynamic `import()`) listed in `design.catalog.plugins`.
-- Textures are data, not code: new texture = new `dollhouse/assets/textures/<id>/` dir + `meta.json`; editor has "add texture" upload (stored into design catalog).
+PLUGIN_BLOCK
 
 Initial builtin set: doors (panel, glazed, french, sliding, garage), windows (fixed, casement, sash, bay segment), roof coverings (tile, slate, metal, flat membrane, glass), frames (uPVC white, aluminium anthracite, timber), props (tree ×3, bush, pool, swing, fuel tank, shed, car, van), ground (grass, concrete, block paving, gravel), fences (timber panel, picket, hedge, wall), interior set (see "Interior").
 
-**Vehicles (`prop.car`, `prop.van`)** — GLB models (low-poly, CC0) with named material slots: `body` (paint), `glass`, `trim`, `tyres`. Params: `{color: hex (body paint, colour picker in inspector), trimColor?: hex}`. Viewer clones the `body` material per instance and sets its colour → many cars in different colours share one GLB download. Other slots stay as authored. Footprint = model bounding rectangle, used by editor for snapping onto driveway/ground patches. Same "colour slot" mechanism is generic: any GLB prop may declare slots in its plugin (`slots: {body: "color"}`) and gets colour params for free.
+**Vehicles (`prop.car`, `prop.van`)** — GLB models (low-poly, CC0) with named material slots: `body` (paint), `glass`, `trim`, `tyres`. Params: `{color: hex (body paint, colour picker in inspector), trimColor?: hex}`. Body colour is applied per instance (instance colour on the `body` part, no material copies) → many cars in different colours share one GLB download and one material. Other slots stay as authored. Footprint = model bounding rectangle, used by editor for snapping onto driveway/ground patches. Same "colour slot" mechanism is generic: any GLB prop may declare slots in its plugin (`slots: {body: "color"}`) and gets colour params for free.
 
 ## Interior
 
@@ -678,7 +664,7 @@ export default defineTheme({
 | --- | --- |
 | contract | `theme.ts` validates against theme schema; `id` = directory name; `apiVersion` supported; `thumbnail.webp` present |
 | coverage | every slot of registry answered, no unknown slots; every registered prop kind answered; only known hooks in `decorators` |
-| assets | every referenced file exists; nothing unreferenced left in directory; webp, power-of-two, ≤ 1024 px; `repeatMeters` given; every asset listed in `ASSETS.md` with licence; whole theme ≤ weight budget (e.g. 3 MB) |
+| assets | every referenced file exists; nothing unreferenced left in directory; webp, power-of-two, ≤ 1024 px; `repeatMeters` given; every asset listed in `ASSETS.md` with licence; total theme weight reported (no hard limit) |
 | build | **showcase project** (fixture using every element kind: multi-level house, every roof type, every opening type, conservatory, porch, chimney, ghost neighbour, all ground types, fences, every prop) builds with theme without error; no surface left on `missing` slot; no NaN, no empty geometry |
 | props | each prop variant builds with default and extreme params; stays inside plugin footprint; rests on ground (min y ≈ 0); colour slots (`vehicle.body`) present when plugin has colour param |
 | decorators | add geometry only (core meshes byte-identical with and without decorators); stay within distance limit of their host surface; deterministic |
@@ -731,9 +717,22 @@ Rule for every decision in this project: **the viewer must not choke the GPU of 
 | full-screen passes | 0 on low tier, ≤ 1 on medium (AO), more only on high | each pass redraws every pixel |
 | pixels drawn | pixel ratio capped (≤ 2, ≤ 1.5 low tier) | 3× phone screens triple the work for no visible gain |
 | time to first picture | ≤ 2 s after files arrive, building geometry ≤ 500 ms | page must not freeze on load |
-| download | `dollhouse-viewer.js` ≤ 250 KB gzip, one theme ≤ 3 MB | mobile data |
+| download | **no hard limit** — sizes reported by every build, see "File sizes" below | functionality first |
 
 Numbers are starting values — adjusted once measured on real device, but never silently: budget table is the contract.
+
+### File sizes (soft, not a budget)
+
+Functionality comes first: no feature is cut or bent to hit a file-size number, and no build fails because of size. Aim is only "reasonably sized, not wasteful, compresses well". GPU limits above stay hard — they decide whether a phone can draw the house at all; download size only decides how long it takes to arrive.
+
+Cheap habits which cost no functionality:
+
+- text assets (JS, JSON, SVG) minified and served gzip/brotli — `design.json` and geometry code compress very well; example middleware enables compression, README tells host to do the same;
+- viewer bundle contains viewer only: editor and tuner code, editor forms and help texts never ship to public page;
+- things not every house uses are separate chunks loaded on demand: each theme, GLB loader, big prop models;
+- textures as webp at sensible resolution (resolution caps above exist for GPU memory; small files are a side effect);
+- three.js included once, shared between chunks, not duplicated;
+- every build prints a size table (raw + gzip per bundle, per theme, showcase project total) with change against previous build → growth is seen and can be questioned, but it is information, not a gate.
 
 ### How the engine stays inside it
 
@@ -750,7 +749,7 @@ Numbers are starting values — adjusted once measured on real device, but never
 
 ### What it forbids / limits elsewhere in this plan
 
-- **Themes**: conformance suite enforces triangle, draw-call, texture and weight budgets per theme (see "Themes") — a beautiful theme over budget does not pass. Decorators must use instancing.
+- **Themes**: conformance suite enforces triangle, draw-call and texture-resolution budgets per theme (file weight is only reported) (see "Themes") — a beautiful theme over budget does not pass. Decorators must use instancing.
 - **Props**: each plugin declares triangle count; GLB models must be low-poly, one material set per model, no embedded 4K textures.
 - **Glass and reflections**: one small shared environment map, no real-time mirror passes, no per-pane refraction.
 - **Lighting**: single shadow-casting sun; night window glow = emissive material, not extra lights.
@@ -845,30 +844,94 @@ Bound with `keys-opus56` skill via `data-keybinding` on the button itself (short
 - `?` opens modal (`popover-vanilla-modal-dialog`) listing all bindings, generated from same registry → list cannot go stale.
 - Tuner: only `Ctrl/Cmd+S` (save config) and `Home` (reset view); rest is sliders.
 
-## Testing
+## Verification (how we know a result is right)
 
-- **Unit (`node:test`, `*.ts` native strip-types)** — no browser. Settings validation per component (every missing field named in error), storage contract suite run against `FsStorage` in temp dir, middleware (status codes, key and body validation, `If-Match` conflict, `readOnly` mode) against in-memory storage. Core: schema validation + migrations, wall graph (shared-wall detection, junction miters), opening holes, roof planes for each type, bounding boxes, no degenerate triangles, manifold check, deterministic geometry hash snapshots per fixture design.
-- **E2E (Playwright)** — example app (`dollhouseMiddleware.ts` run directly) with `DOLLHOUSE_PROJECTS_DIR` pointed at temp copy of fixtures:
-  - editor: build small house by UI (`data-testid`), export → compare with fixture JSON.
-  - **roundtrip**: admin demo page: create project (name + key) in editor → save → tuner on same key sets start view → public demo page with viewer on same key → assert `viewer.ready`, icon button click fires expected event, resize container → canvas follows.
-  - **embedding**: two viewers with different project keys on one page work independently; component mounted with incomplete settings renders the validation error and sends no request.
-  - canvas interaction via test hook `viewer.debug.screenPointOf(entityId)` (clicks at projected coords); visual regression screenshots with fixed size, pixel ratio 1, software GL, tolerance threshold.
-- Playwright run by user (per AGENTS.md no browser launching by AI unless asked).
+Problem to solve before writing features: this is a 3D product, but most work is done without anybody looking at a screen (AI does not open browsers unless asked, and "it looks fine" is not a test). So every layer must be checkable by machine, in node, in seconds — and the few things only eyes can judge must be reduced to pictures that are cheap to produce and easy to compare.
 
-## Phases
+### Principle: logic in node, browser as thin shell
 
-1. **Scaffold** — `package.json`, `tsconfig`, esbuild script (`*.ts`), `.nvmrc` + `.tool-versions` (both missing now — add, matching), prettier, test runners, demo html pages, storage interface + `FsStorage` + `dollhouseMiddleware.ts` run directly (`DOLLHOUSE_*` env via `--env-file`, `.env.example`), settings validation + API client, project picker (name + key) — so every later phase loads and saves through the real API.
-2. **Schema + core walls** — schema, rooms → wall graph → joins → openings holes; viewer MVP (resize, orbit, zoom) rendering fixture design.
-3. **Roofs + flat-surface cuts** — roof types, overhangs, sloped wall tops, roof-meets-roof trimming, chimneys, roof windows, glass planes (all 2D, no CSG).
-4. **Plugins + catalog** — plugin contract, **theme engine** (slot registry, theme contract, render modes, `generic` theme, showcase fixture, conformance suite, `new-theme` scaffold — see "Themes"), doors/windows/frames, joined windows, conservatories, porches.
-5. **Site + interior** — ground, fences, props (procedural + GLB), ghost neighbours shader; floor slabs, level peel, stairs + railings, interior finishes (pastel colours, wallpapers), furniture set, people and cats.
-6. **Icons + events** — overlay, occlusion, events module generation.
-7. **Lighting + config + tuner**.
-8. **Editor** — 2D plan, inspector, catalogs, undo/redo, IO (biggest phase; split per entity type in same order as phases 2–6).
-9. **E2E suite + optimise-for-publish + docs** (README: embedding in host page, settings reference, HTTP contract, writing own storage backend, config reference, writing plugin).
-10. **Themes production** — nine themes built in parallel by subagents, one per theme directory, each looping on conformance suite (see "Themes → Production workflow"). Starts only after theme API is frozen (phase 4) and all element kinds exist (phase 5).
+Everything that can be wrong is kept in plain modules without browser or GPU, so it can be tested directly:
 
-Each phase ends with unit tests green + fixture project viewable in viewer through example server.
+| area | kept as pure logic (node-testable) | thin shell (browser only) |
+| --- | --- | --- |
+| geometry | whole `core/` build: design → meshes + slots | – |
+| viewer | camera framing for a container size, auto-rotate timeline, peel state, sun position per hour, config layering, quality tier decisions, icon projection | three.js renderer behind small `RenderBackend` interface |
+| editor | document state, every tool as **command** (`addRoom`, `moveVertex`, `splitEdge`, `placeOpening`…), undo/redo, snapping maths, validation | pointer events → commands, DOM panels |
+| tuner | config editing model, inherited/overridden resolution, motion timeline model | widgets |
+| platform | settings validation, API client, middleware, storage | `fetch` |
+
+Shells are tested in node too, with a lightweight DOM (`happy-dom`, dev dependency) and a **null render backend** (records what it was asked to draw, draws nothing) → custom elements mount, validate settings, show errors, fire events, react to resize — all without a browser.
+
+### Five kinds of evidence
+
+1. **Exact expectations on tiny cases** — designs simple enough to calculate by hand: 4 × 5 m room, wall 0.3 m, height 2.5 m → wall volume, floor area, outer bounding box are known numbers; a 1 × 1.2 m window removes exactly `1 × 1.2 × 0.3` m³; gable roof area follows from pitch formula. These catch wrong maths.
+2. **Invariants on every design** — rules true for any house, checked by one reusable `checkScene()`: no NaN, no zero-area triangles, every solid watertight, solids do not overlap (sum of volumes = volume of union, tested in 2D per level), faces point outward, nothing below ground, every mesh has entity id and material slot, every reference resolves, budgets respected. Run on all fixtures **and on hundreds of generated designs** (seeded random house generator: random rooms, openings, roofs, levels) → finds cases nobody thought to write.
+3. **Readable scene report** — `describeScene()` turns a build into stable text: per entity its kind, slot, bounding box, area, volume, triangle count (numbers rounded to 0.1 mm). Stored as golden files next to fixtures; a change shows as a readable diff ("kitchen north wall: volume 2.10 → 2.25") instead of a failed hash. Golden updated only deliberately (`npm run golden:update`) and reviewed.
+4. **Pictures without a browser** — small software renderer in node (`tools/render.ts`, plain z-buffer, flat colour per material slot, no GPU): draws fixture from fixed views (top, four sides, two corner views, per peel step) into PNG files. Purpose: AI and user can *look* at the result of any step without starting the app; pictures are compared with approved ones (pixel difference above threshold = test failure, approved picture replaced only deliberately). Plus 2D plan as SVG for editor maths (walls, snapping) — text, so diffable.
+5. **Components checked against each other** — no part is trusted alone:
+   - **one definition, two users**: endpoint table is a single module used by client, middleware and settings validation → they cannot drift; same for slot registry (core + themes), schema (editor + middleware + viewer), help registry (UI + tooltip coverage test), keybinding registry (buttons + shortcut list).
+   - **client ↔ middleware ↔ storage**: tests start the real middleware on a free port with `FsStorage` in a temp directory and call it with the real client → what is saved is what is loaded, conflicts give `412`, bad input gives named errors.
+   - **editor ↔ core**: scripted editor sessions (lists of commands) produce designs; each must validate, build, pass invariants; undo of everything must give back exactly the starting document.
+   - **round trip**: editor commands → save through API → load → build → scene report identical to report before saving.
+   - **core ↔ viewer**: viewer on null backend receives built scene → asked to frame it for several container sizes → house bounding box projected inside the frame on each.
+   - **theme ↔ engine**: conformance suite (see "Themes").
+   - **old ↔ new**: every fixture of earlier schema version migrates and still builds.
+
+### Commands
+
+- `npm test` — all node tests; must stay fast (target < 30 s) so it is run constantly, after every change.
+- `npm run verify` — the gate: type check + format check + `npm test` + fuzz run + budgets (triangles, draw calls) + build + size report (printed, never failing) + renders compared. **Nothing counts as done until `verify` is green.**
+- `npm run renders` — regenerate pictures into `tests/__renders__/` for looking.
+- Playwright e2e (real browser: real WebGL drawing, real pointer gestures, visual regression on software GL) — small suite, run by user or on request; it confirms the shells, it is not where correctness is established.
+- Real phone check with stats overlay — by user, at end of each stage that changes rendering (see "Performance budget").
+
+What still needs human eyes, and only that: whether it is *beautiful* (themes, lighting, furniture look) and whether interaction *feels* right (orbit, motion tools). Everything else has a machine answer.
+
+## Build order
+
+Rules of the order:
+
+- **Thin slice through everything first, then widen.** From the first working day there is one path running through all layers (editor → API → storage → viewer) for the simplest possible house. Every later step adds one capability *across* all layers at once.
+- **Nothing built ahead of its counterpart.** A geometry feature is not done until editor can author it, viewer shows it, it is saved/loaded, it is in the showcase project and it has tests. No layer runs more than one step ahead of the others → mistakes in data format or contracts surface while they are cheap.
+- **Contract first, then parallel.** Each step starts with main session writing the shared pieces (schema part, types, registries, failing tests). Then independent tracks run in parallel in separate directories (subagents, no worktrees), each looping on its tests; step ends with integration tests joining the tracks.
+- **One growing showcase project.** Fixture house gains every new element kind in the step that introduces it → it is at all times the test subject for invariants, renders, budgets, and later themes.
+- **Every step ends the same way**: `npm run verify` green → renders regenerated → short note of what to look at → user opens demo page and reviews → next step.
+
+### Stage 0 — Setup and scaffolding, then STOP
+
+Goal: empty but complete machine — every tool, every directory, every test type exists and runs, with almost no features. **Work stops after this stage for review before any feature is built.**
+
+1. **Tooling** — `package.json`, `tsconfig.json` (native type stripping rules), `.nvmrc` + `.tool-versions` (matching), prettier, esbuild build script, npm scripts (`test`, `verify`, `renders`, `build`, `dev`), `.gitignore`, `.env.example` (`DOLLHOUSE_*`).
+2. **Skeleton** — directory tree from "Architecture" with entry module in each place (top comment stating its role), three custom elements registering and mounting, `dollhouseMiddleware.ts` starting, demo pages (admin page, public page) loading the bundles.
+3. **Test scaffolding** — the verification tools themselves, each proven on a trivial subject (a single box): `checkScene()` invariants, `describeScene()` + golden file mechanics, software renderer writing PNGs, seeded random + predictable id generator, temp-directory and free-port server helpers, `happy-dom` + null render backend setup, registries (endpoints, slots, help, keybindings) as empty shared modules with their "cannot drift" tests.
+4. **Walking skeleton** — thinnest real path, deliberately primitive: schema v0 = project with rectangular rooms only → core builds each room as plain box → middleware + `FsStorage` save/load by project key → client → `<dollhouse-editor>` = project picker + JSON text box (ace editor) with validation messages + live `<dollhouse-viewer>` beside it → viewer draws boxes with orbit/zoom/resize → `<dollhouse-tuner>` mounts and saves one value (start view). All five kinds of evidence exercised once end to end.
+5. **STOP.** Deliverable: `npm run verify` green, renders of the box house, demo pages working. User reviews structure, naming, test style, and how results are presented — cheap to change now, expensive later.
+
+The JSON text box stays for the whole project as "raw design" tab of editor: any house can be authored from day one, before its graphical tool exists.
+
+### Stages 1–10 — one capability across all layers each
+
+Parallel tracks available in most stages: **G** geometry (`core/`), **E** editor (tools, inspector), **V** viewer (rendering, controls), **P** platform (API, storage, settings), **T** tuner.
+
+| stage | capability added | G | E | V / T | P | done when |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | **Rooms and walls** | stable ids, wall graph, shared-wall rules, corner joins, wall pieces | editor shell (layout, command stack, undo, tool framework, help + keybinding infrastructure), draw/edit room tools | framing, responsive, render on demand, quality tiers, merge by material | full HTTP contract, `ETag`, assets, drafts, settings validation complete | two rooms sharing a wall drawn by mouse, saved, shown in viewer; fuzz on random room layouts green |
+| 2 | **Openings + looks** | opening bays, plugin contract, slot registry, `generic` theme materials, glass | door/window tools, auto inspector forms from plugin schemas | materials, glass shine, basic lighting; T: view + limits tabs | plugin/theme chunk loading | house with doors and windows, textured, glass reacting to angle |
+| 3 | **Levels** | slabs, multi-level walls, stairs, railings, stairwell holes | level switcher, stairs/railing tools | level peel + stepper; T: interior tab | – | two-storey house, peel works, stairs connect levels |
+| 4 | **Roofs** | four roof types, groups, flat-surface cuts, chimneys, roof windows, porches, conservatories | roof tools, "roof over rooms", custom planes with gap marks | shadows, sloped glass | – | L-shaped house with composed roof, chimney, roof window; all cut fixtures green |
+| 5 | **Site** | ground, fences, props, vehicles with colours, ghost neighbour, base slab | site tools, prop catalog | instancing, ghost fade | GLB asset pipeline | house in a garden with car, within budget |
+| 6 | **Interior** | finishes, wallpapers, furniture set, wall-mounted items, figures, cats | furniture catalog, snapping, finish pickers | interior drawn through glass / when peeled | wallpaper/picture uploads | furnished showcase within budget on low tier |
+| 7 | **Icons and events** | anchors | icon placement tool, events list | overlay, occlusion, level-aware icons, events module | `events.ts` endpoint | click on icon reaches host page handler in demo |
+| 8 | **Tuner complete** | – | – | T: motion tools (orbit map, timeline), lighting modes, presets, glass, device preview, breakpoints, config layers with inherited badges | `settings.defaults` | a project fully tuned and replayed "from start" |
+| 9 | **Themes** | theme API frozen, decorator hooks, render modes, conformance suite final | theme preview dropdown | T: Style tab | theme discovery | nine themes by parallel subagents, each green on suite (see "Themes → Production workflow") |
+| 10 | **Hardening** | – | polish | polish | optimise-for-publish | Playwright suite, real-phone measurements recorded, README (embedding, settings, HTTP contract, own storage backend, plugins, themes) |
+
+Notes on the order:
+
+- Slot registry and `generic` theme come in stage 2, not with themes: every surface needs a look from the moment it exists, and later stages add their slots as they add elements. Only the *other nine* themes wait for stage 9, when all element kinds exist and the API can be frozen once.
+- Tuner grows with the viewer (one tab per stage from 2 on); stage 8 is only its heavy widgets.
+- Stages 3–7 depend on 1–2 but little on each other → two of them may run side by side when that speeds things up (e.g. 5 and 6), each with own tracks.
+- Each stage opens with its contract step (schema additions + migration from previous stage's fixtures + failing tests) and closes with integration tests and updated showcase project.
 
 ## Open questions / risks
 
