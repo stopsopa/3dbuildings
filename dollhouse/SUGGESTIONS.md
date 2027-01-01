@@ -4,17 +4,6 @@ Ordered roughly by impact. Each section: what is wrong (plain words) → what to
 
 ---
 
-## 9. Plugin contract mixes editor stuff with viewer stuff
-
-**Problem.** One plugin object holds label, icon, form schema, footprint and the builder. The plan says the viewer ships "only builders", but with one object the bundler cannot separate them. Also: `build()` is instant, GLB loading is not; plugins have no version, so changing a plugin's params breaks old designs; and a design naming an unknown plugin has no defined behaviour.
-
-**Solution.**
-
-- two files per plugin: `runtime.ts` (`id`, `build`, `model`) and `editor.ts` (`label`, `icon`, `params` schema, `footprint`). Two registries, viewer imports only runtime.
-- `build` may return a Promise; GLB props show a bounding-box placeholder until loaded.
-- each plugin has `version` + `migrate(oldParams)`; design stores the plugin version next to `pluginId`.
-- unknown plugin → grey placeholder box + console warning, never a crash.
-
 ## 10. "Pure" scene build vs loading textures and models
 
 **Problem.** `buildScene()` is described as pure, instant and runnable in node, yet it returns ready three.js objects with textures and GLB models — those need network and a browser.

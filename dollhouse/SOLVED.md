@@ -94,3 +94,16 @@ Each section: original problem and proposed solution, followed by the decision t
 - optional later: editor "bake" export (ready geometry in one GLB) for pages that want the fastest start. Parametric JSON stays the source of truth.
 
 **Decision (2027-01-01).** Rejected as hard constraint (user: functionality is most important, no tight file-size constraints; just be reasonable, not wasteful, gzip well). No size budget, no failing build on size. Applied in `PLAN.md` → "Performance budget" → new subsection "File sizes (soft, not a budget)": download row of budget table set to no hard limit, theme weight only reported, `verify` prints size table without failing. Kept only no-cost habits (compression, viewer-only bundle, on-demand chunks, webp, single three.js copy). Optional baked export not adopted. GPU budgets (triangles, draw calls, texture resolution) stay hard.
+
+## 9. Plugin contract mixes editor stuff with viewer stuff
+
+**Problem.** One plugin object holds label, icon, form schema, footprint and the builder. The plan says the viewer ships "only builders", but with one object the bundler cannot separate them. Also: `build()` is instant, GLB loading is not; plugins have no version, so changing a plugin's params breaks old designs; and a design naming an unknown plugin has no defined behaviour.
+
+**Solution.**
+
+- two files per plugin: `runtime.ts` (`id`, `build`, `model`) and `editor.ts` (`label`, `icon`, `params` schema, `footprint`). Two registries, viewer imports only runtime.
+- `build` may return a Promise; GLB props show a bounding-box placeholder until loaded.
+- each plugin has `version` + `migrate(oldParams)`; design stores the plugin version next to `pluginId`.
+- unknown plugin → grey placeholder box + console warning, never a crash.
+
+**Decision (2027-01-01).** Accepted as proposed, on user condition that tests really verify everything works together. Applied in `PLAN.md` → "Plugin modules": `runtime.ts` + `editor.ts` per plugin, two registries by directory discovery, async `build` with placeholder, `version` + `migrate`, unknown-plugin placeholder. Condition met by new subsection "Plugin tests": universal `runPluginConformance()` (pairing, schema ↔ builder with generated params, footprint ↔ geometry, slots, help coverage, versions, models, budgets, isolation) + whole-chain tests per discovered plugin (editor → API → storage → viewer, showcase membership, viewer bundle content, missing/async paths, picture per plugin).

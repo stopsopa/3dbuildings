@@ -483,7 +483,71 @@ Texture UVs: world-scale box/planar mapping so `meta.json {repeatMeters}` gives 
 
 ## Plugin modules (extensibility)
 
-PLUGIN_BLOCK
+One contract for doors, windows, roof coverings, frame types, fence types, props, furniture. Each plugin = one directory with **two files**, because two different programs use it: the public viewer needs only "how to build it", the editor additionally needs "how to present and edit it".
+
+```
+src/plugins/<kind>/<name>/
+  runtime.ts     # what viewer needs — and nothing else
+  editor.ts      # what only editor needs; imports runtime.ts, never the other way round
+  models/        # optional GLB
+  plugin.test.ts # three lines: runPluginConformance(import both files)
+```
+
+```ts
+// runtime.ts
+export default defineRuntime({
+  id: "prop.pool", kind: "prop", version: 2,
+  defaults: { length: 6, width: 3, depth: 1.4 },     // complete params, used when design gives none
+  build(params, ctx): Object3D | Promise<Object3D>,  // procedural Three.js, OR
+  model: "models/pool.glb",                          // GLB asset + param hooks (scale, colour parts)
+  migrate(oldParams, fromVersion): params,           // older saved params → current shape
+});
+
+// editor.ts
+export default defineEditor(runtime, {
+  label: "Pool", icon: svg,
+  params: schema,                  // valibot schema → inspector form built automatically
+  help: { length: {what, how}, … },// tooltip text per param (see "Admin UI help")
+  footprint(params): polygon,      // for snapping / collision in 2D plan
+});
+```
+
+- **Two registries**: runtime registry (viewer, tuner, editor) and editor registry (editor only). Both filled by directory discovery at build time — no shared index file to edit, plugins added in parallel never touch the same file.
+- **Viewer bundle imports runtime files only** → forms, labels, help texts, schemas of plugins never reach public page.
+- **Async build**: `build` may return a Promise (GLB loading). Viewer shows plain box of plugin's size until it arrives, then swaps → house appears at once, models pop in.
+- **Versioning**: design stores `pluginVersion` next to `pluginId`. Loading older params → `migrate()` runs first. Changing a plugin's params without bumping `version` + writing `migrate` is caught by tests (below).
+- **Unknown plugin** (design names plugin this installation does not have): grey placeholder box of stored footprint + `dollhouse:error` warning, never a crash; editor shows it as "missing plugin" item that can be deleted or kept.
+- Builtins in `dollhouse/src/plugins/*`. Third-party/new element: add directory with the two files (+ optional `.glb`). External plugins loadable by URL (dynamic `import()`, runtime part only) listed in `design.catalog.plugins`, behind `allowExternalPlugins`.
+- Looks are not plugin's business: plugin assigns **slots** to its parts (`frame.primary`, `glass`, `foliage.primary`…), theme decides materials (see "Themes"). Interior plugins use the fixed interior palette.
+- Every exterior plugin gets a look per theme (theme may replace its shape with own model or builder, within plugin's footprint and slots — see "Themes → Element variants"); plugin's own `build` is the `generic` look and the fallback.
+
+### Plugin tests (proof that both halves and the whole chain work together)
+
+Splitting in two creates one risk: the halves drift apart (editor offers a value the builder cannot handle). So the split comes with tests that check them **against each other** and through the **whole chain**, written once and applied to every plugin automatically.
+
+`runPluginConformance(runtime, editor)` — universal suite, same idea as theme conformance:
+
+| group | checks |
+| --- | --- |
+| pairing | every `runtime.ts` has `editor.ts` with same `id`/`kind` and the other way round; id unique; directory name matches id |
+| schema ↔ builder | runtime `defaults` pass the editor schema; schema's own defaults equal runtime `defaults`; **hundreds of random valid param sets generated from the schema** (incl. every min and max) → `build` never throws and result passes `checkScene()` invariants |
+| footprint ↔ geometry | for same random params: built object, seen from above, lies inside `footprint(params)`; footprint is a valid simple polygon; object rests on its base (floor, ground or wall) |
+| slots | every part has a slot known to slot registry; colour params map to existing colour parts |
+| help and form | every schema field has help text, unit and range; label and icon present → no field without tooltip |
+| versions | stored example params of every older version (`fixtures/v1.json`…) migrate and then pass current schema; current params snapshot changed without `version` bump → test fails with "bump version and add migrate" |
+| models | GLB file (read as data in node, no GPU): exists, triangle count within budget, named parts match what runtime expects, no embedded oversized textures |
+| budgets | triangles per instance within limit for default and for extreme params |
+| isolation | `runtime.ts` imports nothing from `editor.ts`, editor code or schema library (import scan) |
+
+Whole-chain tests (run for **every discovered plugin**, so a new plugin is covered the moment its directory exists):
+
+1. **Editor → API → storage → viewer**: scripted editor session places the plugin, fills its form with generated values → saved through real middleware into temp directory → loaded by real client → built by viewer on null render backend → scene report contains the object with those params.
+2. **Showcase membership**: test fails if a registered plugin is not used in the showcase project → themes, renders and budgets always cover everything.
+3. **Bundle content**: build metadata of viewer bundle lists its source files → assert no `editor.ts` and no editor-only module is inside; and every runtime registered is reachable (as chunk or inline).
+4. **Missing and async paths**: design with unknown plugin id builds with placeholder and warning; slow model load shows placeholder box first, final object after.
+5. **Picture**: each plugin drawn alone by software renderer (default params) → approved picture per plugin, so a broken shape is seen, not only counted. For exterior plugins one picture per theme (contact sheet: plugins down, themes across) → one glance shows which element still looks the same in two themes.
+
+
 
 Initial builtin set: doors (panel, glazed, french, sliding, garage), windows (fixed, casement, sash, bay segment), roof coverings (tile, slate, metal, flat membrane, glass), frames (uPVC white, aluminium anthracite, timber), props (tree ×3, bush, pool, swing, fuel tank, shed, car, van), ground (grass, concrete, block paving, gravel), fences (timber panel, picket, hedge, wall), interior set (see "Interior").
 
@@ -613,7 +677,12 @@ Closed list; a theme must answer every entry. Adding a new element kind to the e
    - `edges`: off / outline lines with colour and width (blueprint, optional ink outline elsewhere).
    - `background`: colour / gradient / sky / grid paper; `base`: none / slab under the house (thickness, slots `base.top`, `base.side`).
    - recommended `lighting` and `glass` values (layer 2 of "Config layers").
-3. **Prop variants** (required) — for every prop plugin kind (tree, bush, car, van, pool, shed…) theme gives either: nothing special (engine model re-coloured through prop-part slots — default, zero work), own GLB model, or own procedural builder (low-poly tree, blueprint box with label…). Footprint must stay within the plugin's declared footprint so props never collide after theme switch.
+3. **Element variants** (required) — **every exterior element must have its own look in every theme**: each exterior plugin (doors, windows, frames, roof coverings, fences, ground types, trees, bushes, pool, shed, car, van…) is answered by the theme explicitly, one entry per plugin id. Interior plugins (furniture, stairs, figures, cats) are excluded — they are never listed, they keep the one interior style. An entry is one of:
+   - `materials` — engine shape, look from this theme's slot materials (enough when shape fits the style: a panel door in brick-red theme vs in white-minimal theme);
+   - `model` — theme's own GLB for this element (cottage oak tree, mediterranean olive tree, low-poly faceted tree);
+   - `builder` — theme's own procedural builder (blueprint: outline box with label; cottage window: small leaded panes; classic window: sash bars and stone surround).
+
+   Whatever is chosen, result must fit the plugin's contract: same footprint / same opening size, same slots, same colour parts → elements never collide or leave gaps after theme switch, and user colours (car paint) keep working. "Explicitly answered" is enforced: a theme cannot forget an element, and a new plugin added later makes every theme incomplete until each answers it.
 4. **Decorators** (optional) — extra geometry added on top of what core built, through fixed hooks; never changes core geometry, openings or collisions:
    - `decorateWall(face)` — timber framing grid, board grooves, plinth band;
    - `decorateCorner(corner)` — stone quoins;
@@ -630,7 +699,8 @@ Out of scope for themes: changing shapes the design defines (an arched window *h
 src/themes/<id>/
   theme.ts          # export default defineTheme({...}) — the only entry
   textures/         # webp sets used by this theme only
-  models/           # glb prop variants used by this theme only
+  models/           # glb element variants used by this theme only
+  builders/         # procedural element variants (windows, doors, trees…) of this theme
   decorators/       # optional hook implementations
   thumbnail.webp    # card in tuner style selector
   ASSETS.md         # source + licence of every texture/model (CC0 only)
@@ -644,7 +714,8 @@ export default defineTheme({
   render: { shading: "pbr", edges: false, background: {...}, base: {...}, lighting: {...}, glass: {...} },
   userColors: "keep",
   slots: { "wall.exterior.primary": { texture: "render-white", repeatMeters: 2, roughness: 0.9 }, … },  // every registry slot
-  props: { "prop.tree": { model: "models/oak.glb" }, "prop.car": "inherit", … },                        // every prop kind
+  elements: { "prop.tree": { model: "models/oak.glb" }, "window.sash": { builder: leadedWindow },   // every exterior plugin id
+              "door.panel": "materials", "prop.car": "materials", … },
   decorators: { decorateWall, decorateOpening },                                                         // optional
   options: schema,                                                                                       // optional, shown in tuner
 });
@@ -663,10 +734,11 @@ export default defineTheme({
 | group | checks |
 | --- | --- |
 | contract | `theme.ts` validates against theme schema; `id` = directory name; `apiVersion` supported; `thumbnail.webp` present |
-| coverage | every slot of registry answered, no unknown slots; every registered prop kind answered; only known hooks in `decorators` |
+| coverage | every slot of registry answered, no unknown slots; **every registered exterior plugin id answered in `elements`**, no interior plugin listed, no unknown ids; only known hooks in `decorators` |
 | assets | every referenced file exists; nothing unreferenced left in directory; webp, power-of-two, ≤ 1024 px; `repeatMeters` given; every asset listed in `ASSETS.md` with licence; total theme weight reported (no hard limit) |
 | build | **showcase project** (fixture using every element kind: multi-level house, every roof type, every opening type, conservatory, porch, chimney, ghost neighbour, all ground types, fences, every prop) builds with theme without error; no surface left on `missing` slot; no NaN, no empty geometry |
-| props | each prop variant builds with default and extreme params; stays inside plugin footprint; rests on ground (min y ≈ 0); colour slots (`vehicle.body`) present when plugin has colour param |
+| elements | **theme × plugin matrix**: every exterior plugin built under this theme with default, extreme and random params passes the same checks as in plugin conformance (invariants, inside footprint / exact opening size, rests on its base, slots known, colour parts present when plugin has colour param, triangle budget) |
+| difference | theme is not a copy: its showcase scene report and software-rendered pictures differ from `generic` beyond a threshold; listed per element, so an element left untouched is visible in the report (warning — final judgement by eye) |
 | decorators | add geometry only (core meshes byte-identical with and without decorators); stay within distance limit of their host surface; deterministic |
 | budgets | triangles per prop and for whole showcase ≤ limits; draw calls ≤ limit; build time ≤ limit |
 | determinism | two builds → identical summary (counts, bounding boxes, material assignment) |
