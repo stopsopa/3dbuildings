@@ -4,18 +4,6 @@ Ordered roughly by impact. Each section: what is wrong (plain words) → what to
 
 ---
 
-## 19. Ghost neighbour shader and glass are fragile as planned
-
-**Problem.** Patching three.js internal shaders (`onBeforeCompile`) breaks on three.js upgrades. Several see-through layers (ghost house, conservatory glass, windows) draw in wrong order unless handled deliberately.
-
-**Solution.** Compute the fade amount per vertex at build time and store it as a vertex attribute/colour; a plain material with vertex alpha then does the job without shader patching. Fixed draw order: opaque → ghost → glass, glass with `depthWrite: false`. Pin exact three.js version in `package.json`.
-
-## 20. Phones and long-lived pages are not considered
-
-**Problem.** Soft shadows plus ambient occlusion are heavy on phones. Browsers allow only a limited number of 3D canvases per page and may drop the 3D context at any time. None of this is in the plan.
-
-**Solution.** `quality: "auto"` picks a tier from device pixel ratio and a quick frame-time probe (low = no AO, hard shadows). Handle `webglcontextlost/restored` by rebuilding. `destroy()` frees all GPU memory; README states the practical limit of viewers per page.
-
 ## 21. Builtin catalogue is too big for a first version
 
 **Problem.** About 35 builtin doors, windows, roofs, props, grounds and fences, each needing a builder, textures and tests. No source or licence for textures/models is named. This art work can outweigh the code.

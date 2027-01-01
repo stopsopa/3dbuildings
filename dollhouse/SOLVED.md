@@ -184,3 +184,19 @@ Each section: original problem and proposed solution, followed by the decision t
 **Solution.** Schema rule: counter-clockwise seen from above; loader normalises. Validation rejects self-crossing polygons, zero-length edges, rooms smaller than wall thickness. One `tolerances.ts` with named constants (snap 1 mm, merge 0.1 mm) used everywhere.
 
 **Decision (2027-01-01).** User left it to my judgement ("if you see this as a problem and have solution - do it") → applied. `PLAN.md` → Data formats → new block "Conventions and tolerances": axes and plan orientation, counter-clockwise outlines with exact formula, compass angle convention, `core/tolerances.ts` table of named constants, list of what validation refuses, tests. **Changed vs proposal:** loader does *not* normalise direction — reversing a list would shift edge ids (edge = start corner) and move every wall setting and window to a neighbouring wall; wrong direction is refused, and an import/repair tool fixes it with re-homing.
+
+## 19. Ghost neighbour shader and glass are fragile as planned
+
+**Problem.** Patching three.js internal shaders (`onBeforeCompile`) breaks on three.js upgrades. Several see-through layers (ghost house, conservatory glass, windows) draw in wrong order unless handled deliberately.
+
+**Solution.** Compute the fade amount per vertex at build time and store it as a vertex attribute/colour; a plain material with vertex alpha then does the job without shader patching. Fixed draw order: opaque → ghost → glass, glass with `depthWrite: false`. Pin exact three.js version in `package.json`.
+
+**Decision (2027-01-01).** Proposed rework **not adopted now** (user: "let's try not to worry about it"). Simple implementation stays (`onBeforeCompile` ghost fade, sorted transparency). Instead: off switches `ghost.mode` (`fade`/`flat`/`solid`/`off`), `lighting.glass.mode` (`shine`/`simple`/`opaque`), `quality.transparency` (`sorted`/`dither`), automatic fallbacks (start-up marker check, low tier), and maintenance guide `dollhouse/TUNE.md` with thorough description of both problems, symptoms, safeguards in place and proper fixes for the future (per-vertex fade = the originally proposed fix, dithered transparency, finer glass groups, manual order, weighted blending). Cheap safeguards from the proposal kept: fixed draw order solid → ghost → glass, glass without depth write, exact three.js version. Applied in `PLAN.md` → Geometry core steps 6–7, `config.json`, Glass, tuner tab "Icons & quality", Performance budget.
+
+## 20. Phones and long-lived pages are not considered
+
+**Problem.** Soft shadows plus ambient occlusion are heavy on phones. Browsers allow only a limited number of 3D canvases per page and may drop the 3D context at any time. None of this is in the plan.
+
+**Solution.** `quality: "auto"` picks a tier from device pixel ratio and a quick frame-time probe (low = no AO, hard shadows). Handle `webglcontextlost/restored` by rebuilding. `destroy()` frees all GPU memory; README states the practical limit of viewers per page.
+
+**Decision (2027-01-01).** Accepted as proposed ("completely valid"). Applied in `PLAN.md` → Performance budget → new subsections "Quality: auto" (`quality.tier: "auto"` default; tier table; first guess from device hints, measured first second, continuous adaptive step-down in fixed order, calm behaviour, floor that stops motion on too-slow devices; pinning and `getQuality()`) and "Many viewers and long-lived pages" (context limit handled by `load: "visible"`, `settings.maxActiveViewers`, parking with still frame; lost-context recovery; hidden/off-screen pause; complete `destroy()`; mount/unmount cycles; no per-frame allocations; fps cap). Logic pure and node-tested with resource-counting null backend.

@@ -202,6 +202,7 @@ One settings object for whole component installation, given by host (object or U
   defaults?: { limits: {…}, motion: {…}, theme: {…}, … },    // partial `config.json` applied to every project (see "Config layers")
   chunksBaseUrl?: "/static/dollhouse/",                     // lazy chunks (GLTFLoader…)
   allowExternalPlugins?: false, pluginOrigins?: ["https://…"],   // external plugins = third-party code, see "Untrusted content"
+  maxActiveViewers?: 4,                                       // live 3D canvases per page, see "Many viewers and long-lived pages"
   fetch?: fn }                                                // JS only, not in JSON
 ```
 
@@ -504,10 +505,10 @@ Checked by tests: every rule has a failing fixture in `tests/fixtures/invalid/` 
                      intensity, color: "auto"|hex },
               ambient: { intensity }, shadows: { enabled, softness }, exposure,
               sky: "auto"|color, nightGlow: bool,
-              glass: { reflectivity, glint, tint, opacity } },
-  ghost: { fadeDistance, opacity, desaturate },
+              glass: { mode: "shine"|"simple"|"opaque", reflectivity, glint, tint, opacity } },
+  ghost: { mode: "fade"|"flat"|"solid"|"off", fadeDistance, opacity, desaturate },
   interior: { peel: { start, control: "stepper"|"none", animate: bool }, showWhenClosed: bool },
-  icons: { scale, occlusion: hide|dim|always }, quality: { maxPixelRatio, antialias } }
+  icons: { scale, occlusion: hide|dim|always }, quality: { tier: "auto"|"low"|"medium"|"high", maxPixelRatio, antialias, transparency: "sorted"|"dither" } }
 ```
 
 **View** — where user looks from at start. Stored as angles around the house, not as raw camera coordinates: `azimuthDeg` (compass direction camera stands in: 0 = camera north of the house, 90 = east — see "Conventions and tolerances"), `elevationDeg` (0 = eye level, 90 = straight from above), `distance` (zoom, as multiple of house bounding radius: 1 = house just fits), `targetOffset` (what point of the house is in screen centre). Relative values survive later edits of the house (extension added → view still frames it).
@@ -563,6 +564,7 @@ Plus for every mode:
 - **Sky to reflect** — small environment map generated from current sky and sun (same gradient table as lighting, no image download). Regenerated only when sun moves (throttled in `animated` mode). Whole scene also gets subtle ambient reflections from it for free.
 - **Sun glint** — bright highlight sweeping across panes when sun, glass and camera line up; comes from sun light on smooth glass surface. Most visible during auto-rotate and animated sun.
 - Controls: `reflectivity` (how mirror-like), `glint` (highlight strength), `tint` (glass colour), `opacity` (how much of inside is seen).
+- **Switch**: `glass.mode` — `shine` (all of the above), `simple` (see-through tint only, automatic on low quality tier), `opaque` (solid pale panel, nothing see-through). See-through drawing is a known delicate area → described with remedies in `TUNE.md`.
 - Cost: one extra small texture, no extra render passes → fine on phones.
 
 Deliberately **not** in v1: real astronomical sun from latitude/longitude/date (arc + season gives same visual result with two sliders; can be added later as 4th mode filling same fields), physically based sky shader, clouds, weather, moon, multiple light sources, true mirror reflections of surroundings (trees, neighbour house) in glass.
@@ -644,8 +646,10 @@ Principle: **everything is solved in 2D — no CSG (3D solid cutting) in v1.** A
    - **Roof thickness, fascia, soffit**: built by offsetting plane polygons, not by cutting solids.
    - All results are polygons → triangulated once, with clean edges and continuous UVs; deterministic.
    - **Kept open for later — optional CSG stage:** build pipeline has one named step after this one (`postCut`) which is empty in v1. A future feature needing real solid cutting (arched/round openings, curved walls, freeform roofs) would plug in there as a separately loaded chunk, fetched only when a design uses such a feature → ordinary houses never download or run it. Not built now, only the place for it is reserved.
-6. **Glass** — separate transparent material pass; glass panels inset into frames; roof planes flagged `glass` get frame grid instead of tiles.
-7. **Ghost entities** — same geometry, shader patch (`onBeforeCompile`): alpha + desaturation ramp by distance from boundary with real house → "blurred half way" look.
+6. **Glass** — glass panels inset into frames; roof planes flagged `glass` get frame grid instead of tiles. Drawn after everything solid, in fixed order (solid → ghost → glass), glass not writing depth, merged per level and facade direction so opposite sides sort correctly.
+7. **Ghost entities** — same geometry, drawn faded: paler, greyer and more see-through with distance from boundary with real house → "blurred half way" look. Simple implementation on purpose (small edit of three.js material program via `onBeforeCompile`), guarded by start-up check with automatic fallback to even pale tone.
+
+   **Known delicate spots, accepted as they are:** ghost fade and see-through drawing order can misbehave (after three.js upgrades, in unusual view angles, with layered glass). Decision: not engineered further now; instead every one of them has an **off switch** (`ghost.mode`, `glass.mode`, `quality.transparency` — see `config.json`), safe automatic fallbacks, and a maintenance guide **`dollhouse/TUNE.md`** describing each problem, how to recognise it, and the proper fixes for later.
 8. Output deterministic: same design → same result on every machine. Guaranteed by construction, not by luck: parts emitted in fixed order (sorted by entity id, never by object/hash-map iteration order), no randomness without a seed taken from entity id, no dependence on time or locale, and **every coordinate snapped to a 0.1 mm grid at the end of stage 1** — so last-digit differences of decimal maths between processors, Node versions or library updates disappear before anything is compared, merged or drawn. Every mesh carries its entity id for picking.
 
 ### Two-stage build (what is "pure" and what is not)
@@ -1035,10 +1039,49 @@ Cheap habits which cost no functionality:
 - **Detail from textures, not triangles** — bricks, tiles, board grooves are normal maps on flat surfaces; real geometry only where silhouette needs it.
 - **Render on demand** — nothing drawn unless camera, sun or size changed; auto-rotate and animated sun are the only continuous modes, paused off screen and in hidden tab.
 - **Static shadows** — shadow map rendered once and kept while sun stands still (spinning camera costs nothing extra).
-- **Quality tiers** `low | medium | high`, picked automatically (device hints + measured frame time in first second) and **adapting while running**: sustained slow frames → step down (pixel ratio first, then AO, then shadow size); never steps up mid-interaction. Host/config may pin a tier.
+- **Quality tiers** `low | medium | high`, chosen by `quality.tier` — default **`"auto"`**, see "Quality: auto" below. Host/config may pin a tier.
 - **Texture discipline** — webp now, GPU-compressed (KTX2) as later option; mipmaps; anisotropy capped; low tier loads half-size variants.
 - **No work on main thread during interaction** — geometry build once at load (moved to worker if measured above budget); icon positions updated by transform only, occlusion test throttled.
-- **Clean-up** — `destroy()` frees all GPU memory; handles lost WebGL context (phones drop it under memory pressure) by rebuilding.
+- **Clean-up** — see "Many viewers and long-lived pages" below.
+
+### Quality: auto (`quality.tier: "auto"`, the default)
+
+Nobody should have to choose a quality level per device; viewer finds it and keeps correcting it.
+
+| tier | pixel ratio cap | shadows | ambient shading (AO) | textures | glass | ghost |
+| --- | --- | --- | --- | --- | --- | --- |
+| `low` | 1.5 | 1024 px, hard edge | off | half size | `simple` | `flat` |
+| `medium` | 2 | 2048 px, soft | off | full | `shine` | `fade` |
+| `high` | 2 (3 on request) | 2048 px, soft | on | full | `shine` | `fade` |
+
+How `auto` decides:
+
+1. **First guess before drawing** — from what the browser tells for free: screen pixel count × pixel ratio, touch device or not, reported memory and processor count where available, "save data" preference, software renderer detected → `low`. No fingerprinting, no GPU name lists to maintain.
+2. **Measure** — during the first second of real drawing, time per frame is measured. Comfortably fast → may step **up** one tier; slow → step **down**.
+3. **Keep watching** — a rolling average of frame time while the picture is moving (auto-rotate, drag). Sustained slowness → step down in small moves, cheapest loss first: pixel ratio → AO off → shadow size → textures half → glass `simple`. Each step takes effect between frames, no reload, no flash.
+4. **Calm behaviour** — never changes tier in the middle of a user's drag; after stepping down, waits before considering a step up, and steps up only while idle → no visible "breathing" of quality.
+5. **Floor** — if even `low` cannot hold about 20 fps, viewer stops auto-rotate and animated sun (static picture, still interactive) and reports `dollhouse:error` level *warning* "device too slow for motion" — a calm picture beats a stuttering one.
+
+Pinning: `quality.tier: "low" | "medium" | "high"` in project config or `settings.defaults` switches the automatic part off (used by tuner's "simulate low tier", by tests, by hosts who know their audience). `viewer.getQuality()` returns current tier and why (`{tier, reason, frameMs}`); event `dollhouse:quality` on every change.
+
+The decision logic is a pure function (inputs: device hints, frame time samples, current tier, is-interacting) → tested in node with recorded frame-time series: slow series steps down in the documented order, fast series steps up once, noisy series does not oscillate, no change during interaction.
+
+### Many viewers and long-lived pages
+
+A page may show several houses, stay open for hours, live inside an app that mounts and unmounts it many times. Browsers put hard limits here that a single demo never hits.
+
+- **Limited number of 3D canvases.** A browser allows only a handful of live 3D contexts per page (about 8–16; fewer on phones) and silently kills the oldest when the limit is passed — that canvas goes blank. So viewer manages them itself:
+  - `load: "visible"` (default when more than one viewer is on the page): a viewer starts only when scrolled into view;
+  - at most `settings.maxActiveViewers` (default 4, 2 on `low` tier) are live at once; a viewer scrolled far out of view **parks**: it keeps its last frame as a still picture and releases its 3D context and GPU memory; scrolled back → it wakes up where it was (same camera, peel, time of day). Visitor sees no blank boxes, only a short re-warm.
+  - Documented practical limits in README: fine with dozens of houses on one page, only a few moving at the same time.
+- **Lost context.** Phones drop the 3D context under memory pressure or when the tab was in background for long. Viewer listens for it: shows the last still frame, rebuilds GPU resources from the scene description it already has (no refetch of design), continues. Counted; repeated loss within a minute → stays on still picture + warning event.
+- **Hidden or off-screen** — no frames drawn, no timers ticking, auto-rotate and animated sun paused; resumed with correct elapsed time so nothing "jumps".
+- **`destroy()` leaves nothing behind** — GPU memory (geometries, textures, render targets) freed, 3D context released, observers and listeners removed, timers and animation frames cancelled, pending requests aborted, DOM children removed. Removing the element from the page calls it automatically. Safe to call twice.
+- **Mount / unmount cycles** — single-page apps create and destroy the component on every route change; after any number of cycles memory use returns to the starting level. Caches shared between viewers (decoded textures of a theme) are reference-counted and released when the last user goes.
+- **Long sessions** — no per-frame allocations in the render loop (reused vectors and matrices) → no garbage-collection stutter after an hour of spinning; counters and logs are bounded.
+- **Battery** — render on demand already means an idle viewer costs nothing; while moving, frame rate may be capped (`quality.maxFps`, default 60, 30 on `low`).
+
+Checked by tests (node, null render backend that counts every created and disposed resource): mount → destroy leaves zero live resources, listeners, timers; 200 mount/destroy cycles end with same counts as one; simulated context loss → resources recreated once, state (camera, peel, hour) preserved; ten viewers on one page with `maxActiveViewers: 4` never have more than 4 live contexts and parked ones keep a still frame; hidden tab → zero frames requested. Real memory growth is watched in Playwright (heap and GPU memory after 50 cycles within tolerance).
 
 ### What it forbids / limits elsewhere in this plan
 
@@ -1047,7 +1090,7 @@ Cheap habits which cost no functionality:
 - **Glass and reflections**: one small shared environment map, no real-time mirror passes, no per-pane refraction.
 - **Lighting**: single shadow-casting sun; night window glow = emissive material, not extra lights.
 - **Blueprint/lines mode**: edges precomputed once as one line mesh, not per object.
-- **Ghost neighbours, transparency**: limited layers, no order-independent transparency tricks.
+- **Ghost neighbours, transparency**: limited layers, no order-independent transparency passes; low tier falls back to `ghost.mode: flat` and `glass.mode: simple` by itself (see `TUNE.md`).
 - **Editor and tuner** are desktop/tablet tools and may spend more (gizmos, helpers), but tuner canvas runs the real viewer → has a **"simulate low tier"** switch and a live stats readout (fps, draw calls, triangles, texture memory) with red marks when over budget, so admin sees a heavy design before visitors do.
 
 ### How it is verified
@@ -1084,7 +1127,7 @@ Panel sections (tabs, `vanilla-tabs`), each maps to one part of `config.json`:
    - glass: reflectivity, glint strength, tint, opacity — best judged with auto-rotate preview running.
    - **Presets** row (morning, noon, golden hour, overcast, night) — buttons which only fill the fields above; no hidden state, admin can adjust after.
 5. **Interior** — which peel state visitor starts with (closed house, roof off, down to level N), whether peel stepper is shown, lift animation on/off, whether interior is drawn while house is closed. Stepper itself is live in tuner canvas.
-6. **Icons & quality** — icon scale, occlusion mode, ghost neighbour fade, max pixel ratio, antialias.
+6. **Icons & quality** — icon scale, occlusion mode, max pixel ratio, antialias; **effect switches**: neighbour house (`fade` / `flat` / `solid` / `off`) with fade distance, glass (`shine` / `simple` / `opaque`), see-through drawing (`sorted` / `dither`) — each tooltip says when to switch it and points to `TUNE.md`.
 
 Footer: save status ("Saving…" / "Saved" / "Not saved: <reason>"), Save now (`Ctrl/Cmd+S`), Reset section to defaults, History. Saving works as in editor (see "Single source of truth").
 
