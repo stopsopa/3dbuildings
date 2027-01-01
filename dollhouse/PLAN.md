@@ -17,6 +17,7 @@ Decisions confirmed with user:
 - **All persistence through HTTP API**: browser components never touch files. Every load and save is a specialised request carrying the **project key**. Host can handle those requests in its own API.
 - **Storage is an interface**: server side of that API is an express middleware talking to a `DollhouseStorage` interface. Shipped reference implementation stores each project as directory under `DOLLHOUSE_PROJECTS_DIR`; database / S3 / anything else = another implementation of same interface, nothing else changes. Tests: `node:test` + Playwright.
 - Many houses: one **project** = one key = (in reference storage) one directory holding its own design + config (+ assets). Tooling is built to produce any number of them.
+- **Phone-first performance**: everything is designed to run smoothly on a regular mid-range phone; every feature has to fit the budget in "Performance budget" or degrade by itself. Checked continuously, not at the end.
 
 ## Naming
 
@@ -31,7 +32,7 @@ Component name: **dollhouse**. Used as prefix everywhere:
 | project key | unique symbol of one project, chosen by user at creation next to name, immutable, `^[a-z0-9][a-z0-9-]{1,62}$` (e.g. `oak-lane-12`) |
 | component settings | `settings` object / `dollhouse.settings.json` — endpoints and other setup for whole component (not per project, do not confuse with project `config.json`) |
 | persistence interface | `DollhouseStorage` (TS interface), reference implementation `FsStorage` |
-| express middleware | `createDollhouseRouter({storage})` |
+| express middleware | `dollhouseMiddleware({storage})` |
 | project directory | `<project-key>/` — product unit in `FsStorage`, see "Projects and storage" |
 | project manifest | `dollhouse.json` (fixed name, marks directory as dollhouse project) |
 | design file | `design.json` (fixed name inside project directory) |
@@ -39,15 +40,16 @@ Component name: **dollhouse**. Used as prefix everywhere:
 | generated events module | `events.ts` (fixed name inside project directory), `DOLLHOUSE_EVENTS` |
 | DOM event | `dollhouse:event` |
 | plugin ids | `prop.car`, `door.panel`… (no prefix, scoped by registry) |
+| theme ids | `generic`, `english-cottage`, `modern-minimalist`, `scandinavian`, `mediterranean`, `industrial`, `traditional-classic`, `architectural-clay`, `low-poly`, `blueprint` (= directory names in `src/themes/`) |
 
 ## Architecture
 
-Single npm package, ESM, TypeScript, esbuild. Browser entry points: viewer, editor, tuner (+ lazy chunks); node entry point: `dollhouse/server` (storage interface, `FsStorage`, express router). All of it in one directory `dollhouse/` in the repo root (own `package.json`, paths below relative to it unless prefixed):
+Single npm package, ESM, TypeScript, esbuild. Browser entry points: viewer, editor, tuner (+ lazy chunks); node entry point: `dollhouseMiddleware.ts` (express middleware; re-exports storage interface and `FsStorage`). All of it in one directory `dollhouse/` in the repo root (own `package.json`, paths below relative to it unless prefixed):
 
 ```
 dollhouse/            # everything of this component lives here, repo root stays free for other things
   package.json, tsconfig.json, esbuild script, dist/
-  server.ts          # example express app: mounts router with FsStorage + serves demo pages (see "Persistence API")
+  dollhouseMiddleware.ts   # express middleware = HTTP side of persistence; run directly → example app with FsStorage + demo pages (see "Persistence API")
   .env.example       # DOLLHOUSE_* variables, .env itself gitignored
   projects/          # suggested DOLLHOUSE_PROJECTS_DIR in .env.example, one subdirectory per project key (gitignored)
   src/
@@ -56,14 +58,17 @@ dollhouse/            # everything of this component lives here, repo root stays
       geometry/      # footprint -> walls, joins, openings, roofs, CSG
       catalog/       # registries: textures, door types, window types, frame types, props
       build.ts       # buildScene(design, catalog) -> THREE.Group (pure, deterministic)
+    theme-api/       # slot registry, theme contract, render modes, conformance suite (see "Themes")
+    themes/          # one directory per theme, self-contained: generic/ english-cottage/ low-poly/ …
     plugins/         # builtin modules, one dir each (see "Plugin modules")
       doors/ windows/ roofs/ frames/ props/ ground/
     settings/        # settings schema + per-component validation (shared by viewer, tuner, editor)
     client/          # browser API client: only place which does fetch(), built from settings
-    server/          # node only: storage.ts (DollhouseStorage interface), fs-storage.ts, router.ts (express)
+    server/          # node only: storage.ts (DollhouseStorage interface), fs-storage.ts (express part lives in dollhouseMiddleware.ts)
     viewer/          # <dollhouse-viewer> web component, controls, lighting, icon overlay
     tuner/           # viewer + side panel -> config.json
     editor/          # 2D plan + 3D preview + inspector + catalogs -> design.json
+  theme-references/  # one reference picture per theme (look target for theme authors)
   assets/textures/   # <id>/{albedo.webp,normal.webp,meta.json}
   assets/models/     # *.glb for GLB-based props
   tests/unit/        # node:test, core only
@@ -174,13 +179,15 @@ One settings object for whole component installation, given by host (object or U
     endpoints?: { readDesign: "/my/api/houses/{key}/design", … },  // override any single one
     credentials?: "same-origin" | "include" | "omit",
     headers?: { … } },
-  assets: { builtinBaseUrl: "/static/dollhouse/assets/" },   // builtin textures/models for editor catalog
+  assets: { builtinBaseUrl: "/static/dollhouse/assets/",    // builtin models etc. for editor catalog
+            themesBaseUrl: "/static/dollhouse/themes/" },   // theme chunks + their textures/models
+  defaults?: { limits: {…}, motion: {…}, theme: {…}, … },    // partial `config.json` applied to every project (see "Config layers")
   chunksBaseUrl?: "/static/dollhouse/",                     // lazy chunks (GLTFLoader…)
   allowExternalPlugins?: false,
   fetch?: fn }                                                // JS only, not in JSON
 ```
 
-Endpoint is URL template with `{key}` (and `{path}` for assets). `baseUrl` alone is enough when host mounts the shipped router unchanged; `endpoints` lets host map each operation onto its own routes.
+Endpoint is URL template with `{key}` (and `{path}` for assets). `baseUrl` alone is enough when host mounts the shipped middleware unchanged; `endpoints` lets host map each operation onto its own routes.
 
 ### Self-validation (fail fast)
 
@@ -194,6 +201,8 @@ Each component declares which settings and mount parameters **it** needs, valida
 | `listProjects` | – | when no key | when no key |
 | `createProject`, `writeDesign`, `writeEvents`, `writeAsset`, `deleteAsset`, `listAssets`, `readDraft`, `writeDraft`, `deleteDraft` | – | – | required |
 | `assets.builtinBaseUrl` | – | – | required |
+| `assets.themesBaseUrl` | required | required | required |
+| `defaults` (partial config) | optional, validated against config schema | same | same |
 
 - Viewer validates and uses only its subset → public page can be given settings with read endpoints only; write endpoints do not have to exist or be exposed there.
 - Error format, thrown from `create…()`/rejected `ready`, rendered inside host element and emitted as `dollhouse:error`:
@@ -205,7 +214,7 @@ Each component declares which settings and mount parameters **it** needs, valida
     - projectKey "Oak Lane" is invalid: expected ^[a-z0-9][a-z0-9-]{1,62}$
   ```
 
-- Same principle server side: `createDollhouseRouter()` validates its options, `FsStorage` validates `DOLLHOUSE_PROJECTS_DIR` (set, exists or creatable, writable) at start — not at first request.
+- Same principle server side: `dollhouseMiddleware()` validates its options, `FsStorage` validates `DOLLHOUSE_PROJECTS_DIR` (set, exists or creatable, writable) at start — not at first request.
 - Validation implemented once in `src/settings/` with per-component requirement lists; unit tested per component (each missing field → named in message).
 
 ## Persistence API
@@ -213,8 +222,8 @@ Each component declares which settings and mount parameters **it** needs, valida
 Three layers, each replaceable without touching the others:
 
 ```
-browser component ──HTTP (project key in every request)──▶ express router ──DollhouseStorage interface──▶ FsStorage (directory)
-   src/client/                                              src/server/router.ts                          │ later: DbStorage, S3Storage…
+browser component ──HTTP (project key in every request)──▶ dollhouseMiddleware ──DollhouseStorage interface──▶ FsStorage (directory)
+   src/client/                                              dollhouseMiddleware.ts                        │ later: DbStorage, S3Storage…
 ```
 
 ### HTTP contract (default endpoint templates under `api.baseUrl`)
@@ -236,8 +245,8 @@ browser component ──HTTP (project key in every request)──▶ express rou
 - Read endpoints are plain `GET` of whole documents → cacheable, servable statically, easy to reimplement in any backend.
 - **Lost update protection**: reads return `ETag` (revision); writes send `If-Match`; stale → `412` → editor shows "changed elsewhere: reload / overwrite".
 - Errors always JSON `{error: {code, message, details?}}` with proper status; client turns them into toasts + `dollhouse:error`.
-- Router validates before storage is touched: key pattern, document bodies against schemas from `src/core/schema`, asset path (no `..`, allowed extensions), size limits.
-- **Auth is host's job**: router has none. Host mounts it behind own middleware (`app.use("/api/dollhouse", requireAdmin, router)`); option `readOnly: true` gives router with `GET` routes only for public side.
+- Middleware validates before storage is touched: key pattern, document bodies against schemas from `src/core/schema`, asset path (no `..`, allowed extensions), size limits.
+- **Auth is host's job**: middleware has none. Host mounts it behind own auth (`app.use("/api/dollhouse", requireAdmin, dollhouseMiddleware({storage}))`); option `readOnly: true` gives middleware with `GET` routes only for public side.
 
 ### Storage interface
 
@@ -258,15 +267,15 @@ export interface DollhouseStorage {
 }
 ```
 
-- Interface speaks in project keys, document names and asset paths only — no file paths, no HTTP. Router knows nothing about directories; storage knows nothing about express.
+- Interface speaks in project keys, document names and asset paths only — no file paths, no HTTP. Middleware knows nothing about directories; storage knows nothing about express.
 - **`FsStorage`** (reference): project key → `<DOLLHOUSE_PROJECTS_DIR>/<key>/`, documents → fixed file names from "Directory is the product", draft → `.dollhouse/draft.json`, revision = content hash, writes atomic (temp file + rename).
-- **Future backends** (database rows, S3 objects, cloud storage): implement the interface, pass to `createDollhouseRouter({storage})`. Frontend, settings, HTTP contract untouched.
+- **Future backends** (database rows, S3 objects, cloud storage): implement the interface, pass to `dollhouseMiddleware({storage})`. Frontend, settings, HTTP contract untouched.
 - **Contract test suite** `tests/unit/storage.contract.ts`: one set of `node:test` cases taking a storage factory; `FsStorage` runs it now, every future backend must pass the same suite.
-- Host not using express (or not node at all) implements the HTTP contract table directly — it is the stable boundary; router + storage are the example of doing it.
+- Host not using express (or not node at all) implements the HTTP contract table directly — it is the stable boundary; middleware + storage are the example of doing it.
 
-### Example server
+### `dollhouseMiddleware.ts`
 
-`dollhouse/server.ts` — small express app showing full integration: reads env, `createDollhouseRouter({storage: new FsStorage(dir)})` under `/api/dollhouse`, static `dist/` + `assets/`, demo pages (admin page with editor + tuner in divs, public page with several viewers). Started with native `node --env-file=.env server.ts`. Used for development and by e2e tests; also the copy-paste starting point for real host.
+`dollhouse/dollhouseMiddleware.ts` — one file, two roles. **Imported**: exports `dollhouseMiddleware({storage, readOnly?})`, the express middleware implementing the HTTP contract above; host does `app.use("/api/dollhouse", requireAdmin, dollhouseMiddleware({storage}))`. **Run directly** (`import.meta.main`): starts small express app showing full integration: reads env, `dollhouseMiddleware({storage: new FsStorage(dir)})` under `/api/dollhouse`, static `dist/` + `assets/`, demo pages (admin page with editor + tuner in divs, public page with several viewers). Started with native `node --env-file=.env dollhouseMiddleware.ts`. Used for development and by e2e tests; also the copy-paste starting point for real host.
 
 ### Environment variables
 
@@ -275,8 +284,8 @@ All env vars of this component use prefix **`DOLLHOUSE_`**. Loaded only with nat
 | var | required | default | used by | meaning |
 | --- | --- | --- | --- | --- |
 | `DOLLHOUSE_PROJECTS_DIR` | **yes** | – | `FsStorage` | directory under which each project key gets its directory |
-| `DOLLHOUSE_HOST` | no | `127.0.0.1` | example `server.ts` | bind address |
-| `DOLLHOUSE_PORT` | no | `4477` | example `server.ts` | port |
+| `DOLLHOUSE_HOST` | no | `127.0.0.1` | `dollhouseMiddleware.ts` run directly | bind address |
+| `DOLLHOUSE_PORT` | no | `4477` | `dollhouseMiddleware.ts` run directly | port |
 
 New variables added later follow same prefix and get a row here.
 
@@ -304,14 +313,93 @@ Units meters, Y up, right-handed. Every entity has stable `id`. Top level:
 - **events** — declared list of event names available for icons.
 - **catalog** — snapshot of used textures (url or data URI) + list of external plugin module URLs.
 
+Every `texture` field above holds a **material role** (`primary`, `secondary`, `accent`, or id of project custom material), not a concrete texture — concrete look comes from selected theme, see "Themes".
+
 ### `config.json` (how it is presented)
 
 ```
-{ camera: {start: {position, target}, fov, zoom: {min, max}, polar: {min, max}, autoRotate, damping},
-  lighting: {preset, sun: {azimuth, elevation, intensity, color}, ambient, shadows: {enabled, softness}, exposure, envMap},
-  background, ghost: {fadeDistance, opacity, desaturate},
-  icons: {scale, occlusion: hide|dim|always}, quality: {maxPixelRatio, antialias} }
+{ schemaVersion,
+  theme:  { id, options: {…} },       // visual style of whole house, see "Themes"
+  view:   { azimuthDeg, elevationDeg, distance, targetOffset: [x,y,z], fov },
+  limits: { zoom: {min, max}, elevationDeg: {min, max}, pan: bool },
+  responsive: { fit: "contain"|"cover", padding, breakpoints: [{ maxWidth, overrides: {…partial config} }] },
+  motion: { damping,
+            autoRotate: { enabled, delaySec, speedDegPerSec, direction: "cw"|"ccw",
+                          onInteraction: "pause"|"stop", resumeAfterSec } },
+  lighting: { north: deg,
+              sun: { mode: "fixed"|"timeOfDay"|"animated",
+                     azimuthDeg, elevationDeg,                 // mode fixed
+                     hour, season,                             // mode timeOfDay (and start of animated)
+                     animated: { dayLengthSec, direction: "forward"|"backward", fromHour, toHour, loop: "wrap"|"pingpong" },
+                     relativeTo: "world"|"camera",
+                     intensity, color: "auto"|hex },
+              ambient: { intensity }, shadows: { enabled, softness }, exposure,
+              sky: "auto"|color, nightGlow: bool,
+              glass: { reflectivity, glint, tint, opacity } },
+  ghost: { fadeDistance, opacity, desaturate },
+  icons: { scale, occlusion: hide|dim|always }, quality: { maxPixelRatio, antialias } }
 ```
+
+**View** — where user looks from at start. Stored as angles around the house, not as raw camera coordinates: `azimuthDeg` (compass direction camera stands in, 0 = looking at front), `elevationDeg` (0 = eye level, 90 = straight from above), `distance` (zoom, as multiple of house bounding radius: 1 = house just fits), `targetOffset` (what point of the house is in screen centre). Relative values survive later edits of the house (extension added → view still frames it).
+
+**Limits** — `zoom.min/max` in same units as `distance`; `elevationDeg.min/max` (default min 2° → never under ground); `pan` off by default (house stays centred). Usually same for all houses of one site → set once in component `settings.defaults.limits`, project `config.json` holds them only when this house needs different ones (see "Config layers").
+
+**Config layers** — every value of `config.json` may come from several places; later wins, merged per field:
+
+1. built-in defaults of viewer,
+2. recommended values of selected theme (background, lighting suggestion),
+3. component-wide `settings.defaults` (partial config for whole installation — typical home of `limits`, `motion`, `quality`, default `theme`),
+4. project `config.json` (only what this house overrides),
+5. matching `responsive.breakpoints` overrides for current container width,
+6. mount-time overrides (`viewer.setConfig(partial)`, attributes).
+
+Consequences: project `config.json` is sparse — stores only fields admin actually changed. Tuner shows for each field where current value comes from ("inherited from component settings" badge) with "override for this project" / "back to inherited" actions. `settings.defaults` validated by same config schema as `config.json` (partial) → typo in it fails component start with clear message, same as any other setting.
+
+**Motion / auto-rotate** — house presentation spin:
+
+- `delaySec` — wait after load before spin starts (user first sees the chosen start view standing still).
+- `speedDegPerSec` — constant speed (6 = full turn per minute); `direction` `cw`/`ccw` seen from above.
+- Starts and stops with short ease (no jerk). Camera orbits the house, house itself does not turn → shadows and sun stay physically correct.
+- `onInteraction`: `pause` = stop while user drags/zooms, resume after `resumeAfterSec` of no input from wherever user left the camera; `stop` = first touch ends spinning for good.
+- Always paused when viewer is off screen or tab hidden (no wasted battery); disabled when OS asks for reduced motion (`prefers-reduced-motion`), unless host overrides.
+
+**Lighting** — one sun + sky/ambient derived from it. Three sun modes, each a superset of previous, so complexity is opt-in:
+
+1. **`fixed`** — sun direction set directly: `azimuthDeg` + `elevationDeg`. Simplest, full control, "studio light". Default.
+2. **`timeOfDay`** — one `hour` slider (0–24). Sun position computed from simple arc: rises east, highest at noon in south, sets west; `season` (0 = winter low arc … 1 = summer high arc) sets how high it gets; `north` says which way the house faces. Sun colour, intensity, sky colour and ambient follow hour automatically from built-in gradient table: warm low light at dawn/dusk, white at noon, blue dim night. `nightGlow` lights windows from inside at night.
+3. **`animated`** — same as `timeOfDay` but hour moves by itself: `dayLengthSec` (real seconds for full 24 h), `direction` forward/backward, `fromHour`–`toHour` range (e.g. 6–21 to skip night) with `loop` `wrap` (jump back) or `pingpong` (run there and back). Shadows sweep across the ground.
+
+Plus for every mode:
+
+- `relativeTo: "world"` — sun fixed to the ground, spinning view shows lit and shaded sides in turn (realistic). `"camera"` — sun travels with camera, side facing viewer is always well lit (product-shot look; best with auto-rotate when every side should look good).
+- `intensity`, `color` (`auto` = from hour table), `ambient.intensity`, `shadows`, `exposure`, `sky` (`auto` gradient or flat colour).
+
+**Glass** — windows, glazed doors, conservatory and glass roof planes react to the angle they are looked at, so rotating model makes them come alive:
+
+- **Angle-dependent reflection** — real glass is see-through when looked at straight and mirror-like at shallow angle. Standard physically based material does this by itself (Fresnel effect) once it has something to reflect → glass reflects the sky.
+- **Sky to reflect** — small environment map generated from current sky and sun (same gradient table as lighting, no image download). Regenerated only when sun moves (throttled in `animated` mode). Whole scene also gets subtle ambient reflections from it for free.
+- **Sun glint** — bright highlight sweeping across panes when sun, glass and camera line up; comes from sun light on smooth glass surface. Most visible during auto-rotate and animated sun.
+- Controls: `reflectivity` (how mirror-like), `glint` (highlight strength), `tint` (glass colour), `opacity` (how much of inside is seen).
+- Cost: one extra small texture, no extra render passes → fine on phones.
+
+Deliberately **not** in v1: real astronomical sun from latitude/longitude/date (arc + season gives same visual result with two sliders; can be added later as 4th mode filling same fields), physically based sky shader, clouds, weather, moon, multiple light sources, true mirror reflections of surroundings (trees, neighbour house) in glass.
+
+Performance notes: shadow map re-rendered only when sun moved (static sun + spinning camera = shadows computed once). In `animated` mode shadow update throttled to steps of sun movement, quality tier may lower shadow resolution. Animated sun and auto-rotate are the only things which make viewer render continuously; otherwise render on demand.
+
+**Responsive (any screen, any resolution)** — one config must look right on phone, tablet, laptop and 4K, in portrait and landscape, and keep looking right while window is resized or device rotated. Nothing in config is in pixels.
+
+- **Framing is relative** — `view.distance`, zoom limits and `targetOffset` are in units of house size, so they mean "how much of the frame the house fills", not "how far the camera is". On every size change viewer recomputes real camera distance from current container shape:
+  - `fit: "contain"` (default) — whole house always visible: wide container → height decides, tall narrow container (phone portrait) → width decides, camera moves back as needed;
+  - `fit: "cover"` — house fills the frame, edges may be cut;
+  - `padding` — free margin around house as fraction of frame.
+  Same `distance: 1` therefore shows same composition on every device.
+- **Live resize** — `ResizeObserver` on host element; renderer size, camera aspect, framing, icon positions update in same frame, without reloading or restarting auto-rotate. Covers window resize, orientation change, host layout changes (sidebar opening), fullscreen.
+- **Resolution** — canvas drawn at device pixel ratio up to `quality.maxPixelRatio`; moving window between screens of different density updates sharpness automatically. Quality tier (shadows, AO) chosen from pixel count + measured frame time, so 4K screen on weak GPU does not stutter.
+- **Icons and UI** — icon size in CSS units with min/max clamp (stays finger-sized on phone, not huge on desktop); icons shrink/cluster when house gets small on screen.
+- **Touch** — one finger rotate, pinch zoom; page scroll is not hijacked (vertical swipe over viewer scrolls page unless gesture started as rotate — configurable).
+- **Breakpoint overrides** (optional, for the rare case relative framing is not enough): `responsive.breakpoints: [{ maxWidth: 600, overrides: { view: {...}, motion: {...}, icons: {...} } }]` — partial config applied when **container** (not window) is narrower than `maxWidth`; e.g. slower spin, different start angle or fewer icons on phone. Last layer of "Config layers" before mount-time overrides.
+- **Tuner device preview** — toolbar above canvas: size presets (phone portrait/landscape, tablet, laptop, desktop, custom W×H) + free drag handle on canvas corner; canvas takes that size so admin sees real framing and motion per device. Selecting a size with breakpoint defined switches panel to edit that breakpoint's overrides (badge "editing: ≤ 600 px").
+- Admin UI itself (editor, tuner panels) also reflows: panels collapse to drawers on narrow containers; usable from tablet up, phone not a target for editing.
 
 ### Generated events module
 
@@ -354,17 +442,175 @@ Initial builtin set: doors (panel, glazed, french, sliding, garage), windows (fi
 
 **Vehicles (`prop.car`, `prop.van`)** — GLB models (low-poly, CC0) with named material slots: `body` (paint), `glass`, `trim`, `tyres`. Params: `{color: hex (body paint, colour picker in inspector), trimColor?: hex}`. Viewer clones the `body` material per instance and sets its colour → many cars in different colours share one GLB download. Other slots stay as authored. Footprint = model bounding rectangle, used by editor for snapping onto driveway/ground patches. Same "colour slot" mechanism is generic: any GLB prop may declare slots in its plugin (`slots: {body: "color"}`) and gets colour params for free.
 
+## Themes (visual styles)
+
+Same house, different look: one selector in tuner switches whole presentation between styles. Reference picture of each in `dollhouse/theme-references/<id>.png`.
+
+| id | look to reach (from reference picture) | mostly made of |
+| --- | --- | --- |
+| `generic` | neutral reference theme, plain believable materials; what editor shows by default | textures |
+| `english-cottage` | white render with dark timber framing, warm clay tile roof with relief, brick chimney, climbing plants, flower beds, hand-painted saturated feel | textures + wall/garden decoration |
+| `modern-minimalist` | white and pale concrete, thin black edges and frames, big glass, light wood panels, soft studio light, pale background | materials + lighting |
+| `scandinavian` | laser-cut plywood model: everything light wood with engraved board lines, dark stained accents, matte | two wood materials + groove pattern |
+| `mediterranean` | sand stone blocks, terracotta barrel tiles, dark wood doors/shutters, awnings, potted plants, olive trees, warm low sun, stone base | textures + props + decoration |
+| `industrial` | exposed red brick, black steel frames and railings, worn wood floors, concrete, dark background | textures |
+| `traditional-classic` | Georgian red brick, white stone corners/cornice/window surrounds, slate roof, sash windows, clipped topiary | textures + decoration |
+| `architectural-clay` | everything matte white, soft contact shadows, faint blue glass, grey-blue background, no textures | one material + render mode |
+| `low-poly` | flat colours, visible facets, chunky trees, grass slab with soil sides, no textures | colours + render mode + simple props |
+| `blueprint` | white lines on blue grid paper, see-through faces, only edges drawn | render mode only |
+
+### Principle: design says *what*, theme says *how it looks*
+
+House design must not know its style, otherwise switching style would mean re-editing the house. So `design.json` never names a texture. It names a **role**; theme turns role into look.
+
+- Every surface the core produces carries a **slot** = element kind + role, e.g. `wall.exterior.primary`, `roof.covering.primary`, `frame.primary`, `ground.grass`.
+- In editor admin picks role, not texture: this wall is `primary`, that extension is `secondary`, front door is `accent`. Every theme has an answer for each → house stays sensible in all styles, and two-tone facades survive theme switch.
+- Project custom material (uploaded texture) = escape hatch: pinned, same in every theme. Inspector warns "will not follow theme".
+- User-chosen colours (car body, door colour param): theme declares `userColors: "keep" | "tint" | "ignore"` (`architectural-clay` and `blueprint` ignore, others keep).
+- Theme selected in tuner → stored in `config.json` (`theme.id`), not in design. Editor works in `generic` (fast, neutral) with a preview-only theme dropdown.
+
+### Slot registry (single source of truth, `src/theme-api/slots.ts`)
+
+Closed list; a theme must answer every entry. Adding a new element kind to the engine = adding its slots here first → conformance suite immediately shows which themes are incomplete.
+
+| group | slots |
+| --- | --- |
+| walls | `wall.exterior.{primary,secondary,accent}`, `wall.interior.{primary,secondary,accent}`, `wall.plinth`, `wall.cut` (top of cut-away walls) |
+| floors | `floor.{primary,secondary,wet}`, `ceiling`, `slab.edge` |
+| roof | `roof.covering.{primary,secondary}`, `roof.flat`, `roof.fascia`, `roof.soffit` |
+| openings | `frame.{primary,secondary}`, `door.leaf.{primary,secondary,accent}`, `garage.leaf`, `sill`, `glass` |
+| structure | `chimney`, `chimney.cap`, `pillar`, `conservatory.frame`, `stairs`, `railing` |
+| ground | `ground.{grass,concrete,paving,gravel,soil,water}`, `base.top`, `base.side` |
+| boundaries | `fence.{primary,secondary}`, `hedge`, `garden.wall` |
+| prop parts | `foliage.{primary,secondary}`, `trunk`, `flower`, `wood`, `metal`, `plastic`, `rubber`, `fabric`, `vehicle.body`, `vehicle.trim`, `pool.water`, `pool.lining` |
+| special | `ghost` (neighbour house), `selection`, `missing` (engine-owned, bright, used only when something is unresolved) |
+
+### What a theme can change (four layers, growing effort)
+
+1. **Materials** (required, all themes) — for every slot: colour and/or texture set (`albedo`, `normal`, `roughness`), real-world repeat size, roughness/metalness. Textures belong to theme directory.
+2. **Render mode** (required) — how the whole picture is drawn:
+   - `shading`: `pbr` (realistic), `flat` (facets, low-poly), `clay` (one matte material + strong ambient occlusion), `lines` (edges only, faces hidden or faint).
+   - `edges`: off / outline lines with colour and width (blueprint, optional ink outline elsewhere).
+   - `background`: colour / gradient / sky / grid paper; `base`: none / slab under the house (thickness, slots `base.top`, `base.side`).
+   - recommended `lighting` and `glass` values (layer 2 of "Config layers").
+3. **Prop variants** (required) — for every prop plugin kind (tree, bush, car, van, pool, shed…) theme gives either: nothing special (engine model re-coloured through prop-part slots — default, zero work), own GLB model, or own procedural builder (low-poly tree, blueprint box with label…). Footprint must stay within the plugin's declared footprint so props never collide after theme switch.
+4. **Decorators** (optional) — extra geometry added on top of what core built, through fixed hooks; never changes core geometry, openings or collisions:
+   - `decorateWall(face)` — timber framing grid, board grooves, plinth band;
+   - `decorateCorner(corner)` — stone quoins;
+   - `decorateOpening(opening)` — surround, shutters, arched fanlight frame, awning, flower box;
+   - `decorateRoof(plane | ridge | eave)` — ridge tiles, cornice, exposed rafters;
+   - `decorateSite(site)` — climbing plants on walls, pots by doors.
+   Decorators are deterministic (seeded by entity id) → same house looks same on every load.
+
+Out of scope for themes: changing shapes the design defines (an arched window *hole*, different roof pitch). Theme dresses the house, it does not redesign it.
+
+### Theme contract and directory
+
+```
+src/themes/<id>/
+  theme.ts          # export default defineTheme({...}) — the only entry
+  textures/         # webp sets used by this theme only
+  models/           # glb prop variants used by this theme only
+  decorators/       # optional hook implementations
+  thumbnail.webp    # card in tuner style selector
+  ASSETS.md         # source + licence of every texture/model (CC0 only)
+  REQUESTS.md       # things theme author needs from engine but may not change himself
+  theme.test.ts     # three lines: import theme, runThemeConformance(theme)
+```
+
+```ts
+export default defineTheme({
+  id: "english-cottage", label: "English Cottage", apiVersion: 1,
+  render: { shading: "pbr", edges: false, background: {...}, base: {...}, lighting: {...}, glass: {...} },
+  userColors: "keep",
+  slots: { "wall.exterior.primary": { texture: "render-white", repeatMeters: 2, roughness: 0.9 }, … },  // every registry slot
+  props: { "prop.tree": { model: "models/oak.glb" }, "prop.car": "inherit", … },                        // every prop kind
+  decorators: { decorateWall, decorateOpening },                                                         // optional
+  options: schema,                                                                                       // optional, shown in tuner
+});
+```
+
+- Theme directory is **self-contained**: imports only from `src/theme-api` (public, versioned surface) and `three`. No imports from core internals, other themes, editor or viewer.
+- Themes are **discovered by directory** (build script lists `src/themes/*/theme.ts`), no shared index file to edit → themes developed in parallel never touch same file.
+- Each theme = own lazy chunk `dist/themes/<id>.js` + own assets under `settings.assets.themesBaseUrl`. Viewer downloads only the selected one → nine themes cost visitor nothing extra.
+- Themes ship with the component (like viewer code), project stores only `theme.id` + theme `apiVersion` seen at save. Unknown theme id at load → falls back to `generic` with `dollhouse:error` warning, never a blank canvas.
+- Earlier global `assets/textures/` becomes texture set of `generic`.
+
+### Universal conformance suite (written once, before any theme)
+
+`src/theme-api/conformance.ts` exports `runThemeConformance(theme)` — one set of `node:test` cases every theme must pass, run without browser: `node --test src/themes/<id>/`. Written and proven on `generic` first; `generic` passing = definition of a complete theme.
+
+| group | checks |
+| --- | --- |
+| contract | `theme.ts` validates against theme schema; `id` = directory name; `apiVersion` supported; `thumbnail.webp` present |
+| coverage | every slot of registry answered, no unknown slots; every registered prop kind answered; only known hooks in `decorators` |
+| assets | every referenced file exists; nothing unreferenced left in directory; webp, power-of-two, ≤ 1024 px; `repeatMeters` given; every asset listed in `ASSETS.md` with licence; whole theme ≤ weight budget (e.g. 3 MB) |
+| build | **showcase project** (fixture using every element kind: multi-level house, every roof type, every opening type, conservatory, porch, chimney, ghost neighbour, all ground types, fences, every prop) builds with theme without error; no surface left on `missing` slot; no NaN, no empty geometry |
+| props | each prop variant builds with default and extreme params; stays inside plugin footprint; rests on ground (min y ≈ 0); colour slots (`vehicle.body`) present when plugin has colour param |
+| decorators | add geometry only (core meshes byte-identical with and without decorators); stay within distance limit of their host surface; deterministic |
+| budgets | triangles per prop and for whole showcase ≤ limits; draw calls ≤ limit; build time ≤ limit |
+| determinism | two builds → identical summary (counts, bounding boxes, material assignment) |
+| isolation | import scan: only `src/theme-api` and `three`; no file referenced outside own directory |
+| sanity | render-mode rules (e.g. `lines` shading must enable `edges`); background and dominant wall colour differ enough to see the house |
+
+Suite proves theme is **complete, safe and within budget** — it cannot prove it is **beautiful**. Look is judged by eye: demo page `themes.html` shows showcase project in all themes side by side next to reference pictures; Playwright can save fixed-angle screenshots per theme for review and later regression (run by user).
+
+### Production workflow (parallel subagents)
+
+Order matters — engine first, themes after, so nine workers never wait for or fight over shared code:
+
+1. **Prepare (main session, sequential):** slot registry → theme contract + `defineTheme` → render modes in viewer → decorator hooks → showcase project fixture → `generic` theme → conformance suite green on `generic` → `scripts/new-theme.ts <id>` (copies `generic` into new directory, so every theme starts complete and passing) → `THEME_GUIDE.md` (rules below + how to run tests) → **freeze `apiVersion: 1`**.
+2. **Scaffold all nine** with the script; each is a passing copy of `generic` → at any moment all themes work, only look differs.
+3. **Fan out: one subagent per theme**, all at once. Each gets: its directory, its reference picture, its row of "look to reach" table, `THEME_GUIDE.md`, the test command. Loop: change → `node --test src/themes/<id>/` → fix → repeat until green, then report.
+4. **Rules for theme workers:**
+   - write only inside own `src/themes/<id>/`; never edit engine, suite, fixture, other themes;
+   - never weaken or skip a test; suite is the judge;
+   - something impossible with current API → describe it in own `REQUESTS.md` and continue with best approximation — do not patch the engine;
+   - no git worktrees, no commits — all work in main checkout, isolation comes from separate directories.
+5. **Collect (main session):** read all `REQUESTS.md`, decide which become engine features, extend API once (still version 1 when additive), rerun suite for all themes, optional second round for themes which asked.
+6. **Review by eye** (user): `themes.html` side-by-side with references; feedback goes to single theme's worker as next loop.
+
+Same machinery later serves any new theme: `new-theme` script → fill directory → suite green → appears in tuner selector automatically.
+
 ## Viewer
 
 - Custom element `<dollhouse-viewer project-key="oak-lane-12" settings="/dollhouse.settings.json">` + JS API: `createDollhouseViewer(el, {projectKey, settings} | {design, config})` (see "Embedding"), `.on(event, fn)`, `.setConfig(partial)`, `.getView()`, `.destroy()`.
-- **Sizing**: canvas fills host element 100%/100%; `ResizeObserver` updates renderer + camera aspect; no fixed size anywhere; pixel ratio capped by config. Works in flex/grid/any div.
-- **Controls**: OrbitControls — drag rotate, wheel/pinch zoom clamped to `zoom.min/max` (derived from scene bounding sphere), polar clamp (no under-ground), damping. Render on demand (only on change) → idle = 0 GPU.
+- **Sizing**: canvas fills host element 100%/100%; `ResizeObserver` updates renderer, camera aspect and framing live; no fixed size anywhere; pixel ratio capped by config. Works in flex/grid/any div, any device and resolution (see `config.json` → Responsive).
+- **Controls**: OrbitControls — drag rotate, wheel/pinch zoom clamped to `limits.zoom` (units of scene bounding radius), vertical angle clamp (no under-ground), damping, auto-rotate after delay (`motion.autoRotate`, see `config.json`). Render on demand (only on change) → idle = 0 GPU; continuous only while auto-rotate or animated sun runs and viewer is visible.
 - **Icons**: real DOM `<button>` elements in overlay layer, positioned each frame by projecting anchor; occlusion by raycast (hide/dim). Crisp SVG, native click/keyboard/focus, `data-testid="icon-<id>"`. Click → `CustomEvent("dollhouse:event", {detail: {event, iconId}})` on host + registered `.on()` handlers.
-- **Lighting tricks**: sun directional light with soft shadows (PCSS/VSM), hemisphere + baked-look AO (GTAO pass optional by quality), ACES tone mapping, time-of-day presets (morning/noon/golden hour/night with interior window glow), optional sun animation. All driven by `config.lighting`; overridable at mount via attributes/API.
+- **Lighting tricks**: sun directional light with soft shadows (PCSS/VSM), hemisphere + baked-look AO (GTAO pass optional by quality), ACES tone mapping, three sun modes (fixed direction, time of day, animated day) with sky/ambient derived from sun, night window glow, glass which shines and reflects depending on viewing angle (see `config.json` → Lighting, Glass). All driven by `config.lighting`; overridable at mount via attributes/API.
+
+PERF_BLOCK
 
 ## Tuner (light config tool)
 
-Viewer + side panel (vanilla, `gcp-css` skill). Mounted same way as editor: `createDollhouseTuner(el, {projectKey, settings})`. Loads `design.json` (+ existing `config.json` when present) through API, saves `config.json` through API → live sliders for every `config.json` field → **"Use current view as start"** button captures camera position/target → export `config.json`. Zoom limits set by "set min here / set max here" buttons.
+Real viewer + side panel (vanilla, `gcp-css` skill). Mounted same way as editor: `createDollhouseTuner(el, {projectKey, settings})` / `<dollhouse-tuner>`. Loads `design.json` (+ existing `config.json` when present) through API, saves `config.json` through API. What admin sees in the canvas is exactly what visitor gets (same viewer code, same config object, applied live on every change). Every control has tooltip (see "Admin UI help").
+
+Panel sections (tabs, `vanilla-tabs`), each maps to one part of `config.json`:
+
+0. **Style** (first tab) — grid of theme cards (thumbnail + name), click → house switches theme live. Below: options declared by that theme (e.g. palette variant) and **"Apply theme's recommended lighting & background"** button. Saved as `theme` in `config.json`.
+1. **View** — admin orbits/zooms in the canvas to the wanted look, presses **"Use current view as start"** → fills `view` (angle, direction, distance, centre point). Numeric fields next to it for exact values; "Go to start view" button to check it. FOV slider.
+2. **Zoom & limits** — **"Set closest zoom here"** / **"Set farthest zoom here"** buttons take current camera distance; sliders for lowest/highest vertical angle; pan on/off. Canvas immediately respects limits so admin feels them.
+3. **Motion** — the richest part of tuner: start position, zoom, direction of travel and speed are set by direct manipulation and seen live, not by typing numbers and guessing.
+   - **Live all the time** — canvas is the real viewer running the config being edited; every change is visible at once, spin keeps running while sliders move.
+   - **Orbit map** (top-down mini view beside canvas): house outline in the middle, circle = camera path, draggable **camera dot** = start position (drag around = direction user looks from, drag in/out = zoom), inner and outer rings = zoom limits (draggable), **arrow on the circle** = direction of travel (click to flip), arrow length = speed (drag to change). Current live camera shown as second moving dot.
+   - **Side height strip** (small side view): drag camera dot up/down = viewing angle; shaded zone = allowed vertical range, edges draggable.
+   - **In-canvas gizmos** (toggle): path ring drawn around house in 3D, start marker, direction arrows — hidden in final view, visible only in tuner.
+   - **Timeline bar**: `[ delay ][ ease-in ][ constant spin … ]` with draggable borders (delay length, ease length), playhead moving in real time; transport buttons **Play from start** (jump to start view, run delay + spin exactly as visitor gets after page load), **Pause**, **Scrub** (drag playhead to see any moment).
+   - **Speed readout** in three forms, all editable: °/s, seconds per full turn, turns per minute.
+   - **Interaction test**: admin drags the house himself → sees pause and resume-after-N-seconds behaviour as configured (`pause` / `stop`).
+   - **"Use current view as start"** works here too: orbit freely in canvas, press → dot on orbit map jumps there.
+   - Numeric fields for every value stay available under the widgets (exact entry, keyboard users); widgets and fields are two views of same config.
+4. **Lighting** — mode switch (fixed / time of day / animated):
+   - fixed: round **sun compass** widget (drag dot around = azimuth, distance from centre = elevation) + numeric fields.
+   - time of day: hour slider, season slider, `north` dial (which way house faces).
+   - animated: day length, direction, from/to hour range, loop type, play/pause for preview.
+   - common: sun relative to world/camera, intensity, colour (auto/manual), ambient, shadows on/off + softness, exposure, sky, night glow.
+   - glass: reflectivity, glint strength, tint, opacity — best judged with auto-rotate preview running.
+   - **Presets** row (morning, noon, golden hour, overcast, night) — buttons which only fill the fields above; no hidden state, admin can adjust after.
+5. **Icons & quality** — icon scale, occlusion mode, ghost neighbour fade, max pixel ratio, antialias.
+
+Footer: Save (`Ctrl/Cmd+S`), Revert to saved, Reset section to defaults, unsaved-changes indicator. Leaving with unsaved changes → `dollhouse:dirty` event so host can warn.
 
 ## Editor (admin)
 
@@ -376,10 +622,49 @@ Vanilla TS, `gcp-css`, project skills for tabs (`vanilla-tabs`), modals, popconf
 - **State**: single immutable design document + command stack (undo/redo), autosave draft through API (`PUT …/draft`), validation errors surfaced inline.
 - **IO**: everything through API client built from `settings`, never files. Mounted with `projectKey` → loads that project straight away. Mounted without → shows project picker (see "Embedding"). Save = `PUT` design + events module (+ manifest updated by server); "switch project" returns to picker (hidden when host fixed the key); "open in tuner" emits `dollhouse:open-tuner` event with project key — host decides navigation.
 
+### Admin UI help: tooltip on every element
+
+Applies to editor **and** tuner (all admin UI). Every UI element — tool buttons, toolbar toggles, inspector fields, sliders, tabs, tree rows actions, catalog items, picker form fields — has a tooltip explaining **what it does and how to use it**. Admin must be learnable without documentation.
+
+- Built with `popover-vanilla-tooltip` skill (never `title` attribute), tooltip body styled with **`gcp-popover-card`** class.
+- Content of each tooltip, same structure everywhere:
+  1. name of tool/field,
+  2. what it does (one sentence),
+  3. how to use it (steps or gesture: "click first corner, click next corners, double-click or `Enter` to close the room"),
+  4. keybinding, when bound (rendered with `key-span-tooltip-vanilla`),
+  5. for fields: unit and allowed range ("metres, 0.05–1").
+- Texts live in one module per tool (`src/editor/help.ts`, `src/tuner/help.ts`): `{ [testId]: {name, what, how} }`, keyed by the element's `data-testid`. One place to proofread/translate, and a unit test fails when an interactive element has `data-testid` without help entry (and the other way round) → "every element has tooltip" is enforced, not hoped for.
+- Auto-generated inspector forms take help from schema metadata (`description`, unit, min/max of the field) → plugin params get tooltips without extra work; plugin contract's editor part gains `help` per param.
+- Viewer has no tooltips of this kind (public page) — only icon `label`.
+
+### Keybindings (editor)
+
+Bound with `keys-opus56` skill via `data-keybinding` on the button itself (shortcut = click on that button, so disabled button = disabled shortcut), shown in the button's tooltip with `key-span-tooltip-vanilla`. Only where it makes sense — frequent actions and tools; rare actions (project delete, export) stay mouse-only.
+
+| action | key | action | key |
+| --- | --- | --- | --- |
+| select tool | `V` | undo | `Ctrl/Cmd+Z` |
+| draw room (polygon) | `R` | redo | `Ctrl/Cmd+Shift+Z` |
+| draw room (rectangle) | `Shift+R` | save | `Ctrl/Cmd+S` |
+| door | `D` | duplicate selected | `Ctrl/Cmd+D` |
+| window | `W` | delete selected | `Delete` / `Backspace` (→ popconfirm) |
+| roof | `O` | cancel current tool / deselect | `Escape` |
+| ground patch | `G` | finish polygon | `Enter` |
+| fence | `F` | toggle 2D / 3D / split | `1` / `2` / `3` |
+| prop | `P` | level up / down | `PageUp` / `PageDown` |
+| icon | `I` | zoom to fit | `Home` |
+| measure | `M` | toggle grid snapping | `S` |
+| nudge selected | arrows (`Shift` = ×10) | show all shortcuts | `?` |
+
+- Scope: shortcuts listen on the `<dollhouse-editor>` element (active while focus/pointer is inside it), never on `document` → no clash with host admin panel or second editor instance on page. Ignored while typing in input/textarea.
+- Popconfirm buttons (delete): accept and cancel bound and labelled per project rule for `popover-vanilla-popconfirm` + `keys-opus56`.
+- `?` opens modal (`popover-vanilla-modal-dialog`) listing all bindings, generated from same registry → list cannot go stale.
+- Tuner: only `Ctrl/Cmd+S` (save config) and `Home` (reset view); rest is sliders.
+
 ## Testing
 
-- **Unit (`node:test`, `*.ts` native strip-types)** — no browser. Settings validation per component (every missing field named in error), storage contract suite run against `FsStorage` in temp dir, router (status codes, key and body validation, `If-Match` conflict, `readOnly` mode) against in-memory storage. Core: schema validation + migrations, wall graph (shared-wall detection, junction miters), opening holes, roof planes for each type, bounding boxes, no degenerate triangles, manifold check, deterministic geometry hash snapshots per fixture design.
-- **E2E (Playwright)** — example express server (`server.ts`) with `DOLLHOUSE_PROJECTS_DIR` pointed at temp copy of fixtures:
+- **Unit (`node:test`, `*.ts` native strip-types)** — no browser. Settings validation per component (every missing field named in error), storage contract suite run against `FsStorage` in temp dir, middleware (status codes, key and body validation, `If-Match` conflict, `readOnly` mode) against in-memory storage. Core: schema validation + migrations, wall graph (shared-wall detection, junction miters), opening holes, roof planes for each type, bounding boxes, no degenerate triangles, manifold check, deterministic geometry hash snapshots per fixture design.
+- **E2E (Playwright)** — example app (`dollhouseMiddleware.ts` run directly) with `DOLLHOUSE_PROJECTS_DIR` pointed at temp copy of fixtures:
   - editor: build small house by UI (`data-testid`), export → compare with fixture JSON.
   - **roundtrip**: admin demo page: create project (name + key) in editor → save → tuner on same key sets start view → public demo page with viewer on same key → assert `viewer.ready`, icon button click fires expected event, resize container → canvas follows.
   - **embedding**: two viewers with different project keys on one page work independently; component mounted with incomplete settings renders the validation error and sends no request.
@@ -388,15 +673,16 @@ Vanilla TS, `gcp-css`, project skills for tabs (`vanilla-tabs`), modals, popconf
 
 ## Phases
 
-1. **Scaffold** — `package.json`, `tsconfig`, esbuild script (`*.ts`), `.nvmrc` + `.tool-versions` (both missing now — add, matching), prettier, test runners, demo html pages, storage interface + `FsStorage` + express router + example `server.ts` (`DOLLHOUSE_*` env via `--env-file`, `.env.example`), settings validation + API client, project picker (name + key) — so every later phase loads and saves through the real API.
+1. **Scaffold** — `package.json`, `tsconfig`, esbuild script (`*.ts`), `.nvmrc` + `.tool-versions` (both missing now — add, matching), prettier, test runners, demo html pages, storage interface + `FsStorage` + `dollhouseMiddleware.ts` run directly (`DOLLHOUSE_*` env via `--env-file`, `.env.example`), settings validation + API client, project picker (name + key) — so every later phase loads and saves through the real API.
 2. **Schema + core walls** — schema, rooms → wall graph → joins → openings holes; viewer MVP (resize, orbit, zoom) rendering fixture design.
 3. **Roofs + CSG** — roof types, overhangs, gable clipping, chimneys, roof windows, glass planes.
-4. **Plugins + catalog** — plugin contract, textures, doors/windows/frames, joined windows, conservatories, porches.
+4. **Plugins + catalog** — plugin contract, **theme engine** (slot registry, theme contract, render modes, `generic` theme, showcase fixture, conformance suite, `new-theme` scaffold — see "Themes"), doors/windows/frames, joined windows, conservatories, porches.
 5. **Site** — ground, fences, props (procedural + GLB), ghost neighbours shader.
 6. **Icons + events** — overlay, occlusion, events module generation.
 7. **Lighting + config + tuner**.
 8. **Editor** — 2D plan, inspector, catalogs, undo/redo, IO (biggest phase; split per entity type in same order as phases 2–6).
 9. **E2E suite + optimise-for-publish + docs** (README: embedding in host page, settings reference, HTTP contract, writing own storage backend, config reference, writing plugin).
+10. **Themes production** — nine themes built in parallel by subagents, one per theme directory, each looping on conformance suite (see "Themes → Production workflow"). Starts only after theme API is frozen (phase 4) and all element kinds exist (phase 5).
 
 Each phase ends with unit tests green + fixture project viewable in viewer through example server.
 
