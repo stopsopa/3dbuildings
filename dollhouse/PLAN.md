@@ -527,7 +527,7 @@ Performance notes: shadow map re-rendered only when sun moved (static sun + spin
   Same `distance: 1` therefore shows same composition on every device.
 - **Live resize** — `ResizeObserver` on host element; renderer size, camera aspect, framing, icon positions update in same frame, without reloading or restarting auto-rotate. Covers window resize, orientation change, host layout changes (sidebar opening), fullscreen.
 - **Resolution** — canvas drawn at device pixel ratio up to `quality.maxPixelRatio`; moving window between screens of different density updates sharpness automatically. Quality tier (shadows, AO) chosen from pixel count + measured frame time, so 4K screen on weak GPU does not stutter.
-- **Icons and UI** — icon size in CSS units with min/max clamp (stays finger-sized on phone, not huge on desktop); icons shrink/cluster when house gets small on screen.
+- **Icons and UI** — icon size in CSS units with min/max clamp (stays finger-sized on phone, not huge on desktop); icons dim or merge into group badges when house gets small on screen (see "Viewer → Icon overlay").
 - **Touch** — one finger rotate, pinch zoom; page scroll is not hijacked (vertical swipe over viewer scrolls page unless gesture started as rotate — configurable).
 - **Breakpoint overrides** (optional, for the rare case relative framing is not enough): `responsive.breakpoints: [{ maxWidth: 600, overrides: { view: {...}, motion: {...}, icons: {...} } }]` — partial config applied when **container** (not window) is narrower than `maxWidth`; e.g. slower spin, different start angle or fewer icons on phone. Last layer of "Config layers" before mount-time overrides.
 - **Tuner device preview** — toolbar above canvas: size presets (phone portrait/landscape, tablet, laptop, desktop, custom W×H) + free drag handle on canvas corner; canvas takes that size so admin sees real framing and motion per device. Selecting a size with breakpoint defined switches panel to edit that breakpoint's overrides (badge "editing: ≤ 600 px").
@@ -536,6 +536,14 @@ Performance notes: shadow map re-rendered only when sun moved (static sun + spin
 ### Generated events module
 
 Editor save also writes `events.ts` (+ `.d.ts`) into project directory: `export const DOLLHOUSE_EVENTS = [...] as const` and typed map `id -> event`. Host page gets autocomplete on `viewer.on("kitchen.open", fn)`.
+
+Keeping it in step with the design:
+
+- Module is **generated from the design on every save by the editor and written in the same save** — nobody edits it by hand (header comment says so).
+- It carries `DOLLHOUSE_EVENTS_REVISION` = short hash of the sorted list of event names and icon ids. The design stores the same value (`meta.eventsRevision`).
+- Host passes the imported module to the viewer (`createDollhouseViewer(el, {…, events: DOLLHOUSE_EVENTS_MODULE})`, optional). Viewer compares revisions after loading the design → mismatch = one clear warning (`dollhouse:error`, level warning): "events module was generated for another version of this design: added [garage.open], removed [shed.open]" — so a stale copy in host's code base is noticed immediately instead of a click that silently does nothing.
+- `viewer.on("name", fn)` with a name the loaded design does not declare → warning naming the unknown event and listing the known ones.
+- Renaming an event in editor is a guided action (shows which icons use it); deleting one that icons still use is refused with the list.
 
 ## Geometry core (hard part)
 
@@ -902,8 +910,37 @@ Same machinery later serves any new theme: `new-theme` script → fill directory
 - Custom element `<dollhouse-viewer project-key="oak-lane-12" settings="/dollhouse.settings.json">` + JS API: `createDollhouseViewer(el, {projectKey, settings} | {design, config})` (see "Embedding"), `.on(event, fn)`, `.setConfig(partial)`, `.getView()`, `.setPeel(n)` / `.getPeel()` (take off roof and levels, see "Interior"), `.destroy()`.
 - **Sizing**: canvas fills host element 100%/100%; `ResizeObserver` updates renderer, camera aspect and framing live; no fixed size anywhere; pixel ratio capped by config. Works in flex/grid/any div, any device and resolution (see `config.json` → Responsive).
 - **Controls**: OrbitControls — drag rotate, wheel/pinch zoom clamped to `limits.zoom` (units of scene bounding radius), vertical angle clamp (no under-ground), damping, auto-rotate after delay (`motion.autoRotate`, see `config.json`). Render on demand (only on change) → idle = 0 GPU; continuous only while auto-rotate or animated sun runs and viewer is visible.
-- **Icons**: real DOM `<button>` elements in overlay layer, positioned each frame by projecting anchor; occlusion by raycast (hide/dim). Crisp SVG shown as `<img>` inside the button (never as inline markup — see "Untrusted content"), native click/keyboard/focus, `data-testid="icon-<id>"`. Click → `CustomEvent("dollhouse:event", {detail: {event, iconId}})` on host + registered `.on()` handlers.
+- **Icons**: real DOM `<button>` elements in an overlay layer above the canvas, each showing its SVG as `<img>`; click → `CustomEvent("dollhouse:event", {detail: {event, iconId}})` on host + registered `.on()` handlers. Details in "Icon overlay" below.
 - **Lighting tricks**: sun directional light with soft shadows (PCSS/VSM), hemisphere + baked-look AO (GTAO pass optional by quality), ACES tone mapping, three sun modes (fixed direction, time of day, animated day) with sky/ambient derived from sun, night window glow, glass which shines and reflects depending on viewing angle (see `config.json` → Lighting, Glass). All driven by `config.lighting`; overridable at mount via attributes/API.
+
+### Icon overlay
+
+Icons are ordinary buttons floating over the 3D picture: crisp at any zoom, clickable, focusable, readable by screen readers, `data-testid="icon-<id>"`. Four things make them cheap and pleasant:
+
+**1. Position — only when something moved.** Each icon's screen position is recalculated only on frames where camera, container size, peel state or sun-independent scene changed (never while the picture stands still), and applied as a CSS transform (no layout work for the browser).
+
+**2. Hidden behind the house? — one cheap test, not a ray per icon per frame.**
+
+- All solid, non-glass surfaces of the currently visible levels are kept as one merged *occluder* shape with a search index (`three-mesh-bvh`), built once per peel state.
+- For each icon one short ray from its anchor point to the camera: anything in between = hidden. Rays are shot only on frames where camera moved, and while the camera is in motion at most every few frames (result of last test kept in between) → cost stays flat during auto-rotate.
+- Icon anchored on a surface is lifted slightly off it (`normalOffset`) and a surface facing away from camera hides its icon without any ray (simple angle test first).
+- Result by `icons.occlusion`: `hide` (fade out), `dim` (stay, faint, still clickable), `always` (no test at all).
+- Fades are short (150 ms) and have hysteresis — an icon at the very edge of a wall does not flicker.
+
+**3. Keyboard and screen readers follow what is seen.**
+
+- Hidden icon (behind the house, on a removed level, outside the frame) → `inert` + not in tab order; it comes back when visible. Dimmed icon stays reachable.
+- Tab order = stable order by icon id (does not jump around while the house spins); focus on an icon pauses auto-rotate, leaving resumes per config.
+- Each button has accessible name from icon `label`; tooltip with the label on hover/focus (`popover-vanilla-tooltip`); focus ring visible on any theme background.
+- `Enter`/`Space` = click. Optional `viewer.focusIcon(id)` turns the camera so that icon is visible (host can build a list of rooms beside the viewer).
+
+**4. Overlapping icons.**
+
+- When two icons would overlap on screen, the one nearer to the camera wins; the other dims and shrinks, and returns when there is room.
+- When the whole house is small on screen (zoomed far out, phone), icons closer together than their own size merge into one **group badge** with a count; click/tap opens a small list (`popover-vanilla-dropdown-menu`) of the grouped icons by label → nothing becomes unclickable.
+- Icon size in CSS units with min/max clamp (finger-sized on phones), scaled by `icons.scale`.
+
+All four decisions (visible?, position, who wins overlap, grouping) are made by one pure function from: camera, container size, icon anchors, occlusion results, config → list of `{id, x, y, state}`. The DOM layer only applies that list. So the logic is tested in node: given camera and anchors, expected states; spinning a full turn never produces a frame where an icon state flips more than once per pass; group badge appears below threshold distance; hidden icons are `inert` in `happy-dom`. Ray tests are counted in a test to prove the "not every frame" rule.
 
 ## Performance budget (general principle)
 

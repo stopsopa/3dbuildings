@@ -4,17 +4,6 @@ Ordered roughly by impact. Each section: what is wrong (plain words) → what to
 
 ---
 
-## 16. Icon overlay: cost and usability gaps
-
-**Problem.** Checking "is this icon hidden behind something" by shooting a ray into the full house for every icon on every frame is slow on big designs. Hidden icons stay reachable by keyboard Tab. Icons pile on top of each other when zoomed out. The generated events file can drift from the design it came from.
-
-**Solution.**
-
-- raycast with `three-mesh-bvh` (already a dependency) against one merged occluder mesh, only on frames where the camera moved.
-- hidden icon → `inert`/`tabindex=-1`.
-- simple overlap rule: when two icons collide on screen, the nearer one wins, the other dims.
-- write a design hash into `design.events.ts`; viewer warns when it does not match the loaded design.
-
 ## 17. Config is tied to one house shape but does not know it
 
 **Problem.** `config.json` stores absolute camera position and zoom limits. Extend the house in the editor and the old start view may sit inside a wall, with zoom limits too tight.

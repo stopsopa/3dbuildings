@@ -155,3 +155,16 @@ Each section: original problem and proposed solution, followed by the decision t
 **Solution.** Id generator is injectable; tests use a counter (`room-1`, `room-2`). Compare after normalising key order and rounding numbers.
 
 **Decision (2027-01-01).** Accepted as proposed. Applied in `PLAN.md` → Verification → new subsection "Comparing documents (ids, order, numbers)": injectable id generator (counter in tests, also selectable in browser for Playwright/tour pages), `canonicalize()` used by every save (fixed key order, meaningless-order lists sorted by id, rounded numbers), `assertSameDesign` with path-based differences, `assertSameShape` for comparison up to id renaming. "Stable references" id bullet updated (prefixed readable ids).
+
+## 16. Icon overlay: cost and usability gaps
+
+**Problem.** Checking "is this icon hidden behind something" by shooting a ray into the full house for every icon on every frame is slow on big designs. Hidden icons stay reachable by keyboard Tab. Icons pile on top of each other when zoomed out. The generated events file can drift from the design it came from.
+
+**Solution.**
+
+- raycast with `three-mesh-bvh` (already a dependency) against one merged occluder mesh, only on frames where the camera moved.
+- hidden icon → `inert`/`tabindex=-1`.
+- simple overlap rule: when two icons collide on screen, the nearer one wins, the other dims.
+- write a design hash into `design.events.ts`; viewer warns when it does not match the loaded design.
+
+**Decision (2027-01-01).** Accepted as proposed. Applied in `PLAN.md` → Viewer → new subsection "Icon overlay" (positions only when something moved; occlusion by one ray per icon against merged occluder with `three-mesh-bvh`, only when camera moved and throttled in motion; hidden icons `inert` and out of tab order; nearer icon wins overlap; all decisions in one pure node-testable function) and Data formats → "Generated events module" (`DOLLHOUSE_EVENTS_REVISION` compared by viewer, warning with added/removed names). Added beyond proposal: group badge with list when icons crowd, `viewer.focusIcon(id)`, warning on `viewer.on()` with unknown event name, guided rename/delete of events in editor.
