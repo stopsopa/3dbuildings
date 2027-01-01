@@ -13,7 +13,8 @@ Decisions confirmed with user:
 - Design format: **parametric JSON** (viewer rebuilds geometry with same core as editor).
 - Props: **TS plugins + GLB assets**, registry shared by editor and viewer.
 - UI: **vanilla TS + Three.js, no React anywhere**.
-- Storage: **files only** (import/export), no backend. Tests: `node:test` + Playwright.
+- Storage: **files only**, no database, no hosted backend. Admin tools (editor, tuner) talk to a small **local node server** which reads/writes project directories on disk (see "Projects and storage"). Public viewer needs no server beyond static files. Tests: `node:test` + Playwright.
+- Many houses: one **project** = one directory holding its own design + config (+ assets). Tooling is built to produce any number of them.
 
 ## Naming
 
@@ -38,6 +39,9 @@ Single npm package, ESM, TypeScript, esbuild, four entry points. All of it in on
 ```
 dollhouse/            # everything of this component lives here, repo root stays free for other things
   package.json, tsconfig.json, esbuild script, dist/
+  server.ts          # local admin server: serves editor/tuner + filesystem API (see "Projects and storage")
+  .env.example       # DOLLHOUSE_* variables, .env itself gitignored
+  projects/          # default DOLLHOUSE_PROJECTS_DIR, one subdirectory per house
   src/
     core/            # no DOM, no WebGL context needed — runs in node for tests
       schema/        # types + runtime validation + migrations (schemaVersion)
@@ -64,6 +68,58 @@ Dependencies (all bundled, none at runtime from CDN): `three`, `three-bvh-csg` (
 - Textures: only those referenced by design. Editor export option **"pack"**: inline used textures/SVG icons into `design.json` as data URIs → whole view = 2–3 requests.
 - GLTFLoader + GLB models: lazy chunk, fetched only when design uses GLB props.
 - `dist/dollhouse-editor.js`, `dist/dollhouse-tuner.js` — separate bundles, never loaded on public page.
+
+## Projects and storage
+
+One project = one house = one directory. Directory name = project name slug (`oak-lane-12`):
+
+```
+<projectsDir>/
+  oak-lane-12/
+    oak-lane-12.dollhouse.json          # design
+    oak-lane-12.dollhouse.config.json   # config (created by tuner, optional until then)
+    oak-lane-12.dollhouse.events.ts     # generated on every save
+    textures/  icons/  models/          # assets uploaded for this project only
+    .dollhouse/                         # autosave snapshots, editor ui state (gitignored)
+```
+
+### Why a local server
+
+Browser page cannot read `.env`, cannot open a directory picker at a chosen default path, and directory access works only in Chromium. So admin tools are served by `dollhouse/server.ts` (node, no framework, binds `127.0.0.1` only), started with native `node --env-file=.env server.ts`. It serves editor/tuner bundles and a small JSON API limited to filesystem work. Public viewer never uses it.
+
+API (all paths resolved and checked to stay inside an allowed root, no `..` escape):
+
+- `GET /api/fs/list?dir=` — subdirectories of a directory, each flagged `isProject` (contains `*.dollhouse.json`) → feeds directory browser.
+- `POST /api/fs/mkdir` — create directory (used by "new folder" in browser and by project creation).
+- `GET /api/projects` — projects found in default dir + recently opened ones.
+- `POST /api/projects` — create `{name, dir}` → makes `<dir>/<slug>/` with empty design.
+- `GET|PUT /api/projects/:id/design`, `GET|PUT /api/projects/:id/config`, `POST /api/projects/:id/assets` — load/save files. Writes are atomic (temp file + rename).
+
+### Start screen (editor and tuner)
+
+First thing shown when admin tool opens, before any canvas:
+
+1. **Recent / existing projects** — list from default dir, click to open.
+2. **New project** — form: `Project name` (required, live preview of slug and final path) + `Location`.
+3. `Location` field prefilled with `DOLLHOUSE_PROJECTS_DIR`; **"Browse…"** opens modal directory browser (server-backed: navigate up/down, "New folder" button, "Select this folder"). Pointing at directory which already is a project → opens it instead of creating.
+4. **Create** → server creates directory + empty design → editor opens on it. Refused with inline error when target directory exists and is not empty.
+
+Opened project is kept in URL (`?project=<path>`) so reload and "open in tuner" land on same project. From then on save = write into project directory (no download dialogs); autosave snapshots go to `.dollhouse/` inside project.
+
+Export for publishing is separate action: copies viewer-ready files (`design`, `config`, used assets, optional "pack") to chosen output directory.
+
+### Environment variables
+
+All env vars of this component use prefix **`DOLLHOUSE_`**. Loaded only with native `node --env-file=.env` (no dotenv). `.env.example` committed, `.env` gitignored. Server validates them on start and fails with clear message naming the bad variable.
+
+| var | default | meaning |
+| --- | --- | --- |
+| `DOLLHOUSE_PROJECTS_DIR` | `./projects` | default location offered on start screen and scanned for existing projects |
+| `DOLLHOUSE_FS_ROOT` | user home dir | directory browser cannot navigate above this |
+| `DOLLHOUSE_HOST` | `127.0.0.1` | bind address of local admin server |
+| `DOLLHOUSE_PORT` | `4477` | port of local admin server |
+
+New variables added later follow same prefix and get a row here.
 
 ## Data formats
 
@@ -149,7 +205,7 @@ Initial builtin set: doors (panel, glazed, french, sliding, garage), windows (fi
 
 ## Tuner (light config tool)
 
-Viewer + side panel (vanilla, `gcp-css` skill). Load `design.json` (+ optional existing `config.json`) → live sliders for every `config.json` field → **"Use current view as start"** button captures camera position/target → export `config.json`. Zoom limits set by "set min here / set max here" buttons.
+Viewer + side panel (vanilla, `gcp-css` skill). Same start screen as editor (pick existing project; no "new project" here), loads project `design.json` (+ existing `config.json` when present), saves `config.json` back into project directory → live sliders for every `config.json` field → **"Use current view as start"** button captures camera position/target → export `config.json`. Zoom limits set by "set min here / set max here" buttons.
 
 ## Editor (admin)
 
@@ -158,8 +214,8 @@ Vanilla TS, `gcp-css`, project skills for tabs (`vanilla-tabs`), modals, popconf
 - **Layout**: left = entity tree + catalog; centre = split 2D plan (ortho top-down, per level) / 3D preview (same core build); right = inspector (form auto-generated from schemas).
 - **2D tools**: draw polygon/rectangle room, drag vertices/edges, grid + wall snapping to neighbouring rooms, level switcher, place openings by sliding along wall, draw ground patches/fences, drop props.
 - **3D tools**: select by click, place icon by clicking any surface (stores entity + local point + normal), chimney/roof window placement on roof plane.
-- **State**: single immutable design document + command stack (undo/redo), autosave to `localStorage`, validation errors surfaced inline.
-- **IO**: open/save `design.json` (File System Access API with download fallback), export bundle (`design.json` [+ pack], `design.events.ts`), "open in tuner".
+- **State**: single immutable design document + command stack (undo/redo), autosave snapshots to project `.dollhouse/` directory via local server, validation errors surfaced inline.
+- **IO**: start screen asks for project name + location first (see "Projects and storage"); save writes `design.json` + `design.events.ts` into project directory through local server; "switch project" returns to start screen; export bundle for publishing (`design.json` [+ pack], `config.json`, assets) to chosen directory; "open in tuner" passes current project.
 
 ## Testing
 
@@ -172,7 +228,7 @@ Vanilla TS, `gcp-css`, project skills for tabs (`vanilla-tabs`), modals, popconf
 
 ## Phases
 
-1. **Scaffold** — `package.json`, `tsconfig`, esbuild script (`*.ts`), `.nvmrc` + `.tool-versions` (both missing now — add, matching), prettier, test runners, demo html pages.
+1. **Scaffold** — `package.json`, `tsconfig`, esbuild script (`*.ts`), `.nvmrc` + `.tool-versions` (both missing now — add, matching), prettier, test runners, demo html pages, `server.ts` (local admin server, `DOLLHOUSE_*` env via `--env-file`, `.env.example`), fs API + start screen (project name + directory browser) so every later phase saves into real project directories.
 2. **Schema + core walls** — schema, rooms → wall graph → joins → openings holes; viewer MVP (resize, orbit, zoom) rendering fixture design.
 3. **Roofs + CSG** — roof types, overhangs, gable clipping, chimneys, roof windows, glass planes.
 4. **Plugins + catalog** — plugin contract, textures, doors/windows/frames, joined windows, conservatories, porches.
