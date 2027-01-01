@@ -130,8 +130,12 @@ describe("viewer", () => {
     send("pointerup", 1, 30);
     send("pointerup", 2, 130);
     assert.ok(moved(), "two fingers");
-    canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true }));
-    assert.ok(moved(), "keys");
+    for (const held of [{ shiftKey: true }, { metaKey: true }, { ctrlKey: true }]) {
+      const press = new KeyboardEvent("keydown", { key: "ArrowLeft", cancelable: true, ...held });
+      canvas.dispatchEvent(press);
+      assert.ok(moved(), JSON.stringify(held));
+      assert.ok(press.defaultPrevented, "the browser would go back in its history");
+    }
     viewer.setConfig({ limits: { pan: false } });
     canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true }));
     assert.ok(!moved());

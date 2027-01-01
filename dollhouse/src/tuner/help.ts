@@ -48,7 +48,7 @@ export const TUNER_HELP: HelpRegistry = {
   "tuner-pan": {
     name: "House can be moved",
     what: "Visitors can move the house sideways, not only turn it.",
-    how: "Right button, or Shift and drag. Off = the house always stays in the middle.",
+    how: "Right button, or Shift or Cmd (Ctrl) and drag. Off = the house always stays in the middle.",
   },
   "tuner-limits-reset": {
     name: "Back to inherited limits",

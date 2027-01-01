@@ -364,7 +364,8 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
           setPeel(peel + (event.key === "PageUp" ? 1 : -1));
           return;
         }
-        const moved = event.shiftKey ? keyPan(event.key) : null;
+        // the same keys as for dragging. Cmd + arrow would otherwise leave the page
+        const moved = event.shiftKey || event.metaKey || event.ctrlKey ? keyPan(event.key) : null;
         if (moved) {
           event.preventDefault();
           pan(moved.dx, moved.dy);

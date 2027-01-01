@@ -690,7 +690,11 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         { class: "dh-footer" },
         steps,
         hint,
-        h("span", { "data-testid": "navigation-hint" }, "House: drag = turn, right button = move, wheel = zoom"),
+        h(
+          "span",
+          { "data-testid": "navigation-hint" },
+          `House: drag = turn, Shift or ${detectPlatform() === "mac" ? "⌘" : "Ctrl"} + drag (or right button) = move, wheel = zoom`,
+        ),
       ),
     );
 

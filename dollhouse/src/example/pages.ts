@@ -117,7 +117,7 @@ export const TOUR: Record<string, TourPage> = {
     note: "What a visitor of a public page gets: a house which can be turned and zoomed.",
     tips: [
       ["turn", "Drag the house to turn it (or focus it and use the arrow keys)."],
-      ["move", "Move it: drag with the right button, or with Shift held (fingers: two at once)."],
+      ["move", "Move it: drag with the right button, or with Shift or Cmd (Ctrl) held (fingers: two at once)."],
       ["zoom", "Zoom with the wheel, by pinching, or with + and -."],
       ["home", "Get back to the beginning with the Home key."],
       ["resize", "Drag the lower right corner of the frame: the house keeps fitting."],

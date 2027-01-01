@@ -34,7 +34,10 @@ export function openShortcuts(ui: Ui): void {
   );
   const gestures: [string, string][] = [
     ["Turn the house", "drag, or arrows"],
-    ["Move the house or the plan", "right or middle button, two fingers; house also Shift + drag or arrows"],
+    [
+      "Move the house or the plan",
+      `right or middle button, two fingers; house also Shift or ${platform === "mac" ? "⌘" : "Ctrl"} + drag or arrows`,
+    ],
     ["Zoom", "wheel, pinch, + and -"],
     ["Back to the start view", "Home"],
   ];

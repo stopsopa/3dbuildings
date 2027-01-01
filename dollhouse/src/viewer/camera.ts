@@ -122,7 +122,7 @@ export function panView(
   };
 }
 
-/** arrows with Shift, in pixels. null = another key */
+/** arrows with Shift, Cmd or Ctrl, in pixels. null = another key */
 export function keyPan(key: string): { dx: number; dy: number } | null {
   const STEP = 40;
   const moves: Record<string, { dx: number; dy: number }> = {
