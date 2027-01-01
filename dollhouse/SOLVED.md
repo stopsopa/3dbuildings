@@ -107,3 +107,27 @@ Each section: original problem and proposed solution, followed by the decision t
 - unknown plugin → grey placeholder box + console warning, never a crash.
 
 **Decision (2027-01-01).** Accepted as proposed, on user condition that tests really verify everything works together. Applied in `PLAN.md` → "Plugin modules": `runtime.ts` + `editor.ts` per plugin, two registries by directory discovery, async `build` with placeholder, `version` + `migrate`, unknown-plugin placeholder. Condition met by new subsection "Plugin tests": universal `runPluginConformance()` (pairing, schema ↔ builder with generated params, footprint ↔ geometry, slots, help coverage, versions, models, budgets, isolation) + whole-chain tests per discovered plugin (editor → API → storage → viewer, showcase membership, viewer bundle content, missing/async paths, picture per plugin).
+
+## 10. "Pure" scene build vs loading textures and models
+
+**Problem.** `buildScene()` is described as pure, instant and runnable in node, yet it returns ready three.js objects with textures and GLB models — those need network and a browser.
+
+**Solution.** Two stages. Stage 1 (core, node-testable, sync): geometry + material *names* (`"brick.red"`). Stage 2 (viewer only, async): turn names into real materials/textures and attach GLBs. Tests cover stage 1 only; the same split makes the node tests trivial.
+
+**Decision (2027-01-01).** Accepted as proposed. Applied in `PLAN.md` → Geometry core → new subsection "Two-stage build": stage 1 *describe* (`core/build.ts`: pure, sync, node — geometry + slot names + model references), stage 2 *dress* (viewer only, async — theme materials, textures, GLBs, element variants, decorators, progressive swap-in). Adjusted to later decisions: names are theme **slots**, not texture ids; theme switch re-runs only stage 2. Stage 2 is tested too (null render backend + fake loader), not left untested as originally worded.
+
+## 11. SVG icons and packed designs can run someone else's script
+
+**Problem.** An SVG file can contain JavaScript. If the viewer pastes SVG markup from `design.json` into the page, anyone who can edit the design file can run code on the host site. The plan flags external plugins as risky but not this.
+
+**Solution.** Never insert SVG as markup. Show it as `<img src="…">` inside the button (images cannot run scripts), or sanitize on editor import and again in viewer. Document needed CSP entries (`img-src data: blob:`, and `script-src` only when `allowExternalPlugins` is on).
+
+**Decision (2027-01-01).** Accepted as proposed. Applied in `PLAN.md` → Persistence API → new subsection "Untrusted content": SVG only as `<img>`, sanitiser shared by editor upload and middleware, assets served as inert files (content-type allow-list, `nosniff`, sandbox CSP), content-based type check, design text never becomes HTML, restricted URLs, external plugins limited to listed origins, host CSP requirements documented. Added beyond proposal: protection of SVG opened directly from host address, hostile-file test corpus.
+
+## 13. Autosave to localStorage will overflow
+
+**Problem.** localStorage holds about 5 MB. Uploaded textures are stored inside the design, so a few images fill it; the save then fails and work is lost without notice. The undo stack would also copy those images on every step.
+
+**Solution.** Autosave to IndexedDB. Store texture files as separate blobs keyed by hash; the design document holds only references, so undo steps stay tiny. Show a toast when a save fails.
+
+**Decision (2027-01-01).** Proposed fix (IndexedDB) rejected by user: no state in the browser at all — it can get out of sync and cause unexplainable errors. Project directory behind the API is the single source of truth; slower editing is acceptable as long as the viewer loads fast. Applied in `PLAN.md` → Embedding → new subsection "Single source of truth (no state in the browser)": no `localStorage`/`IndexedDB`/cookies/service worker; every change saved to the project through API after short pause (no separate draft — draft endpoints removed); save status always visible; undo in memory for the session; server-side History (`.dollhouse/history/`, optional `listHistory`/`readHistory`) for going back; `If-Match` conflicts resolved explicitly; UI comfort state not persisted in v1; test scanning bundles for storage APIs.

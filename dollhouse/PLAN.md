@@ -57,7 +57,7 @@ dollhouse/            # everything of this component lives here, repo root stays
       schema/        # types + runtime validation + migrations (schemaVersion)
       geometry/      # footprint -> walls, joins, openings, roofs, flat-surface cuts (2D only, no CSG)
       catalog/       # registries: textures, door types, window types, frame types, props
-      build.ts       # buildScene(design, catalog) -> THREE.Group (pure, deterministic)
+      build.ts       # stage 1: buildScene(design) -> scene description: geometry + slot names (pure, sync, deterministic, node)
     theme-api/       # slot registry, theme contract, render modes, conformance suite (see "Themes")
     themes/          # one directory per theme, self-contained: generic/ english-cottage/ low-poly/ …
     plugins/         # builtin modules, one dir each: runtime.ts + editor.ts (see "Plugin modules")
@@ -97,7 +97,7 @@ Rules following from that:
 - **Fixed file names inside** — identity comes from the directory name (= project key), so duplicating a project = copying the directory under new key, nothing inside to fix except `key` in manifest.
 - **Manifest `dollhouse.json`** — marks directory as a dollhouse project and is the single entry point for every tool and for the viewer: `{formatVersion, key, name, createdWith, files: {design, config, events}, assets[], dist?}`. New kinds of content are added as new manifest keys; old tools ignore keys they do not know.
 - **Directly publishable** — default read endpoints have same shape as files in directory (`…/oak-lane-12/design.json`), so directory uploaded to any static host works as read-only API for viewer. No export step required.
-- **Working files separated** — everything not part of the product lives in `.dollhouse/` (autosave snapshots, editor UI state), safe to delete, gitignored, skipped when publishing.
+- **Working files separated** — everything not part of the product lives in `.dollhouse/` (history snapshots of earlier saves), safe to delete, gitignored, skipped when publishing.
 
 ```
 <projectsDir>/
@@ -157,10 +157,28 @@ Cost: nothing isolates CSS for us, so isolation is by discipline:
 Rules:
 
 - Component fills its host element (100%/100%). No shadow DOM — isolation by scoped CSS, see "Web components, no shadow DOM".
-- No globals, no singletons, no reading of page URL, no `localStorage` keys without project key in them → many instances on one page, mixed projects.
+- No globals, no singletons, no reading of page URL → many instances on one page, mixed projects.
+- **No state kept in the browser** — see "Single source of truth" below.
 - Component never navigates. Things which would need navigation are events for host (`dollhouse:open-tuner`, `dollhouse:project-created`, `dollhouse:saved`, `dollhouse:error`).
 - `destroy()` removes listeners, aborts running requests, frees GPU memory → safe in SPA route changes.
 - Only `src/client/` calls `fetch`. Host may pass own `settings.fetch` (auth tokens, CSRF header, logging, mocks in tests).
+
+### Single source of truth (no state in the browser)
+
+**The project lives in one place only: its directory behind the API.** Browser components hold nothing that outlives the page — no `localStorage`, no `IndexedDB`, no cookies, no service-worker cache, no "draft" kept aside. What is on screen is either what the server has, or a change on its way there. Reason: a second copy in the browser can silently disagree with the real one (other tab, other computer, restored backup, file edited by hand) and produce errors nobody can explain.
+
+How editing works under that rule:
+
+- **Open** = load from API. Always fresh, never from a browser copy.
+- **Every change is saved to the project** — shortly after the last edit (about 1 s pause) the document is written through the API. No separate draft: the file in the project directory *is* the current state. `Ctrl/Cmd+S` = save now.
+- **Status always visible**: "Saving…" → "Saved" → or "Not saved: <reason>" (server down, validation refused, conflict). While not saved, editor keeps working from memory and retries; leaving the page in that moment triggers browser's "changes may be lost" warning and `dollhouse:dirty` event for host.
+- **Undo/redo** = in memory, for current session only; each undo is a normal change and is saved like any other. Reload = clean start from server state, with empty undo list.
+- **Going back further** = **History**: storage keeps previous saved versions inside the project directory (`.dollhouse/history/`, last 50, thinned by age). Editor and tuner panel lists them (time, size, what changed in short), preview, "Restore" = load old version and save it as the newest. History is part of the project directory, not of the browser.
+- **Two tabs / two people**: every save carries the revision it was based on (`If-Match`). If project changed elsewhere meanwhile → save refused (`412`) → clear choice: "Reload latest" or "Overwrite with mine" — never a silent mix.
+- **UI comfort state** (panel sizes, last tool, zoom of 2D plan) is not remembered across reloads in v1 — deliberately, to keep the rule absolute. If ever wanted, it goes through the API like everything else.
+- Slower editing is accepted (a save round trip after each pause); it costs nothing for visitors — viewer only reads, and reads are plain cacheable `GET`s (see "Asset delivery").
+
+Checked by tests: scan of browser bundles for storage APIs (`localStorage`, `sessionStorage`, `indexedDB`, `document.cookie`, `caches`) → must be absent; editor session on `happy-dom`: change → wait → fresh second editor instance loaded from API shows same document; save refused → status "Not saved", retry succeeds, nothing lost; conflicting save from second instance → `412` path.
 
 ### Project key and project picker
 
@@ -183,7 +201,7 @@ One settings object for whole component installation, given by host (object or U
             themesBaseUrl: "/static/dollhouse/themes/" },   // theme chunks + their textures/models
   defaults?: { limits: {…}, motion: {…}, theme: {…}, … },    // partial `config.json` applied to every project (see "Config layers")
   chunksBaseUrl?: "/static/dollhouse/",                     // lazy chunks (GLTFLoader…)
-  allowExternalPlugins?: false,
+  allowExternalPlugins?: false, pluginOrigins?: ["https://…"],   // external plugins = third-party code, see "Untrusted content"
   fetch?: fn }                                                // JS only, not in JSON
 ```
 
@@ -199,7 +217,8 @@ Each component declares which settings and mount parameters **it** needs, valida
 | read endpoints: `readManifest`, `readDesign`, `readConfig`, `readAsset` | required | required | required |
 | `writeConfig` | – | required | – |
 | `listProjects` | – | when no key | when no key |
-| `createProject`, `writeDesign`, `writeEvents`, `writeAsset`, `deleteAsset`, `listAssets`, `readDraft`, `writeDraft`, `deleteDraft` | – | – | required |
+| `createProject`, `writeDesign`, `writeEvents`, `writeAsset`, `deleteAsset`, `listAssets` | – | – | required |
+| `listHistory`, `readHistory` | – | – | optional (History panel hidden when absent) |
 | `assets.builtinBaseUrl` | – | – | required |
 | `assets.themesBaseUrl` | required | required | required |
 | `defaults` (partial config) | optional, validated against config schema | same | same |
@@ -240,13 +259,30 @@ browser component ──HTTP (project key in every request)──▶ dollhouseMi
 | `writeEvents` | `PUT /projects/{key}/events.ts` | generated events module |
 | `listAssets` | `GET /projects/{key}/assets` | `[{path, size, contentType}]` |
 | `readAsset` / `writeAsset` / `deleteAsset` | `GET` / `PUT` / `DELETE /projects/{key}/assets/{path}` | textures, icons, models (binary body) |
-| `readDraft` / `writeDraft` / `deleteDraft` | `GET` / `PUT` / `DELETE /projects/{key}/draft` | editor autosave, never served to viewer |
+| `listHistory` / `readHistory` | `GET /projects/{key}/history` / `GET /projects/{key}/history/{id}` | earlier saved versions of design and config (optional, never served to viewer) |
 
 - Read endpoints are plain `GET` of whole documents → cacheable, servable statically, easy to reimplement in any backend.
 - **Lost update protection**: reads return `ETag` (revision); writes send `If-Match`; stale → `412` → editor shows "changed elsewhere: reload / overwrite".
 - Errors always JSON `{error: {code, message, details?}}` with proper status; client turns them into toasts + `dollhouse:error`.
 - Middleware validates before storage is touched: key pattern, document bodies against schemas from `src/core/schema`, asset path (no `..`, allowed extensions), size limits.
 - **Auth is host's job**: middleware has none. Host mounts it behind own auth (`app.use("/api/dollhouse", requireAdmin, dollhouseMiddleware({storage}))`); option `readOnly: true` gives middleware with `GET` routes only for public side.
+
+### Untrusted content (SVG icons, uploaded images, design files)
+
+A design and its assets are **data which may come from someone else** (uploaded by an admin, imported project, file edited by hand). Data must never be able to run code on the host page. Main danger: an SVG file can carry JavaScript — pasted into the page as markup, or opened directly from host's own address, it runs with the site's rights.
+
+Rules, each enforced in more than one place (editor, middleware, viewer) so one missed check is not a hole:
+
+- **SVG is shown only as a picture.** Icons are rendered as `<img src="…">` inside the button (or CSS background) — never inserted as markup, never `innerHTML`. A picture cannot run scripts, load other files or react to events, whatever it contains. Cost: icon colours cannot be restyled from page CSS → editor offers colour choice at upload and stores the recoloured file.
+- **Cleaned on the way in.** Editor upload and middleware `writeAsset` both pass SVG through same sanitiser (`src/core/sanitize-svg.ts`): allow-list of drawing elements and attributes only; removed: `<script>`, `<foreignObject>`, event attributes (`onload`…), `javascript:` and external links, embedded external references, `<style>` with imports. File which changes under sanitising is stored in cleaned form; file which is not valid SVG is rejected with named error.
+- **Assets are served as inert files.** Middleware answers every asset request with exact content type from an allow-list by extension (webp, png, jpg, svg, glb — nothing else is stored or served), `X-Content-Type-Options: nosniff`, and `Content-Security-Policy: default-src 'none'; sandbox` → even an SVG opened directly in a browser tab cannot run script. Same headers documented for hosts serving project directories statically or implementing own backend (part of HTTP contract).
+- **Type is checked by content, not by name** — upload claiming to be image must start like one (magic bytes); size limits per type.
+- **Nothing from design becomes HTML.** Labels, names, event names, help texts from plugins: always set as text (`textContent`), never as markup. Event names restricted to `^[a-z0-9][a-z0-9.\-_]*$`.
+- **URLs in design are restricted** — asset references are relative paths inside the project (no `..`, no scheme); `data:` URIs accepted only for image types in "optimise for publish" output; anything else fails validation.
+- **External plugins are code, not data** — off unless host sets `allowExternalPlugins`, and then only from origins listed in `settings.pluginOrigins`. Themes and builtin plugins ship with the component (trusted).
+- **Host CSP supported** — component works under strict Content-Security-Policy: no inline scripts, no `eval`, styles injected through constructable stylesheet where available. README lists what host must allow: `img-src` for asset origin (+ `data:` `blob:` when packed output is used), `connect-src` for API, `worker-src` if geometry worker is used, `script-src` for plugin origins only when external plugins are on.
+
+Verified by tests: corpus of hostile files (`tests/fixtures/hostile/`: SVG with script, with `onload`, with `foreignObject`, with external image, HTML renamed to `.svg`, polyglot files, design with `javascript:` URL, label containing markup) → sanitiser output contains none of the forbidden constructs; middleware rejects or cleans each and always sends the safety headers; viewer on `happy-dom` renders a design made of these and the resulting DOM contains no `script`, no event attributes, no element created from design text. New attack idea = new file in the corpus.
 
 ### Storage interface
 
@@ -257,18 +293,20 @@ export interface DollhouseStorage {
   createProject(key: string, name: string): Promise<Manifest>;      // throws KeyTakenError
   updateProject(key: string, patch: { name: string }): Promise<Manifest>;
   deleteProject(key: string): Promise<void>;
-  readDocument(key: string, doc: DocumentName): Promise<StoredDocument | null>;   // "manifest" | "design" | "config" | "events" | "draft"
+  readDocument(key: string, doc: DocumentName): Promise<StoredDocument | null>;   // "manifest" | "design" | "config" | "events"
   writeDocument(key: string, doc: DocumentName, body: string, expectedRevision?: string): Promise<{ revision: string }>;  // throws RevisionConflictError
   deleteDocument(key: string, doc: DocumentName): Promise<void>;
   listAssets(key: string): Promise<AssetInfo[]>;
   readAsset(key: string, path: string): Promise<StoredAsset | null>;   // stream + contentType + size
   writeAsset(key: string, path: string, data: Readable, contentType: string): Promise<void>;
   deleteAsset(key: string, path: string): Promise<void>;
+  listHistory?(key: string): Promise<HistoryEntry[]>;                 // optional capability
+  readHistory?(key: string, id: string): Promise<StoredDocument | null>;
 }
 ```
 
 - Interface speaks in project keys, document names and asset paths only — no file paths, no HTTP. Middleware knows nothing about directories; storage knows nothing about express.
-- **`FsStorage`** (reference): project key → `<DOLLHOUSE_PROJECTS_DIR>/<key>/`, documents → fixed file names from "Directory is the product", draft → `.dollhouse/draft.json`, revision = content hash, writes atomic (temp file + rename).
+- **`FsStorage`** (reference): project key → `<DOLLHOUSE_PROJECTS_DIR>/<key>/`, documents → fixed file names from "Directory is the product", every write first copies previous version into `.dollhouse/history/` (last 50 kept), revision = content hash, writes atomic (temp file + rename).
 - **Future backends** (database rows, S3 objects, cloud storage): implement the interface, pass to `dollhouseMiddleware({storage})`. Frontend, settings, HTTP contract untouched.
 - **Contract test suite** `tests/unit/storage.contract.ts`: one set of `node:test` cases taking a storage factory; `FsStorage` runs it now, every future backend must pass the same suite.
 - Host not using express (or not node at all) implements the HTTP contract table directly — it is the stable boundary; middleware + storage are the example of doing it.
@@ -312,7 +350,7 @@ Units meters, Y up, right-handed. Every entity has stable `id`. Top level:
   - Editor action "roof over selected rooms" generates footprint(s) once; roof then owns them (no live link to rooms).
 - **porches** — footprint + `support: walls|pillars|glass` (+ pillar params, textures) + embedded roof object (same roof schema and textures).
 - **chimneys** — `{roofId, position, width, depth, height above ridge, texture, cap}`.
-- **icons** — `{id, anchor: {entityId, localPoint, normal, normalOffset}, svg: assetRef, size, event: eventName, label}`.
+- **icons** — `{id, anchor: {entityId, localPoint, normal, normalOffset}, svg: assetRef, size, event: eventName, label}`. SVG is sanitised at upload and shown only as picture (see "Untrusted content").
 - **stairs**, **railings**, **furniture** — interior things: stairs between levels, free-standing railings, furniture and fittings placed in rooms, people and cats. See "Interior".
 - **site** — ground patches (polygon + material: grass/concrete/driveway/gravel/water), fences (polyline + type), props (`{pluginId, position, rotation, params}`): trees, bushes, pool, swing, tank, shed, car, van… (vehicles: `params.color` = body paint colour)
 - **events** — declared list of event names available for icons.
@@ -477,9 +515,28 @@ Principle: **everything is solved in 2D — no CSG (3D solid cutting) in v1.** A
    - **Kept open for later — optional CSG stage:** build pipeline has one named step after this one (`postCut`) which is empty in v1. A future feature needing real solid cutting (arched/round openings, curved walls, freeform roofs) would plug in there as a separately loaded chunk, fetched only when a design uses such a feature → ordinary houses never download or run it. Not built now, only the place for it is reserved.
 6. **Glass** — separate transparent material pass; glass panels inset into frames; roof planes flagged `glass` get frame grid instead of tiles.
 7. **Ghost entities** — same geometry, shader patch (`onBeforeCompile`): alpha + desaturation ramp by distance from boundary with real house → "blurred half way" look.
-8. Output deterministic (same design → same vertex buffers) → hashable in tests. Every mesh `userData.entityId` for picking.
+8. Output deterministic (same design → same vertex buffers). Every mesh carries its entity id for picking.
 
-Texture UVs: world-scale box/planar mapping so `meta.json {repeatMeters}` gives real-size bricks/tiles regardless of wall length.
+### Two-stage build (what is "pure" and what is not)
+
+Building a house is split in two, because two very different kinds of work were mixed: calculating shapes (needs nothing but maths) and fetching pictures and models (needs network and a browser).
+
+| | stage 1 — **describe** | stage 2 — **dress** |
+| --- | --- | --- |
+| where | `core/build.ts`, used by viewer, editor, tuner, tests | viewer only (`viewer/dress.ts`) |
+| input | `design.json` | stage 1 result + selected theme + render backend |
+| does | all geometry of this plan: walls, openings, roofs, slabs, stairs, procedural plugins | turns names into real things: slot name → theme material and textures, model reference → loaded GLB, theme element variants, decorators |
+| output | **scene description**: list of parts, each = entity id, kind, level, geometry (positions, normals, UVs), **slot name** (`wall.exterior.primary`), or a **model reference** (plugin id + params + footprint box) where a GLB belongs | drawable three.js scene, merged by material, instanced |
+| nature | pure, synchronous, deterministic, no network, no GPU, no DOM — same result in node and browser | asynchronous, progressive: house appears at once with plain slot colours, textures and models arrive and swap in |
+| tested by | everything in "Verification": exact cases, invariants, fuzz, scene reports, software-rendered pictures | null render backend + fake loader (records which materials/models were requested, in which order, and what is shown before they arrive); real loading only in Playwright |
+
+- Stage 1 never names a texture or file — only slots and plugin ids. That is why same stage 1 result can be dressed in any theme, and why switching theme in tuner re-runs only stage 2 (geometry is not rebuilt).
+- Every slot has a plain fallback colour in the slot registry → stage 1 result is already viewable (this is what software renderer draws, and what visitor sees in the first moment).
+- Loading failures are contained in stage 2: missing texture → slot colour stays; missing model → placeholder box stays; both reported through `dollhouse:error`, house still shown.
+- Theme element variants which are procedural builders are pure too (run in node, covered by conformance suite); only GLB and texture fetching is truly stage 2.
+- Level peel, merge by material and instancing work on stage 2 output; picking maps drawn triangles back to entity ids from stage 1.
+
+Texture UVs: stage 1 writes world-scale box/planar UVs in metres; stage 2 scales them by the theme material's `repeatMeters` → real-size bricks/tiles regardless of wall length, in every theme.
 
 ## Plugin modules (extensibility)
 
@@ -697,6 +754,8 @@ Out of scope for themes: changing shapes the design defines (an arched window *h
 
 ```
 src/themes/<id>/
+  BRIEF.md          # task for this theme: look to reach, do's and don'ts, how to run tests (written by main session)
+  reference.png     # the reference picture (copy from dollhouse/theme-references/)
   theme.ts          # export default defineTheme({...}) — the only entry
   textures/         # webp sets used by this theme only
   models/           # glb element variants used by this theme only
@@ -734,6 +793,7 @@ export default defineTheme({
 | group | checks |
 | --- | --- |
 | contract | `theme.ts` validates against theme schema; `id` = directory name; `apiVersion` supported; `thumbnail.webp` present |
+| structure | directory has exactly the prescribed layout: required files present, only allowed file names and subdirectories, nothing outside them (see "Theme contract and directory") |
 | coverage | every slot of registry answered, no unknown slots; **every registered exterior plugin id answered in `elements`**, no interior plugin listed, no unknown ids; only known hooks in `decorators` |
 | assets | every referenced file exists; nothing unreferenced left in directory; webp, power-of-two, ≤ 1024 px; `repeatMeters` given; every asset listed in `ASSETS.md` with licence; total theme weight reported (no hard limit) |
 | build | **showcase project** (fixture using every element kind: multi-level house, every roof type, every opening type, conservatory, porch, chimney, ghost neighbour, all ground types, fences, every prop) builds with theme without error; no surface left on `missing` slot; no NaN, no empty geometry |
@@ -752,8 +812,8 @@ Suite proves theme is **complete, safe and within budget** — it cannot prove i
 Order matters — engine first, themes after, so nine workers never wait for or fight over shared code:
 
 1. **Prepare (main session, sequential):** slot registry → theme contract + `defineTheme` → render modes in viewer → decorator hooks → showcase project fixture → `generic` theme → conformance suite green on `generic` → `scripts/new-theme.ts <id>` (copies `generic` into new directory, so every theme starts complete and passing) → `THEME_GUIDE.md` (rules below + how to run tests) → **freeze `apiVersion: 1`**.
-2. **Scaffold all nine** with the script; each is a passing copy of `generic` → at any moment all themes work, only look differs.
-3. **Fan out: one subagent per theme**, all at once. Each gets: its directory, its reference picture, its row of "look to reach" table, `THEME_GUIDE.md`, the test command. Loop: change → `node --test src/themes/<id>/` → fix → repeat until green, then report.
+2. **Scaffold all nine — one prepared directory per theme, same fixed structure in each.** Script creates `src/themes/<id>/` with the complete prescribed layout (every file and subdirectory from "Theme contract and directory" already in place): working copy of `generic` as `theme.ts`, `textures/` `models/` `builders/` `decorators/` present, `theme.test.ts` wired, `ASSETS.md` and `REQUESTS.md` as empty templates, **`reference.png`** copied in, **`BRIEF.md`** filled by main session for that theme (look to reach, which elements need own model/builder, which decorators are expected, what to avoid). Each is a passing copy of `generic` → at any moment all themes work, only look differs. Structure is part of the contract: conformance suite fails on missing, extra or misplaced files, so all nine directories stay uniform and a worker cannot invent own layout.
+3. **Fan out: one subagent per theme**, all at once. Each is handed exactly one thing — its directory — which already contains everything it needs (`BRIEF.md`, `reference.png`, starting code, tests); shared `THEME_GUIDE.md` is referenced from the brief. Loop: change → `node --test src/themes/<id>/` → fix → repeat until green, then report.
 4. **Rules for theme workers:**
    - write only inside own `src/themes/<id>/`; never edit engine, suite, fixture, other themes;
    - never weaken or skip a test; suite is the judge;
@@ -769,7 +829,7 @@ Same machinery later serves any new theme: `new-theme` script → fill directory
 - Custom element `<dollhouse-viewer project-key="oak-lane-12" settings="/dollhouse.settings.json">` + JS API: `createDollhouseViewer(el, {projectKey, settings} | {design, config})` (see "Embedding"), `.on(event, fn)`, `.setConfig(partial)`, `.getView()`, `.setPeel(n)` / `.getPeel()` (take off roof and levels, see "Interior"), `.destroy()`.
 - **Sizing**: canvas fills host element 100%/100%; `ResizeObserver` updates renderer, camera aspect and framing live; no fixed size anywhere; pixel ratio capped by config. Works in flex/grid/any div, any device and resolution (see `config.json` → Responsive).
 - **Controls**: OrbitControls — drag rotate, wheel/pinch zoom clamped to `limits.zoom` (units of scene bounding radius), vertical angle clamp (no under-ground), damping, auto-rotate after delay (`motion.autoRotate`, see `config.json`). Render on demand (only on change) → idle = 0 GPU; continuous only while auto-rotate or animated sun runs and viewer is visible.
-- **Icons**: real DOM `<button>` elements in overlay layer, positioned each frame by projecting anchor; occlusion by raycast (hide/dim). Crisp SVG, native click/keyboard/focus, `data-testid="icon-<id>"`. Click → `CustomEvent("dollhouse:event", {detail: {event, iconId}})` on host + registered `.on()` handlers.
+- **Icons**: real DOM `<button>` elements in overlay layer, positioned each frame by projecting anchor; occlusion by raycast (hide/dim). Crisp SVG shown as `<img>` inside the button (never as inline markup — see "Untrusted content"), native click/keyboard/focus, `data-testid="icon-<id>"`. Click → `CustomEvent("dollhouse:event", {detail: {event, iconId}})` on host + registered `.on()` handlers.
 - **Lighting tricks**: sun directional light with soft shadows (PCSS/VSM), hemisphere + baked-look AO (GTAO pass optional by quality), ACES tone mapping, three sun modes (fixed direction, time of day, animated day) with sky/ambient derived from sun, night window glow, glass which shines and reflects depending on viewing angle (see `config.json` → Lighting, Glass). All driven by `config.lighting`; overridable at mount via attributes/API.
 
 ## Performance budget (general principle)
@@ -865,7 +925,7 @@ Panel sections (tabs, `vanilla-tabs`), each maps to one part of `config.json`:
 5. **Interior** — which peel state visitor starts with (closed house, roof off, down to level N), whether peel stepper is shown, lift animation on/off, whether interior is drawn while house is closed. Stepper itself is live in tuner canvas.
 6. **Icons & quality** — icon scale, occlusion mode, ghost neighbour fade, max pixel ratio, antialias.
 
-Footer: Save (`Ctrl/Cmd+S`), Revert to saved, Reset section to defaults, unsaved-changes indicator. Leaving with unsaved changes → `dollhouse:dirty` event so host can warn.
+Footer: save status ("Saving…" / "Saved" / "Not saved: <reason>"), Save now (`Ctrl/Cmd+S`), Reset section to defaults, History. Saving works as in editor (see "Single source of truth").
 
 ## Editor (admin)
 
@@ -874,7 +934,7 @@ Vanilla TS, `gcp-css`, project skills for tabs (`vanilla-tabs`), modals, popconf
 - **Layout**: left = entity tree + catalog; centre = split 2D plan (ortho top-down, per level) / 3D preview (same core build); right = inspector (form auto-generated from schemas).
 - **2D tools**: draw polygon/rectangle room, drag vertices/edges, grid + wall snapping to neighbouring rooms, level switcher, place openings by sliding along wall, draw ground patches/fences, drop props.
 - **3D tools**: select by click, place icon by clicking any surface (stores entity + local point + normal), chimney/roof window placement on roof plane.
-- **State**: single immutable design document + command stack (undo/redo), autosave draft through API (`PUT …/draft`), validation errors surfaced inline.
+- **State**: single immutable design document + command stack (undo/redo), every change saved to project through API (see "Single source of truth"), validation errors surfaced inline.
 - **IO**: everything through API client built from `settings`, never files. Mounted with `projectKey` → loads that project straight away. Mounted without → shows project picker (see "Embedding"). Save = `PUT` design + events module (+ manifest updated by server); "switch project" returns to picker (hidden when host fixed the key); "open in tuner" emits `dollhouse:open-tuner` event with project key — host decides navigation.
 
 ### Admin UI help: tooltip on every element
@@ -987,7 +1047,7 @@ Parallel tracks available in most stages: **G** geometry (`core/`), **E** editor
 
 | stage | capability added | G | E | V / T | P | done when |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | **Rooms and walls** | stable ids, wall graph, shared-wall rules, corner joins, wall pieces | editor shell (layout, command stack, undo, tool framework, help + keybinding infrastructure), draw/edit room tools | framing, responsive, render on demand, quality tiers, merge by material | full HTTP contract, `ETag`, assets, drafts, settings validation complete | two rooms sharing a wall drawn by mouse, saved, shown in viewer; fuzz on random room layouts green |
+| 1 | **Rooms and walls** | stable ids, wall graph, shared-wall rules, corner joins, wall pieces | editor shell (layout, command stack, undo, tool framework, help + keybinding infrastructure), draw/edit room tools | framing, responsive, render on demand, quality tiers, merge by material | full HTTP contract, `ETag`, assets, history, settings validation complete | two rooms sharing a wall drawn by mouse, saved, shown in viewer; fuzz on random room layouts green |
 | 2 | **Openings + looks** | opening bays, plugin contract, slot registry, `generic` theme materials, glass | door/window tools, auto inspector forms from plugin schemas | materials, glass shine, basic lighting; T: view + limits tabs | plugin/theme chunk loading | house with doors and windows, textured, glass reacting to angle |
 | 3 | **Levels** | slabs, multi-level walls, stairs, railings, stairwell holes | level switcher, stairs/railing tools | level peel + stepper; T: interior tab | – | two-storey house, peel works, stairs connect levels |
 | 4 | **Roofs** | four roof types, groups, flat-surface cuts, chimneys, roof windows, porches, conservatories | roof tools, "roof over rooms", custom planes with gap marks | shadows, sloped glass | – | L-shaped house with composed roof, chimney, roof window; all cut fixtures green |

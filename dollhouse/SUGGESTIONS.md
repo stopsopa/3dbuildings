@@ -4,29 +4,11 @@ Ordered roughly by impact. Each section: what is wrong (plain words) → what to
 
 ---
 
-## 10. "Pure" scene build vs loading textures and models
-
-**Problem.** `buildScene()` is described as pure, instant and runnable in node, yet it returns ready three.js objects with textures and GLB models — those need network and a browser.
-
-**Solution.** Two stages. Stage 1 (core, node-testable, sync): geometry + material *names* (`"brick.red"`). Stage 2 (viewer only, async): turn names into real materials/textures and attach GLBs. Tests cover stage 1 only; the same split makes the node tests trivial.
-
-## 11. SVG icons and packed designs can run someone else's script
-
-**Problem.** An SVG file can contain JavaScript. If the viewer pastes SVG markup from `design.json` into the page, anyone who can edit the design file can run code on the host site. The plan flags external plugins as risky but not this.
-
-**Solution.** Never insert SVG as markup. Show it as `<img src="…">` inside the button (images cannot run scripts), or sanitize on editor import and again in viewer. Document needed CSP entries (`img-src data: blob:`, and `script-src` only when `allowExternalPlugins` is on).
-
 ## 12. Packing textures into JSON as text is wasteful
 
 **Problem.** Data URIs make files about a third bigger, the browser cannot cache textures separately, and parsing a multi-megabyte JSON freezes the page for a moment — worst on phones.
 
 **Solution.** Keep "pack" for icons and tiny designs only. For textures: export a folder (`design.json` + `textures/`) or one `.zip`/GLB-style binary bundle the viewer reads with one request. Cap texture size at export (e.g. 1024 px) and report total weight in the export dialog.
-
-## 13. Autosave to localStorage will overflow
-
-**Problem.** localStorage holds about 5 MB. Uploaded textures are stored inside the design, so a few images fill it; the save then fails and work is lost without notice. The undo stack would also copy those images on every step.
-
-**Solution.** Autosave to IndexedDB. Store texture files as separate blobs keyed by hash; the design document holds only references, so undo steps stay tiny. Show a toast when a save fails.
 
 ## 14. Geometry hash snapshots will be flaky and unreadable
 
