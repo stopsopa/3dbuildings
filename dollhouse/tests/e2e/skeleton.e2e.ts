@@ -217,9 +217,12 @@ test("tour-05: two rooms drawn with a real mouse, everything to try ticks", asyn
   }
   await page.mouse.move(field.x + 30, field.y + field.height / 2);
   await page.mouse.down();
-  await page.mouse.move(field.x + 60, field.y + field.height / 2, { steps: 5 });
+  await page.mouse.move(field.x + 90, field.y + field.height / 2, { steps: 12 });
   await page.mouse.up();
-  await expect.poll(async () => Number(await thickness.inputValue())).toBeGreaterThan(0.35);
+  // 60 pixels, 5 for each centimetre, a few are used up before the drag starts
+  const dragged = Number(await thickness.inputValue());
+  expect(dragged).toBeGreaterThanOrEqual(0.39);
+  expect(dragged).toBeLessThanOrEqual(0.42);
 
   await expect(page.getByTestId("editor-status")).toHaveAttribute("data-state", "saved");
   await page.reload();

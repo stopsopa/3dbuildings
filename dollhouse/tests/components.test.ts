@@ -578,6 +578,7 @@ describe("tuner", () => {
     const input = byTestId<HTMLInputElement>("tuner-distance", el);
     input.value = "50";
     assert.ok(input.hasAttribute("data-gcp-number"));
+    assert.strictEqual(input.getAttribute("data-gcp-number-pixels"), "5");
     input.dispatchEvent(new Event("input"));
     assert.match(byTestId("tuner-distance-error", el).textContent ?? "", /0\.4 to 3/);
     assert.strictEqual(byTestId("tuner-status", el).dataset["state"], "saved");

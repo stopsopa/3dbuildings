@@ -17,6 +17,9 @@ import { enableNumberDragging } from "./numbers.ts";
 export type Help = { name: string; what: string; how: string };
 export type HelpRegistry = Record<string, Help>;
 
+/** dragging a number: this many pixels sideways are one step. One pixel per step is too nervous */
+const PIXELS_PER_STEP = 5;
+
 /** ids of popovers must be unique on the whole page, and every bundle on it has its own copy of this counter */
 const COPY = crypto.randomUUID().slice(0, 8);
 let lastId = 0;
@@ -129,6 +132,7 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
     }
     const input = h("input", {
       "data-gcp-number": type === "number",
+      "data-gcp-number-pixels": type === "number" ? PIXELS_PER_STEP : null,
       id,
       type,
       placeholder: " ",
