@@ -4,12 +4,6 @@ Ordered roughly by impact. Each section: what is wrong (plain words) → what to
 
 ---
 
-## 12. Packing textures into JSON as text is wasteful
-
-**Problem.** Data URIs make files about a third bigger, the browser cannot cache textures separately, and parsing a multi-megabyte JSON freezes the page for a moment — worst on phones.
-
-**Solution.** Keep "pack" for icons and tiny designs only. For textures: export a folder (`design.json` + `textures/`) or one `.zip`/GLB-style binary bundle the viewer reads with one request. Cap texture size at export (e.g. 1024 px) and report total weight in the export dialog.
-
 ## 14. Geometry hash snapshots will be flaky and unreadable
 
 **Problem.** "Same design → same bytes" is compared by hash. Decimal math can differ in the last digit between machines, Node versions or library updates, so tests fail for no real reason — and a hash mismatch tells nothing about what changed.

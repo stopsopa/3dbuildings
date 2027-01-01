@@ -81,7 +81,7 @@ Dependencies (all bundled, none at runtime from CDN; dev only: `happy-dom` for c
 
 - `dist/dollhouse-viewer.js` — one ESM file, three.js tree-shaken and inlined. No shadow DOM; viewer CSS is tiny and inlined in JS (injected once into `<head>`), so still no extra request. Editor and tuner ship `dist/dollhouse-editor.css` / `dist/dollhouse-tuner.css`.
 - `dollhouse.json` manifest + `design.json` + `config.json` — three small GET requests to read endpoints from settings (or design/config passed inline as objects → zero requests).
-- Textures: only those referenced by design. Optional editor action **"Optimise for publish"** writes packed copy under `dist/` of project (listed in manifest, viewer prefers it): inline used textures/SVG icons into `design.json` as data URIs → whole view = 2–3 requests.
+- Textures, icons, models: only those a house uses, addressed by key through asset catalog; delivered as separate files or, after **"Optimise for publish"**, as a few binary packs → whole house in 2–3 requests, next house on same site in 1 (see "Asset delivery"). Nothing is inlined into JSON as text.
 - GLTFLoader + GLB models: lazy chunk, fetched only when design uses GLB props.
 - `dist/dollhouse-editor.js`, `dist/dollhouse-tuner.js` — separate bundles, never loaded on public page.
 
@@ -327,6 +327,77 @@ All env vars of this component use prefix **`DOLLHOUSE_`**. Loaded only with nat
 
 New variables added later follow same prefix and get a row here.
 
+## Asset delivery (catalog, loader, packs)
+
+Goal: pictures, icons and models reach the browser fast — ideally in one go — without tying the rest of the system to *how* they are delivered.
+
+### Catalog: key → file
+
+- Every asset has a **unique key** (`icon.kitchen`, `wallpaper.stripes-blue`, `brick-red.albedo`). Design, themes and plugins refer only to keys, never to paths or URLs.
+- A **catalog** maps each key to where its bytes are and what they are:
+
+  ```
+  "icon.kitchen": { type: "image/svg+xml", size: 1432, hash: "a1b2c3", file: "icons/kitchen.a1b2c3.svg" }
+  "brick-red.albedo": { type: "image/webp", w: 1024, h: 1024, hash: "9f8e7d",
+                        file: "textures/brick-red.9f8e7d.webp",
+                        variants: { half: { file: "textures/brick-red.half.5c4b3a.webp" } },
+                        pack: { id: "theme", offset: 20480, length: 88211 } }     // present after optimise
+  ```
+
+- Three catalogs, merged at load (project wins on key clash): **project** (in `dollhouse.json`: icons, wallpapers, pictures, custom textures), **theme** (one per theme), **builtin models**.
+- Catalog is generated, never hand-written: middleware updates project catalog on every asset upload/delete; build script writes theme and builtin catalogs. Test: every key used by a design/theme exists in a catalog, every catalogued file exists and matches its hash.
+
+### One loader, swappable sources
+
+Viewer asks one small interface for bytes by key; *where they come from* is decided by the catalog entry, not by viewer code:
+
+```ts
+interface AssetSource { has(key): boolean; load(key, want): Promise<Blob>; }   // want: variant, priority
+```
+
+| source | how it delivers | used when |
+| --- | --- | --- |
+| **file** | one request per asset (plain URL from `file`) | while editing; unoptimised projects; always the fallback |
+| **pack** | one binary file holding many assets back to back; entry says which bytes (`offset`, `length`) | after "Optimise for publish" |
+| **inline** | bytes embedded in catalog (tiny things only) | optional, small icons |
+| **host's own** | anything implementing the interface (CDN, signed URLs…) passed in `settings.assetSources` | special hosting |
+
+Sources are tried in order; nothing else in the system knows which one answered → moving from files to packs is a change of data, not of code, and a project works in both forms.
+
+### Packs: "in one go"
+
+Pack = small index + raw files one after another (no text encoding, so no size overhead; index duplicated in catalog so pack can be read while it is still arriving).
+
+| pack | contains | shared by | fetched |
+| --- | --- | --- | --- |
+| **theme pack** (one per theme and quality tier) | that theme's textures and models | every house on the site using that theme | once per site visit history, then from browser cache |
+| **project pack** | `design.json`, `config.json`, project's own exterior assets | this house | with the house — can be the single request for it |
+| **interior pack** | wallpapers, pictures, interior-only assets | this house | when idle after first picture, or at first peel — interior is not visible while house is closed |
+
+First visit = viewer code + theme pack + project pack. Another house on same site = one request.
+
+### Fast before everything has arrived
+
+- House is visible at once in plain slot colours (stage 1 of build needs no assets); textures and models swap in as they come.
+- Order inside a pack = visual importance (walls, roof first → openings → props → small things), and pack is consumed while streaming → what matters most appears first.
+- Images decoded off the main thread → no stutter while loading.
+- Low quality tier asks for `half` variants (own smaller theme pack).
+- Slow or failed asset never blocks: slot colour / placeholder stays, problem reported through `dollhouse:error`.
+
+### Cache and preload
+
+- File and pack names carry content hash → served as "cache forever"; changed content gets a new name, so no stale copies and no manual cache clearing. (Browser HTTP cache only — not application state, see "Single source of truth".)
+- `design.json` / manifest themselves are small and revalidated with `ETag`.
+- Host page can warm things up: documented preload hints for viewer code and packs; `preloadDollhouse(projectKey, settings)` starts fetching before viewer is shown (e.g. on hover in a list of houses); viewer option `load: "visible"` starts only when scrolled into view (long pages with several houses).
+
+### Where packs come from
+
+- **"Optimise for publish"** (editor action → middleware endpoint `POST /projects/{key}/publish`, or `node scripts/publish.ts <key>`): writes packs + hashed files + updated catalog into project `dist/`. Theme packs are built once with the component.
+- While designing nothing is packed: every upload is an ordinary file, visible immediately — slower, which is fine in design phase.
+- Optional capability for storage backends: without it viewer simply uses the **file** source.
+
+Checked by tests: same project loaded through file source and through pack source gives byte-identical assets and identical scene; pack read in chunks of random sizes yields every asset; catalog/hash consistency; interior pack is not requested before peel; order of requests recorded by fake loader matches priority.
+
 ## Data formats
 
 ### `design.json` (what the house is)
@@ -354,7 +425,7 @@ Units meters, Y up, right-handed. Every entity has stable `id`. Top level:
 - **stairs**, **railings**, **furniture** — interior things: stairs between levels, free-standing railings, furniture and fittings placed in rooms, people and cats. See "Interior".
 - **site** — ground patches (polygon + material: grass/concrete/driveway/gravel/water), fences (polyline + type), props (`{pluginId, position, rotation, params}`): trees, bushes, pool, swing, tank, shed, car, van… (vehicles: `params.color` = body paint colour)
 - **events** — declared list of event names available for icons.
-- **catalog** — snapshot of used textures (url or data URI) + list of external plugin module URLs.
+- **catalog** — list of external plugin module URLs. Assets are not listed in design: design refers to them by **asset key**, the key → file map lives in project manifest (see "Asset delivery").
 
 Every `texture` field above holds a **material role** (`primary`, `secondary`, `accent`, or id of project custom material), not a concrete texture — concrete look comes from selected theme, see "Themes".
 
@@ -811,8 +882,9 @@ Suite proves theme is **complete, safe and within budget** — it cannot prove i
 
 Order matters — engine first, themes after, so nine workers never wait for or fight over shared code:
 
+0. **Gate:** nothing below starts before the guided tour is approved and contracts are frozen (see "Guided demo tour → Approval and freeze"); `generic` and the two pilot themes already exist at that point.
 1. **Prepare (main session, sequential):** slot registry → theme contract + `defineTheme` → render modes in viewer → decorator hooks → showcase project fixture → `generic` theme → conformance suite green on `generic` → `scripts/new-theme.ts <id>` (copies `generic` into new directory, so every theme starts complete and passing) → `THEME_GUIDE.md` (rules below + how to run tests) → **freeze `apiVersion: 1`**.
-2. **Scaffold all nine — one prepared directory per theme, same fixed structure in each.** Script creates `src/themes/<id>/` with the complete prescribed layout (every file and subdirectory from "Theme contract and directory" already in place): working copy of `generic` as `theme.ts`, `textures/` `models/` `builders/` `decorators/` present, `theme.test.ts` wired, `ASSETS.md` and `REQUESTS.md` as empty templates, **`reference.png`** copied in, **`BRIEF.md`** filled by main session for that theme (look to reach, which elements need own model/builder, which decorators are expected, what to avoid). Each is a passing copy of `generic` → at any moment all themes work, only look differs. Structure is part of the contract: conformance suite fails on missing, extra or misplaced files, so all nine directories stay uniform and a worker cannot invent own layout.
+2. **Scaffold the remaining seven — one prepared directory per theme, same fixed structure in each.** Script creates `src/themes/<id>/` with the complete prescribed layout (every file and subdirectory from "Theme contract and directory" already in place): working copy of `generic` as `theme.ts`, `textures/` `models/` `builders/` `decorators/` present, `theme.test.ts` wired, `ASSETS.md` and `REQUESTS.md` as empty templates, **`reference.png`** copied in, **`BRIEF.md`** filled by main session for that theme (look to reach, which elements need own model/builder, which decorators are expected, what to avoid). Each is a passing copy of `generic` → at any moment all themes work, only look differs. Structure is part of the contract: conformance suite fails on missing, extra or misplaced files, so all nine directories stay uniform and a worker cannot invent own layout.
 3. **Fan out: one subagent per theme**, all at once. Each is handed exactly one thing — its directory — which already contains everything it needs (`BRIEF.md`, `reference.png`, starting code, tests); shared `THEME_GUIDE.md` is referenced from the brief. Loop: change → `node --test src/themes/<id>/` → fix → repeat until green, then report.
 4. **Rules for theme workers:**
    - write only inside own `src/themes/<id>/`; never edit engine, suite, fixture, other themes;
@@ -1019,6 +1091,59 @@ Shells are tested in node too, with a lightweight DOM (`happy-dom`, dev dependen
 
 What still needs human eyes, and only that: whether it is *beautiful* (themes, lighting, furniture look) and whether interaction *feels* right (orbit, motion tools). Everything else has a machine answer.
 
+## Guided demo tour (learn every use case, approve, then freeze)
+
+Before any theme work is handed to parallel agents, the whole product must be walked through, understood, corrected and approved by the user. Tool for that: a **guided tour** — chain of demo pages, each showing one thing on a live example and asking the user to try it, each leading to the next.
+
+### How a tour page looks
+
+- **Instructions on top, as alerts** (`alert-webcomponent` skill, `<alert-box>`, file vendored into project — no CDN):
+  - `note` — what this page shows;
+  - `tip` — "try this": numbered things to do with the example below;
+  - `important` — what to check and judge (this is what approval is about);
+  - `warning` — known limits of what is shown.
+- **Live example below** — real components (`<dollhouse-viewer>`, `<dollhouse-editor>`, `<dollhouse-tuner>`) on a prepared tour project, mounted exactly as a host page would mount them; the embed code used is shown on the page.
+- **Things-to-try list** ticks itself when the component reports the action (rotated, zoomed, door placed, saved…) → user sees what is still untried. Ticks live in page memory only.
+- **Navigation**: "Previous" / "Next" buttons (`data-testid`, keybindings via `keys-opus56`, shown with `key-span-tooltip-vanilla`), progress "page 7 of 20", page id visible (`tour-07`) so feedback can name the page.
+- **"Reset example"** button (popconfirm) — restores that page's tour project from fixture through the API, so experimenting never breaks the tour.
+- Pages are plain HTML + `gcp-css`, served by example app (`dollhouseMiddleware.ts` run directly) under `/tour/`; tour projects live under keys `tour-…` in `DOLLHOUSE_PROJECTS_DIR`.
+
+### Pages (one topic each, in learning order)
+
+| # | page | user is asked to |
+| --- | --- | --- |
+| 01 | Welcome | read how tour works, open first example |
+| 02 | Viewer basics | rotate, zoom, resize the box, watch it follow |
+| 03 | Embedding | see two viewers of different projects on one page; see a deliberately broken setup showing the clear error message |
+| 04 | Projects | create a project (name + key), find it in picker, open it |
+| 05 | Rooms and walls | draw two rooms sharing a wall, move a corner, undo |
+| 06 | Doors and windows | place, slide along wall, join windows; read tooltips, use shortcuts, open shortcut list |
+| 07 | Levels and stairs | add a level, connect with stairs, take roof and levels off with peel stepper |
+| 08 | Roofs | each roof type, "roof over rooms" on L-shaped house, a custom plane, chimney, roof window |
+| 09 | Garden | ground, fences, trees, pool, car and van with chosen colours, ghost neighbour |
+| 10 | Interior | wall colours and wallpaper, furniture, fireplace, cats, human figure for scale |
+| 11 | Icons and events | place icon, click it in viewer, see host page react (event log on page) |
+| 12 | Saving and history | watch save status, restore older version, provoke a conflict in two panes |
+| 13 | Tuner: view and limits | set start view and zoom limits, inherited vs overridden values |
+| 14 | Tuner: motion | orbit map, direction and speed, timeline, "play from start" |
+| 15 | Tuner: light and glass | sun modes, time of day, animated day, glass shine |
+| 16 | Any screen | device preview sizes, a breakpoint override, rotate phone |
+| 17 | Styles | switch between themes available so far, see every exterior element change, interior stay pastel |
+| 18 | Performance | stats overlay, "simulate low tier", heavy-design warning |
+| 19 | Publish | "Optimise for publish", compare request count before/after |
+| 20 | Summary | checklist of everything seen → what is approved, what needs correction |
+
+### Tour grows with the product
+
+Tour is not built at the end: **each build stage delivers its tour page(s) as part of being done** (page 02 with stage 0, page 05 with stage 1, …). So the tour is also how every stage is reviewed, and by the time all element kinds exist the tour is complete. Tour pages double as fixtures for Playwright (same pages, same `data-testid`s).
+
+### Approval and freeze
+
+1. User walks the complete tour, gives corrections naming page ids; corrections are made, affected pages revisited.
+2. To prove the theme engine on real needs before freezing it, main session builds `generic` plus **two pilot themes** of opposite kinds — `english-cottage` (textures, own models, decorators) and `blueprint` (render mode only) — shown on tour page 17. What these two needed from the engine is what the other seven will need.
+3. User approves → **freeze**: design schema, config schema, settings, HTTP contract, plugin contract, theme API (`apiVersion: 1`), slot registry, showcase project, both conformance suites, prescribed theme directory layout. From here these change only by explicit decision, additively where possible.
+4. Only then the remaining seven themes go to parallel subagents ("Themes → Production workflow"), working against the frozen solution. Finished themes appear on tour page 17 for review.
+
 ## Build order
 
 Rules of the order:
@@ -1027,7 +1152,7 @@ Rules of the order:
 - **Nothing built ahead of its counterpart.** A geometry feature is not done until editor can author it, viewer shows it, it is saved/loaded, it is in the showcase project and it has tests. No layer runs more than one step ahead of the others → mistakes in data format or contracts surface while they are cheap.
 - **Contract first, then parallel.** Each step starts with main session writing the shared pieces (schema part, types, registries, failing tests). Then independent tracks run in parallel in separate directories (subagents, no worktrees), each looping on its tests; step ends with integration tests joining the tracks.
 - **One growing showcase project.** Fixture house gains every new element kind in the step that introduces it → it is at all times the test subject for invariants, renders, budgets, and later themes.
-- **Every step ends the same way**: `npm run verify` green → renders regenerated → short note of what to look at → user opens demo page and reviews → next step.
+- **Every step ends the same way**: `npm run verify` green → renders regenerated → its guided-tour page(s) added or updated → user walks those pages and reviews → next step.
 
 ### Stage 0 — Setup and scaffolding, then STOP
 
@@ -1041,7 +1166,7 @@ Goal: empty but complete machine — every tool, every directory, every test typ
 
 The JSON text box stays for the whole project as "raw design" tab of editor: any house can be authored from day one, before its graphical tool exists.
 
-### Stages 1–10 — one capability across all layers each
+### Stages 1–12 — one capability across all layers each
 
 Parallel tracks available in most stages: **G** geometry (`core/`), **E** editor (tools, inspector), **V** viewer (rendering, controls), **P** platform (API, storage, settings), **T** tuner.
 
@@ -1055,12 +1180,14 @@ Parallel tracks available in most stages: **G** geometry (`core/`), **E** editor
 | 6 | **Interior** | finishes, wallpapers, furniture set, wall-mounted items, figures, cats | furniture catalog, snapping, finish pickers | interior drawn through glass / when peeled | wallpaper/picture uploads | furnished showcase within budget on low tier |
 | 7 | **Icons and events** | anchors | icon placement tool, events list | overlay, occlusion, level-aware icons, events module | `events.ts` endpoint | click on icon reaches host page handler in demo |
 | 8 | **Tuner complete** | – | – | T: motion tools (orbit map, timeline), lighting modes, presets, glass, device preview, breakpoints, config layers with inherited badges | `settings.defaults` | a project fully tuned and replayed "from start" |
-| 9 | **Themes** | theme API frozen, decorator hooks, render modes, conformance suite final | theme preview dropdown | T: Style tab | theme discovery | nine themes by parallel subagents, each green on suite (see "Themes → Production workflow") |
-| 10 | **Hardening** | – | polish | polish | optimise-for-publish | Playwright suite, real-phone measurements recorded, README (embedding, settings, HTTP contract, own storage backend, plugins, themes) |
+| 9 | **Theme engine + pilot themes** | theme API, decorator hooks, render modes, both conformance suites final | theme preview dropdown | T: Style tab | theme discovery, asset packs, publish | `generic`, `english-cottage`, `blueprint` complete and green |
+| 10 | **Tour approval and freeze** | corrections only | corrections only | corrections only | corrections only | user walked whole guided tour, corrections done, contracts frozen (see "Guided demo tour") |
+| 11 | **Remaining themes** | – | – | – | – | seven themes by parallel subagents against frozen solution, each green on suite and reviewed on tour page 17 |
+| 12 | **Hardening** | – | polish | polish | polish | Playwright suite on tour pages, real-phone measurements recorded, README (embedding, settings, HTTP contract, own storage backend, plugins, themes) |
 
 Notes on the order:
 
-- Slot registry and `generic` theme come in stage 2, not with themes: every surface needs a look from the moment it exists, and later stages add their slots as they add elements. Only the *other nine* themes wait for stage 9, when all element kinds exist and the API can be frozen once.
+- Slot registry and `generic` theme come in stage 2, not with themes: every surface needs a look from the moment it exists, and later stages add their slots as they add elements. Two pilot themes are built in stage 9 to prove the engine, the other seven wait for stage 11 — after the tour is approved and everything is frozen in stage 10.
 - Tuner grows with the viewer (one tab per stage from 2 on); stage 8 is only its heavy widgets.
 - Stages 3–7 depend on 1–2 but little on each other → two of them may run side by side when that speeds things up (e.g. 5 and 6), each with own tracks.
 - Each stage opens with its contract step (schema additions + migration from previous stage's fixtures + failing tests) and closes with integration tests and updated showcase project.

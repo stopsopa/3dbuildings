@@ -131,3 +131,11 @@ Each section: original problem and proposed solution, followed by the decision t
 **Solution.** Autosave to IndexedDB. Store texture files as separate blobs keyed by hash; the design document holds only references, so undo steps stay tiny. Show a toast when a save fails.
 
 **Decision (2027-01-01).** Proposed fix (IndexedDB) rejected by user: no state in the browser at all — it can get out of sync and cause unexplainable errors. Project directory behind the API is the single source of truth; slower editing is acceptable as long as the viewer loads fast. Applied in `PLAN.md` → Embedding → new subsection "Single source of truth (no state in the browser)": no `localStorage`/`IndexedDB`/cookies/service worker; every change saved to the project through API after short pause (no separate draft — draft endpoints removed); save status always visible; undo in memory for the session; server-side History (`.dollhouse/history/`, optional `listHistory`/`readHistory`) for going back; `If-Match` conflicts resolved explicitly; UI comfort state not persisted in v1; test scanning bundles for storage APIs.
+
+## 12. Packing textures into JSON as text is wasteful
+
+**Problem.** Data URIs make files about a third bigger, the browser cannot cache textures separately, and parsing a multi-megabyte JSON freezes the page for a moment — worst on phones.
+
+**Solution.** Keep "pack" for icons and tiny designs only. For textures: export a folder (`design.json` + `textures/`) or one `.zip`/GLB-style binary bundle the viewer reads with one request. Cap texture size at export (e.g. 1024 px) and report total weight in the export dialog.
+
+**Decision (2027-01-01).** Accepted in extended form proposed in conversation (user asked for modular, flexible, fast delivery, ideally in one go; key → path catalog was user's own requirement). Applied in `PLAN.md` → new section "Asset delivery (catalog, loader, packs)": asset keys everywhere, generated catalogs (project / theme / builtin), one loader with swappable sources (file, pack, inline, host's own), binary packs (theme pack shared across houses, project pack, lazy interior pack), progressive priority order, content-hashed names, preload API, packs built only by "Optimise for publish". No data URIs in JSON.
