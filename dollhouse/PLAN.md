@@ -72,7 +72,7 @@ dollhouse/            # everything of this component lives here, repo root stays
   assets/textures/   # <id>/{albedo.webp,normal.webp,meta.json}
   assets/models/     # *.glb for GLB-based props
   tests/unit/        # node:test, core only
-  tests/e2e/         # Playwright
+  tests/e2e/         # Playwright (one suite: headed locally via `xx e2e`, headless for AI work and GitHub Actions)
 ```
 
 Dependencies (all bundled, none at runtime from CDN; dev only: `happy-dom` for component tests): `three`, `three-mesh-bvh` (fast raycast: picking, icon occlusion), `polygon-clipping` (2D booleans — does all cutting, see "Geometry core"), `valibot` (schema validation, tree-shakes small). Server side only: `express`. No UI framework.
@@ -1157,8 +1157,48 @@ Checked by tests of the tools themselves: canonical form is idempotent (canonica
 - `npm test` — all node tests; must stay fast (target < 30 s) so it is run constantly, after every change.
 - `npm run verify` — the gate: type check + format check + `npm test` + fuzz run + budgets (triangles, draw calls) + build + size report (printed, never failing) + renders compared. **Nothing counts as done until `verify` is green.**
 - `npm run renders` — regenerate pictures into `tests/__renders__/` for looking.
-- Playwright e2e (real browser: real WebGL drawing, real pointer gestures, visual regression on software GL) — small suite, run by user or on request; it confirms the shells, it is not where correctness is established.
+- Playwright e2e (real browser: real WebGL drawing, real pointer gestures, visual regression) — small suite confirming the shells; one set of tests, three ways to run it, see "End-to-end runs" below.
 - Real phone check with stats overlay — by user, at end of each stage that changes rendering (see "Performance budget").
+
+### End-to-end runs (one suite: headed for watching, headless for work and CI)
+
+The same Playwright tests, same files, same assertions — only *how the browser is shown* differs. No test may behave differently between modes.
+
+| who runs it | how | browser | purpose |
+| --- | --- | --- | --- |
+| **user, locally** | `xx e2e` | **headed**, slowed down, on screen | watch everything happen: pages open, house spins, editor tools click — "see it all blinking" |
+| **AI while working** | `xx e2e headless` (same as `npm run e2e`) | headless, full speed | run after changes as part of normal work, no window pops up on user's screen |
+| **GitHub Actions** | workflow calls same `npm run e2e` | headless | every push / pull request |
+
+How one suite serves all three:
+
+- One `playwright.config.ts`. Mode comes from env vars (prefix rule): `DOLLHOUSE_E2E_HEADED=1` → headed; `DOLLHOUSE_E2E_SLOWMO=<ms>` → pause between actions (default 250 ms when headed, 0 otherwise) so a human can follow. Nothing else in config depends on mode.
+- Headed extras that only help watching and change no result: browser window at fixed size, actions highlighted, run one test at a time (`workers: 1`) so windows do not fight; headless runs in parallel.
+- Config starts the example app itself (`dollhouseMiddleware.ts` on a free port, `DOLLHOUSE_PROJECTS_DIR` = fresh temp copy of fixtures) and stops it after → one command, no manual server, no leftovers; works identically on laptop and in CI.
+- **Rendering is pinned** so pictures match everywhere: software GL in all three modes (same rasteriser on Mac and on Linux runner), fixed viewport, pixel ratio 1, animations driven by test clock (auto-rotate and sun stepped by the test, not by real time) → headed run shows the same frames headless compares.
+- Tests select only by `data-testid`; tour pages are the test subjects (same pages user walks by hand).
+- On failure: trace, screenshot and video kept in `tests/e2e/.artifacts/` (gitignored); `xx e2e report` opens the last HTML report. In CI the same folder is uploaded as workflow artifact.
+- A single test or page: `xx e2e tour-07` / `xx e2e headless tour-07` (argument passed through as Playwright filter).
+
+**`xx` menu** (project command menu, `xx` skill; config created from xx template in stage 0, committed so it documents how things are run). Flat list, one literal entry per command:
+
+| command | does |
+| --- | --- |
+| `build` | build all bundles (viewer, editor, tuner, themes) into `dist/` and print size table |
+| `dev` | build, then start example server (`dollhouseMiddleware.ts`, rebuild on change) and **print the URLs worth visiting**: guided tour start, admin demo page (editor + tuner), public demo page (viewers), API base, last Playwright report |
+| `test` | unit tests — all node tests (`npm test`); optional argument = file or name filter |
+| `verify` | full gate (`npm run verify`) |
+| `renders` | regenerate software-rendered pictures |
+| `e2e` | Playwright **headed**, slowed down — for watching |
+| `e2e headless` | Playwright headless — what AI and CI run |
+| `e2e report` | open last Playwright report |
+| `golden update` | rewrite golden files (`confirm: true`) |
+
+Every `xx` command is a thin wrapper over an npm script, so CI and people without `xx` run exactly the same thing.
+
+**GitHub Actions** (`.github/workflows/dollhouse.yml`, written following `github-actions-fix` skill): on push and pull request → checkout → Node version from `.nvmrc` → `npm ci` in `dollhouse/` (cached) → `npm run verify` → install Playwright browser (cached by version) → `npm run e2e` (headless) → upload report, traces and failed-picture diffs as artifact (always on failure) → job summary with test counts and size table. Two jobs so fast feedback comes first: `verify` (node only, about a minute) and `e2e` (needs browser). No secrets needed; workflow has read-only permissions.
+
+Rule for AI work: node tests and **headless** e2e are run freely as part of the job; **headed** mode is never started by AI — that window is the user's.
 
 What still needs human eyes, and only that: whether it is *beautiful* (themes, lighting, furniture look) and whether interaction *feels* right (orbit, motion tools). Everything else has a machine answer.
 
@@ -1229,10 +1269,10 @@ Rules of the order:
 
 Goal: empty but complete machine — every tool, every directory, every test type exists and runs, with almost no features. **Work stops after this stage for review before any feature is built.**
 
-1. **Tooling** — `package.json`, `tsconfig.json` (native type stripping rules), `.nvmrc` + `.tool-versions` (matching), prettier, esbuild build script, npm scripts (`test`, `verify`, `renders`, `build`, `dev`), `.gitignore`, `.env.example` (`DOLLHOUSE_*`).
+1. **Tooling** — `package.json`, `tsconfig.json` (native type stripping rules), `.nvmrc` + `.tool-versions` (matching), prettier, esbuild build script, npm scripts (`test`, `verify`, `renders`, `build`, `dev`, `e2e`), `playwright.config.ts` (headed/headless by env), `xx` menu config, GitHub Actions workflow, `.gitignore`, `.env.example` (`DOLLHOUSE_*`).
 2. **Skeleton** — directory tree from "Architecture" with entry module in each place (top comment stating its role), three custom elements registering and mounting, `dollhouseMiddleware.ts` starting, demo pages (admin page, public page) loading the bundles.
 3. **Test scaffolding** — the verification tools themselves, each proven on a trivial subject (a single box): `checkScene()` invariants, `describeScene()` + golden file mechanics, software renderer writing PNGs, seeded random + predictable id generator, temp-directory and free-port server helpers, `happy-dom` + null render backend setup, registries (endpoints, slots, help, keybindings) as empty shared modules with their "cannot drift" tests.
-4. **Walking skeleton** — thinnest real path, deliberately primitive: schema v0 = project with rectangular rooms only → core builds each room as plain box → middleware + `FsStorage` save/load by project key → client → `<dollhouse-editor>` = project picker + JSON text box (ace editor) with validation messages + live `<dollhouse-viewer>` beside it → viewer draws boxes with orbit/zoom/resize → `<dollhouse-tuner>` mounts and saves one value (start view). All five kinds of evidence exercised once end to end.
+4. **Walking skeleton** — thinnest real path, deliberately primitive (and the first Playwright test runs over it in all three modes: `xx e2e` headed, `xx e2e headless`, GitHub Actions): schema v0 = project with rectangular rooms only → core builds each room as plain box → middleware + `FsStorage` save/load by project key → client → `<dollhouse-editor>` = project picker + JSON text box (ace editor) with validation messages + live `<dollhouse-viewer>` beside it → viewer draws boxes with orbit/zoom/resize → `<dollhouse-tuner>` mounts and saves one value (start view). All five kinds of evidence exercised once end to end.
 5. **STOP.** Deliverable: `npm run verify` green, renders of the box house, demo pages working. User reviews structure, naming, test style, and how results are presented — cheap to change now, expensive later.
 
 The JSON text box stays for the whole project as "raw design" tab of editor: any house can be authored from day one, before its graphical tool exists.
