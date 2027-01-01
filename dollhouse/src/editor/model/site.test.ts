@@ -45,6 +45,57 @@ const fence = made(addFence(drive.design, ids, [at(-5, 10), at(-5, -5), at(15, -
 const car = addProp(fence.design, ids, { type: "prop.car", x: 9.5, z: 6, rotationDeg: 0 });
 const garden: Design = car.design;
 
+describe("lines stick to horizontal and vertical", () => {
+  const drag = (type: string, path: Point[], index: number, to: Point, more: object = {}) => {
+    const line = made(addFence(house, ids, path, false, type));
+    const id = line.design.site.fences.at(-1)?.path[index]?.id as string;
+    const held = { kind: "fence", roomId: null, fenceId: line.fenceId, grip: { part: "corner", id } } as const;
+    const { design } = dragSite(line.design, held, path[index] as Point, to, { ...options, ...more });
+    return design.site.fences.at(-1)?.path.map(({ x, z }) => [x, z]);
+  };
+  const street = [at(-20, 12), at(20, 12)];
+
+  it("the end of a street goes to the side or up, and anywhere with the modifier", () => {
+    assert.deepStrictEqual(drag(STREET, street, 1, at(25, 15))?.[1], [25, 12]);
+    assert.deepStrictEqual(drag(STREET, street, 1, at(-18, 30))?.[1], [-20, 30]);
+    assert.deepStrictEqual(drag(STREET, street, 1, at(25, 15), { alone: true })?.[1], [25, 15]);
+    // one which was slanted becomes straight
+    assert.deepStrictEqual(drag(STREET, [at(-20, 12), at(20, 14)], 1, at(21, 14.4))?.[1], [21, 12]);
+  });
+
+  it("a bend takes its neighbours along, a hose does not stick", () => {
+    const bent = [at(-20, 12), at(20, 12), at(20, 30)];
+    assert.deepStrictEqual(drag("fence.timber-panel", bent, 1, at(22, 14)), [
+      [-20, 14],
+      [22, 14],
+      [22, 30],
+    ]);
+    assert.deepStrictEqual(drag("fence.timber-panel", bent, 1, at(22, 14), { alone: true }), [
+      [-20, 12],
+      [22, 14],
+      [20, 30],
+    ]);
+    assert.deepStrictEqual(drag("hose.garden", street, 1, at(25, 15))?.[1], [25, 15]);
+  });
+
+  it("free shape of ground: straight sides stay straight", () => {
+    const shape = [at(-12, 12), at(-6, 12), at(-6, 16), at(-9, 16), at(-9, 20), at(-12, 20)];
+    const patch = made(addGround(house, ids, shape));
+    const corner = patch.design.site.ground.at(-1)?.outline.find(({ x, z }) => x === -6 && z === 16);
+    const grip = { part: "corner", id: corner?.id as string } as const;
+    const held = { kind: "ground", roomId: null, groundId: patch.groundId, grip } as const;
+    const { design } = dragSite(patch.design, held, at(-6, 16), at(-4, 17), options);
+    const outline = design.site.ground.at(-1)?.outline ?? [];
+    assert.ok(
+      outline.every(({ x, z }, index) => {
+        const next = outline[(index + 1) % outline.length];
+        return x === next?.x || z === next?.z;
+      }),
+    );
+    assert.ok(outline.some(({ x, z }) => x === -4 && z === 17));
+  });
+});
+
 describe("driveway of a street", () => {
   const street = made(addFence(house, ids, [at(-20, 12), at(26, 12)], false, STREET));
   const selected = { kind: "fence", roomId: null, fenceId: street.fenceId } as const;

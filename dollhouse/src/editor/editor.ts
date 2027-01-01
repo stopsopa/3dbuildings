@@ -325,6 +325,13 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       });
     }
 
+    /** the chosen line is a hose, which lies as it falls */
+    const isLoose = (): boolean => {
+      const chosen = selection?.kind === "fence" ? selection.fenceId : null;
+      const line = undo.current().site.fences.find(({ id }) => id === chosen);
+      return findRuntime(line?.type ?? "")?.kind === "hose";
+    };
+
     function draw(): void {
       const design = undo.current();
       const broken = new Set(scene.problems.flatMap(({ entityId }) => entityId ?? []));
@@ -355,9 +362,8 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         selection?.kind === "corner" ||
         (selection !== null &&
           "grip" in selection &&
-          (selection.kind === "fence"
-            ? selection.grip?.id.startsWith(`${DRIVEWAY}-`)
-            : selection.grip?.part === "corner"));
+          (selection.grip?.part === "corner" || selection.grip?.id.startsWith(`${DRIVEWAY}-`)) &&
+          !isLoose());
       hint.textContent = [
         free ? "Snapping is off" : `Hold ${FREE_LABEL} = no snapping`,
         ...(onCorner ? [alone ? "Only this corner moves" : `Hold ${ALONE_KEY} = only this corner`] : []),
@@ -662,7 +668,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     function showProgress(): void {
       // keeps its place: a toolbar which wraps differently would move the plan under the hand
       buttons.finish.classList.toggle("dh-absent", tool.draft()?.kind !== "room");
-      const hints = hintsFor(toolName, tool.progress(), selection, layer);
+      const hints = hintsFor(toolName, tool.progress(), selection, layer, isLoose());
       const next = JSON.stringify([toolName, hints]);
       if (next === shownHints) {
         return;

@@ -11,6 +11,7 @@ import type { StairsLayout } from "../../core/interior/stairs.ts";
 import type { IdGenerator } from "../../core/ids.ts";
 import { DEFAULT_FRAME } from "../../core/schema/schemas.ts";
 import type { Design, Opening, Point, Room, Stairs, Prop } from "../../core/schema/types.ts";
+import { straightened } from "./straight.ts";
 import { samePoint } from "../../core/tolerances.ts";
 import {
   addOpening,
@@ -551,9 +552,33 @@ function createPathTool(
   context: ToolContext,
   mayClose: boolean,
   end: (context: ToolContext, points: readonly Point[], closed: boolean) => boolean,
+  /** does not stick to horizontal and vertical */
+  loose = false,
 ): Tool {
   let points: Point[] = [];
   let hover: Point | null = null;
+
+  const closesAt = (pointer: Point): Point | null => {
+    const [first] = points;
+    return mayClose && first && points.length > 2 && distance(first, pointer) <= context.reach() ? first : null;
+  };
+  /** the next point: horizontal or vertical from the last one, unless the modifier key is held */
+  const placeAt = (pointer: Point): Point => {
+    const last = points.at(-1);
+    if (!last || loose || context.free() || context.alone()) {
+      return snapTo(context, pointer);
+    }
+    const straight = straightened(last, pointer);
+    const axis = straight.z === last.z ? "x" : "z";
+    const snapped = snapTo(context, straight)[axis];
+    // in line with a point of its own: the way back closes straight too
+    const own = points
+      .filter((point) => Math.abs(point[axis] - straight[axis]) <= context.attraction())
+      .sort((a, b) => Math.abs(a[axis] - straight[axis]) - Math.abs(b[axis] - straight[axis]))[0];
+    const point = { ...straight, [axis]: own ? own[axis] : snapped };
+    context.snapped({ point, to: "line", guides: own && own !== last ? [last, own] : [last] });
+    return point;
+  };
 
   const finish = (closed = false): boolean => {
     if (!end(context, points, closed)) {
@@ -564,17 +589,17 @@ function createPathTool(
   };
   return {
     down(pointer) {
-      const point = snapTo(context, pointer);
-      const [first] = points;
-      const closes = mayClose && first && points.length > 2 && distance(first, pointer) <= context.reach();
-      if (closes) {
+      if (closesAt(pointer)) {
         finish(true);
-      } else if (!points.some((other) => samePoint(other, point))) {
+        return;
+      }
+      const point = placeAt(pointer);
+      if (!points.some((other) => samePoint(other, point))) {
         points = [...points, point];
       }
     },
     move(pointer) {
-      hover = snapTo(context, pointer);
+      hover = closesAt(pointer) ?? placeAt(pointer);
     },
     up() {},
     doubleClick: () => void finish(),
@@ -978,7 +1003,7 @@ export function createTool(name: ToolName, context: ToolContext): Tool {
     case "fence":
       return createPathTool(context, true, finishFence);
     case "hose":
-      return createPathTool(context, false, finishLine(HOSE));
+      return createPathTool(context, false, finishLine(HOSE), true);
     case "street":
       return createPathTool(context, false, finishLine(STREET));
     case "prop":

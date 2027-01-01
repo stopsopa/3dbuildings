@@ -40,6 +40,14 @@ export function openShortcuts(ui: Ui): void {
       h("td", {}, h("kbd", {}, platform === "mac" ? "⇧" : "Shift")),
     ),
   );
+  rows.push(
+    h(
+      "tr",
+      {},
+      h("td", {}, "Lines in any direction, otherwise they stick to horizontal and vertical"),
+      h("td", {}, h("kbd", {}, platform === "mac" ? "⇧" : "Shift")),
+    ),
+  );
   const gestures: [string, string][] = [
     ["Turn the house", "drag, or arrows"],
     [

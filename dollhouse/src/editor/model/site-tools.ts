@@ -29,6 +29,8 @@ import type { Snapping } from "./roof-tools.ts";
 import { gripAt } from "./roof-tools.ts";
 import type { Selection } from "./selection.ts";
 import type { Draft, ToolName } from "./tools.ts";
+import { attractStraight, moveStraight, stickEnd } from "./straight.ts";
+import { findRuntime } from "../../plugins/registry.ts";
 import { samePoint, snap } from "../../core/tolerances.ts";
 import {
   addFence,
@@ -253,6 +255,25 @@ export function dragSite(design: Design, selection: Selection, from: Point, to: 
     }
     const held = fence.path.find(({ id }) => id === selection.grip?.id);
     const lead = held ?? nearestTo(fence.path, from);
+    const at = fence.path.findIndex((point) => point === held);
+    // a hose lies as it falls
+    if (held && !options.alone && findRuntime(fence.type)?.kind !== "hose") {
+      const { path, closed } = fence;
+      const wanted = options.free ? target(held) : stickEnd(path, closed, at, target(held));
+      const near = snapSite(design, wanted, options, [], fence.id);
+      const point = options.free
+        ? near.point
+        : attractStraight(path, closed, at, stickEnd(path, closed, at, near.point), options.reach);
+      const isEnd = !closed && (at === 0 || at === path.length - 1);
+      const places = isEnd
+        ? path.map((other) => (other === held ? point : other))
+        : moveStraight(path, closed, at, subtract(point, held));
+      const next = path.map(({ id }, position): Vertex => {
+        const { x, z } = places[position] as Point;
+        return { id, x: snap(x), z: snap(z) };
+      });
+      return { design: updateFence(design, fence.id, { path: next }), snapped: { ...near, point } };
+    }
     const snapped = snapSite(design, target(lead), options, [], fence.id);
     return { design: moveFence(design, fence.id, subtract(snapped.point, lead), held?.id), snapped };
   }
@@ -275,12 +296,16 @@ export function dragSite(design: Design, selection: Selection, from: Point, to: 
   }
   const rectangle = isRectangle(outline) && !(options.alone && grip.part === "corner");
   const reshaped = (shift: Point, snapped: Snapped | null): Dragged => {
-    const next = reshape(outline, grip, shift, rectangle);
+    const next = reshape(outline, grip, shift, rectangle, !options.alone);
     return next ? { design: updateGround(design, ground.id, { outline: next }), snapped } : { design, snapped: null };
   };
   if (grip.part === "corner") {
     const snapped = snapSite(design, target(start), options, [], ground.id);
-    return reshaped(subtract(snapped.point, start), snapped);
+    const point =
+      options.alone || options.free
+        ? snapped.point
+        : attractStraight(outline, true, index, snapped.point, options.reach);
+    return reshaped(subtract(point, start), { ...snapped, point });
   }
   const sideways = rightOf(directionOf(start, end));
   const others = [

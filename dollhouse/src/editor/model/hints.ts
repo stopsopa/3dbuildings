@@ -112,7 +112,10 @@ export function hintsFor(
   { placed, dragging }: Progress,
   selection: Selection | null,
   layer: Layer = "floor",
+  /** a hose: does not stick to horizontal and vertical */
+  loose = false,
 ): Hint[] {
+  const anyWay: Hint[] = tool === "hose" || loose ? [] : [{ press: "Shift", text: "hold: any direction" }];
   const shape: Hint = { button: "tool-ground", text: tool === "ground" ? "free shape" : "rectangle" };
   if ((tool === "ground" || tool === "ground-shape") && placed === 0) {
     return [
@@ -133,10 +136,11 @@ export function hintsFor(
         return [{ press: "Click", text: `where the ${tool} starts` }, LEAVE];
       }
       return placed === 1
-        ? [{ press: "Click", text: "next point" }, DROP]
+        ? [{ press: "Click", text: "next point" }, ...anyWay, DROP]
         : [
             { button: "tool-finish", text: `end the ${tool} (or double click)`, main: true },
             { press: "Click", text: tool === "fence" ? "next point, the first one closes it" : "next point" },
+            ...anyWay,
             DROP,
           ];
     case "polygon":
@@ -148,10 +152,11 @@ export function hintsFor(
           : [{ press: "Click", text: "first corner" }, LEAVE];
       }
       return placed < 3
-        ? [{ press: "Click", text: `next corner, at least ${3 - placed} more` }, DROP]
+        ? [{ press: "Click", text: `next corner, at least ${3 - placed} more` }, ...anyWay, DROP]
         : [
             { button: "tool-finish", text: "close the outline (or click the first corner)", main: true },
             { press: "Click", text: "next corner" },
+            ...anyWay,
             DROP,
           ];
     case "rectangle":
@@ -199,6 +204,7 @@ export function hintsFor(
         const name = selection.kind === "fence" ? "point" : "corner";
         return [
           { press: "Drag", text: `move this ${name}` },
+          ...(loose ? [] : [{ press: "Shift + drag", text: "in any direction, alone" }]),
           { button: "selected-delete", text: `remove this ${name}`, main: true },
           { press: "Double click", text: `on the line: add a ${name}` },
           { button: "tool-cancel", text: "unselect" },

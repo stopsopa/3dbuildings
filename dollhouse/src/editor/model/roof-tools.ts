@@ -20,6 +20,7 @@ import { chimneyOutline } from "../../core/roof/roofs.ts";
 import type { Design, Point, Room, Vertex } from "../../core/schema/types.ts";
 import { snap } from "../../core/tolerances.ts";
 import { updateOpening } from "./commands.ts";
+import { attractStraight } from "./straight.ts";
 import type { Grip } from "./roof-commands.ts";
 import {
   findAnnex,
@@ -247,7 +248,11 @@ export function dragRoof(
   const rectangle = isRectangle(outline) && !(options.alone && grip.part === "corner");
   if (grip.part === "corner") {
     const snapped = snapAt({ x: start.x + by.x, z: start.z + by.z }, [start]);
-    const next = reshape(outline, grip, subtract(snapped.point, start), rectangle);
+    const point =
+      options.alone || options.free
+        ? snapped.point
+        : attractStraight(outline, true, index, snapped.point, options.reach);
+    const next = reshape(outline, grip, subtract(point, start), rectangle, !options.alone);
     return next ? { design: change(next), snapped } : nothing;
   }
   const sideways = rightOf(directionOf(start, end));

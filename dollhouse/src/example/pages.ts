@@ -253,7 +253,10 @@ export const TOUR: Record<string, TourPage> = {
         "path",
         "Draw a path or a drive on the lawn: it cuts the lawn. Its shape and what it is made of are chosen on the left.",
       ],
-      ["fence", "Draw a fence (F) from point to point, end it with Enter."],
+      [
+        "fence",
+        "Draw a fence (F) from point to point, end it with Enter. Lines stick to horizontal and vertical, hold Shift for any direction.",
+      ],
       [
         "street",
         "Take Street from the list of things, click along the front of the plot and press Enter: both ends fade away. Drag the corners of its driveway on the plan, with Shift only one of them.",

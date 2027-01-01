@@ -166,6 +166,27 @@ describe("drawing", () => {
     }
   });
 
+  it("walls stick to horizontal and vertical while they are drawn, released with the modifier", () => {
+    const draw = (alone: boolean) => {
+      const session = createSession();
+      session.use("polygon");
+      session.alone(alone);
+      // a shaking hand, and the last corner only roughly below the first one
+      session.click([0, 0], [6, 0.9], [5.2, 4], [0.2, 3.3], [0, 0]);
+      return outline(session.design());
+    };
+    assert.deepStrictEqual(draw(false), [
+      [0, 4],
+      [6, 4],
+      [6, 0],
+      [0, 0],
+    ]);
+    assert.ok(draw(true)?.some(([, z]) => z === 0.9));
+    const hints = hintsFor("polygon", { placed: 1, dragging: false }, null);
+    assert.ok(hints.some(({ press }) => press === "Shift"));
+    assert.ok(!hintsFor("hose", { placed: 1, dragging: false }, null).some(({ press }) => press === "Shift"));
+  });
+
   it("unfinished and impossible shapes change nothing", () => {
     const session = createSession();
     session.use("polygon");
@@ -173,6 +194,7 @@ describe("drawing", () => {
     assert.strictEqual(session.tool().finish(), false);
     assert.strictEqual(session.tool().cancel(), true);
     assert.strictEqual(session.tool().draft(), null);
+    session.alone(true);
     session.click([0, 0], [4, 4], [4, 0], [0, 4]);
     assert.strictEqual(session.tool().finish(), false);
     assert.strictEqual(session.undo.canUndo(), false);
@@ -247,7 +269,10 @@ describe("changing", () => {
   it("slanted walls keep their angles too", () => {
     const session = createSession();
     session.use("polygon");
+    session.alone(true);
     session.click([0, 0], [6, 0], [4, 3], [0, 3], [0, 0]);
+    session.alone(false);
+    assert.deepStrictEqual(outline(session.design())?.[1], [4, 3]);
     const slopes = () => {
       const { footprint } = session.design().rooms[0] as Design["rooms"][number];
       return footprint.map(({ x, z }, index) => {

@@ -2,6 +2,7 @@
  * What the editor does to roofs, chimneys, porches and conservatories. Pure, the same rules as in commands.ts: the same
  * object back = nothing was done.
  */
+import { moveStraight } from "./straight.ts";
 import type { PlannedWall } from "../../core/geometry/walls.ts";
 import {
   crossesItself,
@@ -11,6 +12,7 @@ import {
   isInside,
   outlineArea,
   signedOutline,
+  subtract,
 } from "../../core/geometry/plane.ts";
 import type { IdGenerator } from "../../core/ids.ts";
 import { standsAgainst } from "../../core/roof/annexes.ts";
@@ -293,6 +295,8 @@ export function reshape(
   { part, id }: Grip,
   by: Point,
   rectangle: boolean,
+  /** horizontal and vertical sides beside a corner stay so */
+  straight = false,
 ): Vertex[] | null {
   const count = footprint.length;
   const index = footprint.findIndex((corner) => corner.id === id);
@@ -315,7 +319,11 @@ export function reshape(
       moves.set(at(index + 1), partOf(across)).set(at(index - 1), partOf(along));
     }
   }
-  const next = footprint.map((corner) => moved(corner, moves.get(corner) ?? { x: 0, z: 0 }));
+  const places = part === "corner" && !rectangle && straight ? moveStraight(footprint, true, index, by) : null;
+  const next = footprint.map((corner, position) => {
+    const place = places?.[position];
+    return moved(corner, place ? subtract(place, corner) : (moves.get(corner) ?? { x: 0, z: 0 }));
+  });
   return signedOutline(next) < 0 && !crossesItself(next) && outlineArea(next) > MIN_AREA ? next : null;
 }
 
