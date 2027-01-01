@@ -55,7 +55,7 @@ dollhouse/            # everything of this component lives here, repo root stays
   src/
     core/            # no DOM, no WebGL context needed — runs in node for tests
       schema/        # types + runtime validation + migrations (schemaVersion)
-      geometry/      # footprint -> walls, joins, openings, roofs, CSG
+      geometry/      # footprint -> walls, joins, openings, roofs, flat-surface cuts (2D only, no CSG)
       catalog/       # registries: textures, door types, window types, frame types, props
       build.ts       # buildScene(design, catalog) -> THREE.Group (pure, deterministic)
     theme-api/       # slot registry, theme contract, render modes, conformance suite (see "Themes")
@@ -75,7 +75,7 @@ dollhouse/            # everything of this component lives here, repo root stays
   tests/e2e/         # Playwright
 ```
 
-Dependencies (all bundled, none at runtime from CDN): `three`, `three-bvh-csg` (+ `three-mesh-bvh`), `polygon-clipping` (2D booleans), `valibot` (schema validation, tree-shakes small). Server side only: `express`. No UI framework.
+Dependencies (all bundled, none at runtime from CDN): `three`, `three-mesh-bvh` (fast raycast: picking, icon occlusion), `polygon-clipping` (2D booleans — does all cutting, see "Geometry core"), `valibot` (schema validation, tree-shakes small). Server side only: `express`. No UI framework.
 
 ### Delivery / request count
 
@@ -423,7 +423,7 @@ Editor save also writes `events.ts` (+ `.d.ts`) into project directory: `export 
 
 ## Geometry core (hard part)
 
-Principle: **solve in 2D first, CSG only where 2D cannot**.
+Principle: **everything is solved in 2D — no CSG (3D solid cutting) in v1.** A house is made of flat surfaces, and a flat surface cut by a flat surface is always a straight line, so every cut can be done as 2D polygon operation inside one plane: exact, fast on phones, clean triangles, repeatable.
 
 1. **Wall graph** — collect room edges per level, snap endpoints, detect shared/overlapping edges between rooms → single wall (inner partition) instead of two. `polygon-clipping` union of footprints gives exterior outline.
    **Shared wall rules** (two rooms touching = one physical wall with two owners; who wins is fixed here, not left to chance):
@@ -447,7 +447,15 @@ Principle: **solve in 2D first, CSG only where 2D cannot**.
    - Opening plugin then fills the empty bay with frame + glass + leaf.
    - Limit in v1: openings are rectangular. Arched/round holes would need a curved cut → not supported as real holes; themes may suggest an arch with a decorator frame (see "Themes").
 4. **Roofs** — rect/L/T footprints: analytic planes from per-edge pitch (edge marked `gable` = vertical). Arbitrary polygons: straight-skeleton (own implementation or lib, evaluate in phase 3). Overhang = offset footprint outward before plane build. Roof thickness + fascia/soffit.
-5. **CSG (`three-bvh-csg`)** — only for: clipping gable walls to roof underside, roof∩roof valleys between separate roofs, chimney through roof, roof window holes in roof planes, conservatory glass against house wall.
+5. **Cuts between flat surfaces (2D only)** — every place where one part meets another is handled inside a single plane with `polygon-clipping`:
+   - **Wall under a roof** (gable walls, walls under mono-pitch): height of roof plane is read at each top corner of the wall piece → piece extruded to those heights (slanted top from step 3). Wall crossing a ridge or valley is first split at that line so each piece sits under one plane.
+   - **Hole in a roof plane** (roof window, chimney): the object's outline is projected into the plane → subtracted as 2D hole from the plane polygon. Chimney straddling a ridge = one hole in each of the two planes.
+   - **Roof meets roof** (L- and T-shaped houses, extension roof running into main roof): for each plane of roof A, the region lying inside roof B is computed in that plane's own 2D coordinates (roof B is bounded by flat planes, so region is a polygon) and subtracted; same the other way round. What remains of both roofs meets along the valley line. Requires each roof body to be convex (true for flat, mono, gable, hip over rectangle); complex roofs are composed from several such bodies.
+   - **Lower roof against taller wall** (extension, porch, garage): roof plane polygon clipped by the wall's plan line; no cut in the wall needed.
+   - **Conservatory, porch against house wall**: placed against the wall face, their own end pieces omitted where they touch → nothing to cut.
+   - **Roof thickness, fascia, soffit**: built by offsetting plane polygons, not by cutting solids.
+   - All results are polygons → triangulated once, with clean edges and continuous UVs; deterministic.
+   - **Kept open for later — optional CSG stage:** build pipeline has one named step after this one (`postCut`) which is empty in v1. A future feature needing real solid cutting (arched/round openings, curved walls, freeform roofs) would plug in there as a separately loaded chunk, fetched only when a design uses such a feature → ordinary houses never download or run it. Not built now, only the place for it is reserved.
 6. **Glass** — separate transparent material pass; glass panels inset into frames; roof planes flagged `glass` get frame grid instead of tiles.
 7. **Ghost entities** — same geometry, shader patch (`onBeforeCompile`): alpha + desaturation ramp by distance from boundary with real house → "blurred half way" look.
 8. Output deterministic (same design → same vertex buffers) → hashable in tests. Every mesh `userData.entityId` for picking.
@@ -758,7 +766,7 @@ Bound with `keys-opus56` skill via `data-keybinding` on the button itself (short
 
 1. **Scaffold** — `package.json`, `tsconfig`, esbuild script (`*.ts`), `.nvmrc` + `.tool-versions` (both missing now — add, matching), prettier, test runners, demo html pages, storage interface + `FsStorage` + `dollhouseMiddleware.ts` run directly (`DOLLHOUSE_*` env via `--env-file`, `.env.example`), settings validation + API client, project picker (name + key) — so every later phase loads and saves through the real API.
 2. **Schema + core walls** — schema, rooms → wall graph → joins → openings holes; viewer MVP (resize, orbit, zoom) rendering fixture design.
-3. **Roofs + CSG** — roof types, overhangs, gable clipping, chimneys, roof windows, glass planes.
+3. **Roofs + flat-surface cuts** — roof types, overhangs, sloped wall tops, roof-meets-roof trimming, chimneys, roof windows, glass planes (all 2D, no CSG).
 4. **Plugins + catalog** — plugin contract, **theme engine** (slot registry, theme contract, render modes, `generic` theme, showcase fixture, conformance suite, `new-theme` scaffold — see "Themes"), doors/windows/frames, joined windows, conservatories, porches.
 5. **Site** — ground, fences, props (procedural + GLB), ghost neighbours shader.
 6. **Icons + events** — overlay, occlusion, events module generation.
@@ -772,7 +780,7 @@ Each phase ends with unit tests green + fixture project viewable in viewer throu
 ## Open questions / risks
 
 - Straight skeleton for arbitrary roof footprints — hardest algorithm; fallback: restrict v1 to rectilinear footprints + per-plane manual roofs.
-- CSG robustness on coplanar faces → mitigate with small epsilon insets and 2D-first approach.
+- No CSG in v1: each new kind of cut is own 2D code. Shapes needing real solid cutting (arched holes, curved walls, freeform roofs) are out of scope until the optional CSG stage is built (see "Geometry core" step 5).
 - Visual regression flakiness across GPUs → run screenshots only on software GL in CI.
 - Node version to pin (propose 24 LTS) — confirm.
 - External plugins by URL = executing third-party code on host page; keep opt-in flag in viewer (`allowExternalPlugins`).

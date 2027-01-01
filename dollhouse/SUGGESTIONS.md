@@ -4,16 +4,6 @@ Ordered roughly by impact. Each section: what is wrong (plain words) → what to
 
 ---
 
-## 4. CSG is used for jobs that plain 2D math does better
-
-**Problem.** CSG (cutting one 3D solid with another) is the slowest and most fragile tool in the plan, and it must run in the visitor's browser on every page load. Most listed uses do not need it:
-
-- gable wall clipped by roof: a roof plane crossing a wall is just a straight line, so the wall top is a simple 2D polygon.
-- roof window / chimney hole: a hole in a flat roof plane is a 2D hole in a 2D polygon.
-- conservatory against house wall: it is placed against the wall, nothing to cut.
-
-**Solution.** Do the above in 2D. Keep CSG only for roof-meets-roof valleys, or replace even that with plane-vs-plane polygon clipping (roof planes are flat polygons; clip each against the other's planes). Goal: `three-bvh-csg` not in `viewer.js` at all. Smaller download, faster start, far fewer "weird sliver" bugs.
-
 ## 5. Arbitrary roofs are much harder than the plan admits
 
 **Problem.** "Straight skeleton" (the math for a roof over any outline) is listed as a risk, but the plan also allows a different pitch per edge. That needs the *weighted* version, which is a research-grade problem with no solid JS library. The decision is postponed to phase 3, when schema and editor ideas are already built around it. Also missing: a lower roof ending against a taller wall (extension, porch, garage) — very common in real houses.

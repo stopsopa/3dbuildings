@@ -37,3 +37,15 @@ Each section: original problem and proposed solution, followed by the decision t
 **Solution.** Build each wall from pieces seen from above instead: the mitered plan polygon of the wall is cut along its length at every opening into "pier" pieces (full height), "below sill" and "above head" pieces. Each piece is a plan polygon extruded upward — miter comes for free, no holes, no CSG, UVs stay simple. Arched/round openings (if ever wanted) are the only case needing a real hole; leave them out of v1.
 
 **Decision (2027-01-01).** Accepted as proposed. Applied in `PLAN.md` → Geometry core → step 3 "Wall bodies and openings": wall = plan polygon cut along its length into piers / below-sill / above-head pieces, each extruded upward; miter ends kept, no holes, no CSG. Added: continuous UV across pieces, reveals, sloped tops by per-corner heights. Consequence recorded: v1 openings rectangular only.
+
+## 4. CSG is used for jobs that plain 2D math does better
+
+**Problem.** CSG (cutting one 3D solid with another) is the slowest and most fragile tool in the plan, and it must run in the visitor's browser on every page load. Most listed uses do not need it:
+
+- gable wall clipped by roof: a roof plane crossing a wall is just a straight line, so the wall top is a simple 2D polygon.
+- roof window / chimney hole: a hole in a flat roof plane is a 2D hole in a 2D polygon.
+- conservatory against house wall: it is placed against the wall, nothing to cut.
+
+**Solution.** Do the above in 2D. Keep CSG only for roof-meets-roof valleys, or replace even that with plane-vs-plane polygon clipping (roof planes are flat polygons; clip each against the other's planes). Goal: `three-bvh-csg` not in `viewer.js` at all. Smaller download, faster start, far fewer "weird sliver" bugs.
+
+**Decision (2027-01-01).** Accepted, with safeguard. No CSG in v1: `three-bvh-csg` removed from dependencies (`three-mesh-bvh` stays for raycasting). Applied in `PLAN.md` → Geometry core principle + step 5 "Cuts between flat surfaces (2D only)": wall under roof, holes in roof planes, roof meets roof, lower roof against taller wall — all as 2D polygon operations in one plane. Safeguard: empty `postCut` pipeline step reserved for optional lazily loaded CSG stage, so exotic shapes (arched holes, curved walls, freeform roofs) are not closed off. Constraint recorded: each roof body must be convex; complex roofs composed of several bodies.
