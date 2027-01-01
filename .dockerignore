@@ -1,0 +1,15 @@
+# context of dollhouse/e2e.Dockerfile. Only what the image needs, .env is mounted when it runs
+*
+!.npmrc
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!dollhouse
+dollhouse/node_modules
+dollhouse/dist
+dollhouse/projects
+dollhouse/theme-references
+dollhouse/tests/__renders__
+dollhouse/tests/__shots__
+dollhouse/tests/e2e/.artifacts
+dollhouse/tests/e2e/approved

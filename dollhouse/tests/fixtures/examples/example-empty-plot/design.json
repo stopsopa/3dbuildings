@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 0,
+  "meta": {},
+  "levels": [
+    {
+      "id": "level-1",
+      "name": "Ground floor",
+      "elevation": 0,
+      "height": 2.7
+    }
+  ],
+  "rooms": [],
+  "site": {
+    "northDeg": 0
+  }
+}

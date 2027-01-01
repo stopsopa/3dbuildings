@@ -1,0 +1,6 @@
+packages:
+  - dollhouse
+
+# install scripts are allowed only by name
+allowBuilds:
+  esbuild: true

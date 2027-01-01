@@ -1,0 +1,47 @@
+/*
+ * The real middleware with the real storage, on a free port and in a temporary directory.
+ */
+import express from "express";
+import { mkdtemp, rm } from "node:fs/promises";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { FsStorage } from "../../src/server/fs-storage.ts";
+import { dollhouseMiddleware } from "../../src/server/middleware.ts";
+import type { DollhouseSettings } from "../../src/settings/settings.ts";
+import { defaultSettings } from "../../src/settings/settings.ts";
+
+export async function withTempDir(): Promise<{ directory: string; remove: () => Promise<void> }> {
+  const directory = await mkdtemp(join(tmpdir(), "dollhouse-test-"));
+  return { directory, remove: () => rm(directory, { recursive: true, force: true }) };
+}
+
+export type TestServer = {
+  url: string;
+  directory: string;
+  storage: FsStorage;
+  settings: DollhouseSettings;
+  close: () => Promise<void>;
+};
+
+export async function startServer(options: { readOnly?: boolean } = {}): Promise<TestServer> {
+  const { directory, remove } = await withTempDir();
+  const storage = new FsStorage(directory);
+  const app = express();
+  app.use("/api", dollhouseMiddleware({ storage, ...options }));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.once("listening", () => resolve()));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+  return {
+    url,
+    directory,
+    storage,
+    settings: defaultSettings({ staticBase: "/static", apiBase: url }),
+    async close() {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+      await remove();
+    },
+  };
+}

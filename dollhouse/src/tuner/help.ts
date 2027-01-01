@@ -1,0 +1,39 @@
+/*
+ * Tooltips of the tuner, keyed by data-testid.
+ */
+import type { HelpRegistry } from "../ui/controls.ts";
+import { SHARED_HELP } from "../ui/help.ts";
+
+export const TUNER_HELP: HelpRegistry = {
+  ...SHARED_HELP,
+  "tuner-save": {
+    name: "Save now",
+    what: "Sends the last change to the server without waiting.",
+    how: "Changes are saved by themselves a second after the last one.",
+  },
+  "tuner-use-view": {
+    name: "Use current view as start",
+    what: "Visitors will see the house exactly as you see it now.",
+    how: "Turn and zoom the house, then click.",
+  },
+  "tuner-start-view": {
+    name: "Go to start view",
+    what: "Shows what a visitor sees first.",
+    how: "Click it to check the result.",
+  },
+  "tuner-azimuth": {
+    name: "Direction",
+    what: "Side of the world the camera stands on: 0 = north of the house, 90 = east.",
+    how: "Degrees, 0-360.",
+  },
+  "tuner-elevation": {
+    name: "Height of the eye",
+    what: "How high the camera looks from: 0 = eye level, 90 = straight from above.",
+    how: "Degrees, within the limits of the viewer.",
+  },
+  "tuner-distance": {
+    name: "Distance",
+    what: "How much of the picture the house fills: 1 = it just fits, smaller = closer.",
+    how: "Multiple of the size of the house, within the zoom limits.",
+  },
+};

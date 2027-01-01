@@ -1,0 +1,379 @@
+{
+  "elements": [
+    {
+      "kind": "opening",
+      "id": "opening.passage",
+      "name": "Passage without frame or leaf"
+    },
+    {
+      "kind": "door",
+      "id": "door.panel",
+      "name": "Panel door",
+      "reference": true
+    },
+    {
+      "kind": "door",
+      "id": "door.glazed",
+      "name": "Glazed door"
+    },
+    {
+      "kind": "door",
+      "id": "door.french",
+      "name": "French door"
+    },
+    {
+      "kind": "door",
+      "id": "door.sliding",
+      "name": "Sliding door"
+    },
+    {
+      "kind": "door",
+      "id": "door.garage",
+      "name": "Garage door"
+    },
+    {
+      "kind": "window",
+      "id": "window.casement",
+      "name": "Casement window",
+      "reference": true
+    },
+    {
+      "kind": "window",
+      "id": "window.fixed",
+      "name": "Fixed window"
+    },
+    {
+      "kind": "window",
+      "id": "window.sash",
+      "name": "Sash window"
+    },
+    {
+      "kind": "window",
+      "id": "window.bay-segment",
+      "name": "Bay segment"
+    },
+    {
+      "kind": "roof",
+      "id": "roof.clay-tile",
+      "name": "Clay tile",
+      "reference": true
+    },
+    {
+      "kind": "roof",
+      "id": "roof.slate",
+      "name": "Slate"
+    },
+    {
+      "kind": "roof",
+      "id": "roof.metal",
+      "name": "Metal"
+    },
+    {
+      "kind": "roof",
+      "id": "roof.flat-membrane",
+      "name": "Flat membrane"
+    },
+    {
+      "kind": "roof",
+      "id": "roof.glass",
+      "name": "Glass"
+    },
+    {
+      "kind": "frame",
+      "id": "frame.upvc-white",
+      "name": "uPVC white",
+      "reference": true
+    },
+    {
+      "kind": "frame",
+      "id": "frame.aluminium-anthracite",
+      "name": "Aluminium anthracite"
+    },
+    {
+      "kind": "frame",
+      "id": "frame.timber",
+      "name": "Timber"
+    },
+    {
+      "kind": "fence",
+      "id": "fence.timber-panel",
+      "name": "Timber panel",
+      "reference": true
+    },
+    {
+      "kind": "fence",
+      "id": "fence.picket",
+      "name": "Picket"
+    },
+    {
+      "kind": "fence",
+      "id": "fence.hedge",
+      "name": "Hedge"
+    },
+    {
+      "kind": "fence",
+      "id": "fence.wall",
+      "name": "Garden wall"
+    },
+    {
+      "kind": "ground",
+      "id": "ground.grass",
+      "name": "Grass",
+      "reference": true
+    },
+    {
+      "kind": "ground",
+      "id": "ground.concrete",
+      "name": "Concrete"
+    },
+    {
+      "kind": "ground",
+      "id": "ground.block-paving",
+      "name": "Block paving"
+    },
+    {
+      "kind": "ground",
+      "id": "ground.gravel",
+      "name": "Gravel"
+    },
+    {
+      "kind": "ground",
+      "id": "ground.water",
+      "name": "Water"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.tree",
+      "name": "Tree",
+      "reference": true
+    },
+    {
+      "kind": "prop",
+      "id": "prop.tree-conifer",
+      "name": "Conifer"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.tree-small",
+      "name": "Small tree"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.bush",
+      "name": "Bush"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.pool",
+      "name": "Pool"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.swing",
+      "name": "Swing"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.tank",
+      "name": "Fuel tank"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.shed",
+      "name": "Shed"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.car",
+      "name": "Car",
+      "reference": true
+    },
+    {
+      "kind": "prop",
+      "id": "prop.van",
+      "name": "Van"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.table",
+      "name": "Table",
+      "reference": true
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.chair",
+      "name": "Chair",
+      "reference": true
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.sofa",
+      "name": "Couch / sofa"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.armchair",
+      "name": "Armchair"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.coffee-table",
+      "name": "Coffee table"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.bed",
+      "name": "Bed"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.wardrobe",
+      "name": "Wardrobe"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.cupboard",
+      "name": "Cupboard"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.chest-of-drawers",
+      "name": "Chest of drawers"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.bedside-table",
+      "name": "Bedside table"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.kitchen-run",
+      "name": "Kitchen run",
+      "reference": true
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.kitchen-island",
+      "name": "Kitchen island"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.dining-set",
+      "name": "Dining set"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.toilet",
+      "name": "Toilet"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.bath",
+      "name": "Bath"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.shower",
+      "name": "Shower"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.washbasin",
+      "name": "Washbasin"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.tv",
+      "name": "TV"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.fireplace",
+      "name": "Fireplace"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.bookshelf",
+      "name": "Bookshelf"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.rug",
+      "name": "Carpet / rug"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.mirror",
+      "name": "Mirror"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.picture",
+      "name": "Picture",
+      "reference": true
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.wall-cupboard",
+      "name": "Wall cupboard"
+    },
+    {
+      "kind": "furniture",
+      "id": "furniture.shelf",
+      "name": "Shelf"
+    },
+    {
+      "kind": "living",
+      "id": "living.cat",
+      "name": "Cat",
+      "reference": true
+    },
+    {
+      "kind": "living",
+      "id": "living.figure",
+      "name": "Human figure for scale"
+    }
+  ],
+  "themes": [
+    {
+      "id": "generic",
+      "name": "Generic"
+    },
+    {
+      "id": "english-cottage",
+      "name": "English cottage"
+    },
+    {
+      "id": "modern-minimalist",
+      "name": "Modern minimalist"
+    },
+    {
+      "id": "scandinavian",
+      "name": "Scandinavian"
+    },
+    {
+      "id": "mediterranean",
+      "name": "Mediterranean"
+    },
+    {
+      "id": "industrial",
+      "name": "Industrial"
+    },
+    {
+      "id": "traditional-classic",
+      "name": "Traditional classic"
+    },
+    {
+      "id": "architectural-clay",
+      "name": "Architectural clay"
+    },
+    {
+      "id": "low-poly",
+      "name": "Low poly"
+    },
+    {
+      "id": "blueprint",
+      "name": "Blueprint"
+    }
+  ]
+}

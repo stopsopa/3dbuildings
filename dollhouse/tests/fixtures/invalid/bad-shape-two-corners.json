@@ -1,0 +1,34 @@
+{
+  "code": "bad-shape",
+  "level": "error",
+  "skipped": [],
+  "design": {
+    "schemaVersion": 0,
+    "levels": [
+      {
+        "id": "l1",
+        "name": "Ground",
+        "elevation": 0,
+        "height": 2.5
+      }
+    ],
+    "rooms": [
+      {
+        "id": "r",
+        "level": "l1",
+        "footprint": [
+          {
+            "id": "a1",
+            "x": 0,
+            "z": 0
+          },
+          {
+            "id": "a2",
+            "x": 1,
+            "z": 0
+          }
+        ]
+      }
+    ]
+  }
+}

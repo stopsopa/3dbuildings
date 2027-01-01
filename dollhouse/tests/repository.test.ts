@@ -1,0 +1,217 @@
+/*
+ * Rules of the repository which no compiler checks: nothing from a CDN, nothing kept in the browser, registries which
+ * match each other, modules which really run without a build.
+ */
+import assert from "node:assert";
+import { execFileSync } from "node:child_process";
+import { existsSync, globSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import type { BuildResult } from "../scripts/build.ts";
+import { build } from "../scripts/build.ts";
+import { EDITOR_HELP } from "../src/editor/help.ts";
+import { PAGE_HELP } from "../src/example/help.ts";
+import { leave, toolUrl } from "../src/example/navigation.ts";
+import { projectsPage, toolPage, viewerTourPage } from "../src/example/pages.ts";
+import { PROJECTS_HELP } from "../src/projects/help.ts";
+import { ENDPOINT_NAMES, ENDPOINTS } from "../src/settings/endpoints.ts";
+import { SLOTS } from "../src/theme-api/slots.ts";
+import { TUNER_HELP } from "../src/tuner/help.ts";
+import { KEYBINDINGS } from "../src/ui/keybindings.ts";
+import { DOLLHOUSE_VERSION } from "../src/version.ts";
+import { withTempDir } from "./helpers/server.ts";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
+const sources = (pattern: string) => globSync(pattern, { cwd: ROOT }).map((file) => ({ file, text: read(file) }));
+const plan = read("PLAN.md");
+
+describe("bundles", () => {
+  let dist: Awaited<ReturnType<typeof withTempDir>>;
+  let result: BuildResult;
+  let files: { file: string; text: string }[];
+
+  before(async () => {
+    dist = await withTempDir();
+    result = await build(dist.directory);
+    files = globSync("{public,example}/**/*.{js,css,json}", { cwd: dist.directory }).map((file) => ({
+      file,
+      text: readFileSync(join(dist.directory, file), "utf8"),
+    }));
+  });
+  after(() => dist.remove());
+
+  it("name no address outside the allow-list", () => {
+    // names of XML dialects, and links inside comments and messages. None of them is ever requested
+    const ALLOWED = /^https?:\/\/(?:www\.w3\.org\/|www\.apache\.org\/licenses\/|github\.com\/ajaxorg\/ace\/issues\/)/;
+    const pages = [projectsPage, viewerTourPage].map((page) => page({ script: "a.js", styles: "a.css" }));
+    const all = [...files, { file: "pages", text: pages.join("") }];
+    for (const { file, text } of all) {
+      for (const [url] of text.matchAll(/https?:\/\/[^\s"'`)<\\]+/g)) {
+        assert.match(url, ALLOWED, file);
+      }
+    }
+  });
+
+  it("keep nothing in the browser", () => {
+    for (const { file, text } of files) {
+      assert.doesNotMatch(
+        text,
+        /localStorage|sessionStorage|indexedDB|document\.cookie|\bcaches\.(?:open|match)/,
+        file,
+      );
+    }
+  });
+
+  it("viewer is one file without editor, tuner and help texts", () => {
+    const viewer = result.files["viewer.js"] as string;
+    assert.ok(viewer);
+    const inputs = result.inputs[viewer] as string[];
+    assert.ok(inputs.includes("src/viewer/viewer.ts"));
+    const foreign = inputs.filter((input) =>
+      /^(?:src\/(?:editor|tuner|projects|ui|example|server)|vendor)\//.test(input),
+    );
+    assert.deepStrictEqual(foreign, []);
+  });
+
+  it("every file of the manifest exists and carries a hash, only loader and manifest do not", () => {
+    for (const file of Object.values(result.files)) {
+      assert.ok(existsSync(join(dist.directory, "public", file)), file);
+      assert.match(file, /\.[A-Z0-9]{8}\.(?:js|css)$/);
+    }
+    const stable = files
+      .map(({ file }) => file)
+      .filter((file) => file.startsWith("public/") && !/\.[A-Z0-9]{8}\./.test(file))
+      .sort();
+    assert.deepStrictEqual(stable, ["public/dollhouse.js", "public/manifest.json"]);
+  });
+
+  it("node part of the package has no example app inside", () => {
+    const middleware = readFileSync(join(dist.directory, "lib/middleware.js"), "utf8");
+    assert.match(middleware, /dollhouseMiddleware/);
+    assert.doesNotMatch(middleware, /startExampleApp|restoreExamples/);
+  });
+});
+
+describe("registries cannot drift", () => {
+  it("endpoints: table of the plan names every endpoint with its method and path", () => {
+    const contract = plan.slice(plan.indexOf("### HTTP contract"), plan.indexOf("### Untrusted content"));
+    for (const name of ENDPOINT_NAMES) {
+      const { method, path } = ENDPOINTS[name];
+      const row = contract.split("\n").find((line) => line.startsWith("| `") && line.includes(`\`${name}\``));
+      assert.ok(row, `${name} is not in PLAN.md`);
+      assert.ok(
+        row.includes(method) && row.includes(path.replace(/\/assets\/\{path\}$/, "/assets/")),
+        `${name}: ${row}`,
+      );
+    }
+  });
+
+  it("help: every entry is complete and used, every used id has an entry", () => {
+    const code = sources("src/**/*.ts")
+      .filter(({ file }) => !/help\.ts$|keybindings\.ts$|\.test\.ts$/.test(file))
+      .map(({ text }) => text)
+      .join("\n");
+    const all = { ...EDITOR_HELP, ...TUNER_HELP, ...PROJECTS_HELP, ...PAGE_HELP };
+    for (const [id, { name, what, how }] of Object.entries(all)) {
+      assert.ok(name && what && how, `${id} has an empty text`);
+      assert.ok(code.includes(`"${id}"`) || /^tab-/.test(id), `help "${id}" belongs to nothing`);
+    }
+    for (const [, id] of code.matchAll(/\btestId: "([^"]+)"/g)) {
+      const ownStatus = id === "editor-status" || id === "tuner-status";
+      assert.ok(ownStatus || Object.hasOwn(all, id as string), `"${id}" has no help entry`);
+    }
+  });
+
+  it("keybindings: every one belongs to a control with help, or to a tour button to come", () => {
+    const all = { ...EDITOR_HELP, ...TUNER_HELP, ...PROJECTS_HELP, ...PAGE_HELP };
+    for (const id of Object.keys(KEYBINDINGS)) {
+      assert.ok(Object.hasOwn(all, id), `keybinding of unknown control "${id}"`);
+    }
+  });
+
+  it("slots: colours are colours, names are in the plan", () => {
+    for (const [slot, colour] of Object.entries(SLOTS)) {
+      assert.match(colour, /^#[0-9a-f]{6}$/);
+      assert.ok(plan.includes(slot.split(".").slice(0, 2).join(".")), slot);
+    }
+  });
+
+  it("version is the one of package.json, versions of node and pnpm are the same everywhere", () => {
+    const pkg = JSON.parse(read("package.json")) as { version: string; engines: { node: string } };
+    assert.strictEqual(DOLLHOUSE_VERSION, pkg.version);
+    const root = JSON.parse(read("../package.json")) as { packageManager: string; engines: { node: string } };
+    const nvmrc = read("../.nvmrc").trim();
+    assert.strictEqual(
+      read("../.tool-versions").trim(),
+      `nodejs ${nvmrc.slice(1)}\npnpm ${root.packageManager.replace("pnpm@", "")}`,
+    );
+    assert.strictEqual(root.engines.node, pkg.engines.node);
+    assert.strictEqual(pkg.engines.node, `>=${nvmrc.slice(1)}`);
+    assert.strictEqual(process.version, nvmrc);
+  });
+});
+
+describe("source rules", () => {
+  it("core has no small numbers outside tolerances.ts, no DOM, no three.js", () => {
+    for (const { file, text } of sources("src/core/**/*.ts")) {
+      if (/\.test\.ts$|tolerances\.ts$/.test(file)) {
+        continue;
+      }
+      const code = text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+      assert.doesNotMatch(code, /\b0\.00\d*[1-9]|\b\d+e-\d/, file);
+      assert.doesNotMatch(code, /\bdocument\.|\bwindow\.|from "three"/, file);
+    }
+  });
+
+  it("only the client calls fetch in components", () => {
+    for (const { file, text } of sources("src/{component,core,editor,projects,tuner,ui,viewer}/**/*.ts")) {
+      assert.doesNotMatch(text, /(?<![.\w])fetch\(/, file);
+    }
+  });
+
+  it("no title attributes, no silenced type errors, no html from strings", () => {
+    for (const { file, text } of sources("{src,tools,scripts}/**/*.ts")) {
+      assert.doesNotMatch(text, /@ts-ignore|@ts-nocheck|\.innerHTML\s*=|insertAdjacentHTML/, file);
+      assert.doesNotMatch(text, /setAttribute\("title"|\btitle:\s*["`]/, file);
+    }
+  });
+
+  it("server and core modules run in plain node", () => {
+    const entries = [
+      "dollhouseMiddleware.ts",
+      "src/core/build.ts",
+      "src/client/client.ts",
+      "src/core/interior/index.ts",
+    ];
+    const code = entries.map((entry) => `await import(${JSON.stringify(`file://${join(ROOT, entry)}`)});`).join("\n");
+    execFileSync(process.execPath, ["--input-type=module", "-e", code]);
+  });
+});
+
+describe("example app pages", () => {
+  const files = { script: "page.js", styles: "page.css" };
+
+  it("project in the address is escaped", () => {
+    const html = toolPage(files, "editor", `"><script>alert(1)</script>`);
+    assert.doesNotMatch(html, /<script>alert/);
+  });
+
+  it("tabs keep the project", () => {
+    assert.strictEqual(toolUrl("tuner", "oak-lane"), "/tuner?project=oak-lane");
+    assert.strictEqual(toolUrl("tuner", null), "/tuner");
+  });
+
+  it("leaving waits for the pending save", async () => {
+    const steps: string[] = [];
+    const flush = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      steps.push("saved");
+      return true;
+    };
+    await leave({ flush }, "/viewer", (url) => steps.push(url));
+    assert.deepStrictEqual(steps, ["saved", "/viewer"]);
+  });
+});

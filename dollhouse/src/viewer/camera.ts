@@ -1,0 +1,127 @@
+/*
+ * Camera maths of the viewer, pure: where the camera stands for a view, how gestures and keys change the view.
+ * A view is stored as angles around the house and a distance relative to its size (1 = the house just fits), so the same
+ * numbers frame any house in any container.
+ */
+import type { Bounds, Vec3 } from "../core/parts.ts";
+import type { ResolvedConfig } from "../core/schema/types.ts";
+
+export type View = ResolvedConfig["view"];
+export type Limits = ResolvedConfig["limits"];
+export type Camera = { position: Vec3; target: Vec3; fovDeg: number; aspect: number; near: number; far: number };
+
+export const FOV_DEG = 35;
+/** free margin around the house */
+const PADDING = 0.08;
+/** used when there is nothing to look at yet (empty plot) */
+const EMPTY_BOUNDS: Bounds = { min: [-5, 0, -5], max: [5, 3, 5] };
+/** dragging across the whole width turns the house by this much */
+const DEGREES_PER_WIDTH = 270;
+const DEGREES_PER_HEIGHT = 120;
+const KEY_TURN_DEG = 10;
+const KEY_ZOOM = 1.15;
+const WHEEL_ZOOM_PER_PIXEL = 1.0015;
+
+const radians = (degrees: number) => (degrees * Math.PI) / 180;
+const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+
+export function clampView(view: View, limits: Limits): View {
+  return {
+    azimuthDeg: ((view.azimuthDeg % 360) + 360) % 360,
+    elevationDeg: clamp(view.elevationDeg, limits.elevationDeg.min, limits.elevationDeg.max),
+    distance: clamp(view.distance, limits.zoom.min, limits.zoom.max),
+  };
+}
+
+/**
+ * The house is framed by the sphere around it: whatever side is seen it stays inside the picture, and the distance does
+ * not change while the camera goes round.
+ */
+export function cameraFor(view: View, bounds: Bounds | null, northDeg: number, aspect: number): Camera {
+  const { min, max } = bounds ?? EMPTY_BOUNDS;
+  const target: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+  const radius = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2;
+  const halfVertical = radians(FOV_DEG) / 2;
+  const halfHorizontal = Math.atan(Math.tan(halfVertical) * aspect);
+  const fitting = (radius * (1 + PADDING)) / Math.sin(Math.min(halfVertical, halfHorizontal));
+  const distance = fitting * view.distance;
+  // compass angle on the plan: 0 = north, clockwise. North itself is turned by northDeg from the top of the plan (-z)
+  const azimuth = radians(view.azimuthDeg + northDeg);
+  const elevation = radians(view.elevationDeg);
+  const flat = Math.cos(elevation) * distance;
+  return {
+    position: [
+      target[0] + Math.sin(azimuth) * flat,
+      target[1] + Math.sin(elevation) * distance,
+      target[2] - Math.cos(azimuth) * flat,
+    ],
+    target,
+    fovDeg: FOV_DEG,
+    aspect,
+    near: Math.max(distance - radius * 2, distance / 100),
+    far: distance + radius * 4,
+  };
+}
+
+/** pointer moved by this many pixels: the side of the house under the finger follows it */
+export function dragView(view: View, dx: number, dy: number, size: { width: number; height: number }): View {
+  return {
+    ...view,
+    azimuthDeg: view.azimuthDeg + (dx / size.width) * DEGREES_PER_WIDTH,
+    elevationDeg: view.elevationDeg + (dy / size.height) * DEGREES_PER_HEIGHT,
+  };
+}
+
+/** factor above 1 = closer */
+export function zoomView(view: View, factor: number): View {
+  return { ...view, distance: view.distance / factor };
+}
+
+export function wheelZoomFactor(deltaY: number): number {
+  return WHEEL_ZOOM_PER_PIXEL ** -deltaY;
+}
+
+/** null: the viewer does not use this key, the page gets it */
+export function keyView(view: View, key: string, start: View): View | null {
+  switch (key) {
+    case "ArrowLeft":
+      return { ...view, azimuthDeg: view.azimuthDeg - KEY_TURN_DEG };
+    case "ArrowRight":
+      return { ...view, azimuthDeg: view.azimuthDeg + KEY_TURN_DEG };
+    case "ArrowUp":
+      return { ...view, elevationDeg: view.elevationDeg + KEY_TURN_DEG };
+    case "ArrowDown":
+      return { ...view, elevationDeg: view.elevationDeg - KEY_TURN_DEG };
+    case "+":
+    case "=":
+      return zoomView(view, KEY_ZOOM);
+    case "-":
+      return zoomView(view, 1 / KEY_ZOOM);
+    case "Home":
+      return start;
+    default:
+      return null;
+  }
+}
+
+/** point of the scene -> position in the picture, -1..1 on both axes when it is inside. For framing tests and tools */
+export function project(camera: Camera, point: Vec3): { x: number; y: number; depth: number } {
+  const subtract = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a: Vec3, b: Vec3): Vec3 => [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+  const normalize = (a: Vec3): Vec3 => {
+    const length = Math.hypot(...a);
+    return [a[0] / length, a[1] / length, a[2] / length];
+  };
+  const forward = normalize(subtract(camera.target, camera.position));
+  const right = normalize(cross(forward, [0, 1, 0]));
+  const up = cross(right, forward);
+  const offset = subtract(point, camera.position);
+  const depth = dot(offset, forward);
+  const scale = Math.tan(radians(camera.fovDeg) / 2) * depth;
+  return { x: dot(offset, right) / (scale * camera.aspect), y: dot(offset, up) / scale, depth };
+}

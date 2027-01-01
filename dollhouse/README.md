@@ -1,0 +1,38 @@
+# dollhouse
+
+Interactive 3D house as web components: viewer for public pages, editor and tuner for an admin panel, express middleware
+for storage. Plan and decisions: [PLAN.md](PLAN.md). State: stage 0 (walking skeleton, houses are boxes).
+
+```sh
+asdf install        # node and pnpm from .tool-versions
+pnpm install
+pnpm run dev        # example app, prints its addresses
+pnpm run verify     # types, format, tests, build
+pnpm run e2e        # real browser, in Docker. Without Docker: pnpm run e2e --native
+```
+
+Everything runs from the root of the repository and reads `.env` there:
+
+| variable | required | meaning |
+| --- | --- | --- |
+| `DOLLHOUSE_PROJECTS_DIR` | yes | directory with one subdirectory per project |
+| `DOLLHOUSE_HOST` | no | bind address, `127.0.0.1` |
+| `DOLLHOUSE_PORT` | no | port, `4438` |
+
+The same commands, and more, are in the `xx` menu of the repository.
+
+## Events
+
+`dollhouse:error` (cannot do what was asked) and `dollhouse:warning` (coped, but somebody should know) carry
+`{code, message, details?}`.
+
+| event | code | meaning |
+| --- | --- | --- |
+| error | `bad-settings` | settings or mount parameters are missing or wrong, message lists all of them |
+| error | `no-settings` | settings file could not be loaded |
+| error | `no-project` | project does not exist |
+| error | `unreachable` | server cannot be reached |
+| error | `unsupported-browser` | no WebGL 2 |
+| error | `unexpected` | anything else |
+| warning | `building-problems` | affected parts of the house are left out |
+| warning | `bad-config` | `config.json` is not valid, defaults are used |

@@ -1,0 +1,75 @@
+# Checks of dollhouse/: fast node-only job first, real browser in the e2e container second.
+# Every step calls the same package script which is used locally.
+name: dollhouse
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      # version comes from packageManager in package.json
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Verify
+        run: |
+          set -o pipefail
+          pnpm run verify | tee verify.log
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '```'
+            grep -E '(ℹ|#) (tests|pass|fail|duration)|[│├┌└]' verify.log || echo 'no results'
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+  e2e:
+    needs: verify
+    # ARM like the laptops approved pictures are made on: another processor draws slightly different pixels
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # version comes from packageManager in package.json
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: E2E in the container
+        run: pnpm run e2e
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: e2e-report
+          path: dollhouse/tests/e2e/.artifacts/
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+  deep:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # version comes from packageManager in package.json
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run test:deep

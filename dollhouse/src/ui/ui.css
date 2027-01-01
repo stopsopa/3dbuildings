@@ -1,0 +1,95 @@
+/*
+ * Look shared by editor, tuner and project list. gcp-css styles nothing without its class, which the components put on
+ * their own root, and popover.css works only on [data-popover], so nothing leaks to the host page.
+ */
+@import "../../vendor/gcp-css/gcp-css.css";
+@import "../../vendor/popover/popover.css";
+@import "../../vendor/popover/toast.css";
+
+.dh-editor,
+.dh-tuner,
+.dh-projects {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 100%;
+  font: 14px/1.5 var(--dollhouse-font, system-ui, sans-serif);
+  color: #202124;
+  --gcp-css-primary: var(--dollhouse-accent, #1a73e8);
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  .dh-workspace.dh-projects {
+    overflow: auto;
+  }
+
+  .dh-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 16px;
+    border-bottom: 1px solid #dadce0;
+  }
+
+  .dh-spacer {
+    flex: 1;
+  }
+
+  .dh-status {
+    color: #5f6368;
+
+    &[data-state="failed"],
+    &[data-state="conflict"] {
+      color: #b3261e;
+    }
+  }
+
+  .dh-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .dh-error {
+    margin: 16px;
+    padding: 12px 16px;
+    white-space: pre-wrap;
+    background: #fce8e6;
+    color: #a50e0e;
+  }
+
+  .keybinding-wrap {
+    display: inline-flex;
+  }
+
+  .keybinding-tip {
+    border: 0;
+    border-radius: 4px;
+    padding: 2px 8px;
+    background: #3c4043;
+    color: #fff;
+    font-size: 12px;
+    --popover-offset: 2px;
+  }
+
+  .dh-tip {
+    font-size: 13px;
+  }
+
+  .dh-popconfirm {
+    padding: 12px 16px;
+    border: 1px solid #dadce0;
+    border-radius: 8px;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.15);
+    max-width: 320px;
+
+    p {
+      margin: 0 0 12px;
+    }
+  }
+}

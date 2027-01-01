@@ -1,0 +1,67 @@
+/* Editor: raw design on the left, live house on the right. */
+@import "../ui/ui.css";
+
+.dh-editor {
+  & > .dh-workspace {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  .dh-panes {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .dh-source {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-right: 1px solid #dadce0;
+  }
+
+  .dh-code {
+    flex: 1;
+    overflow: auto;
+    min-height: 0;
+  }
+
+  .dh-findings {
+    flex: none;
+    max-height: 30%;
+    margin: 0;
+    padding: 8px 16px 8px 32px;
+    overflow: auto;
+    border-top: 1px solid #dadce0;
+    font:
+      13px/1.5 ui-monospace,
+      monospace;
+
+    &:empty {
+      display: none;
+    }
+
+    [data-level="error"] {
+      color: #b3261e;
+    }
+
+    [data-level="problem"] {
+      color: #8a5a00;
+    }
+  }
+
+  .dh-preview {
+    position: relative;
+    min-height: 0;
+    background: #eef1f4;
+  }
+
+  @media (max-width: 800px) {
+    .dh-panes {
+      grid-template-columns: none;
+      grid-template-rows: 1fr 1fr;
+    }
+  }
+}

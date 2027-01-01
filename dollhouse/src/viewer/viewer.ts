@@ -1,0 +1,313 @@
+/*
+ * <dollhouse-viewer> / createDollhouseViewer(): the public, read-only component.
+ *
+ * 1. settings are validated, then manifest, design and config are loaded (or given inline)
+ * 2. the picture of the project (poster) is shown until the first real frame
+ * 3. design is built once (core), handed to the render backend, drawn only when something changed
+ * 4. pointer, wheel and keys change the view through the pure functions of camera.ts
+ */
+import { createClient, loadSettings } from "../client/client.ts";
+import { createBase, startComponent } from "../component/base.ts";
+import type { EventListenerFn } from "../component/base.ts";
+import { defineElement } from "../component/element.ts";
+import type { MountOptions } from "../component/element.ts";
+import type { Environment, Size } from "../component/environment.ts";
+import { browserEnvironment } from "../component/environment.ts";
+import type { SceneDescription } from "../core/build.ts";
+import { buildScene } from "../core/build.ts";
+import { PREVIEW_ASSET } from "../core/manifest.ts";
+import { resolveConfig } from "../core/schema/config-layers.ts";
+import type { Config, ConfigLayer, ResolvedConfig } from "../core/schema/types.ts";
+import { validateConfig, validateConfigLayer } from "../core/schema/validate.ts";
+import type { DollhouseSettings } from "../settings/settings.ts";
+import { validateSettings } from "../settings/settings.ts";
+import type { View } from "./camera.ts";
+import { cameraFor, clampView, dragView, keyView, wheelZoomFactor, zoomView } from "./camera.ts";
+import type { CreateBackend } from "./render-backend.ts";
+import { injectViewerStyles } from "./styles.ts";
+import { createThreeBackend } from "./three-backend.ts";
+
+export { DOLLHOUSE_VERSION } from "../version.ts";
+
+export type ViewerOptions = MountOptions & {
+  /** last config layer */
+  config?: ConfigLayer;
+  /** the house itself instead of a project key: nothing is loaded */
+  design?: unknown;
+  /** false: no picture of the project before the first frame */
+  poster?: boolean;
+  /** tests only: how the component sees the browser and how it draws */
+  environment?: Environment;
+  createBackend?: CreateBackend;
+};
+
+const MAX_PIXEL_RATIO = 2;
+
+function describe(name: string | null, scene: SceneDescription): string {
+  const levels = new Set(scene.parts.map(({ level }) => level)).size;
+  const rooms = new Set(scene.parts.map(({ entityId }) => entityId)).size;
+  return `${name ?? "House"}: 3D view, ${levels} ${levels === 1 ? "level" : "levels"}, ${rooms} ${rooms === 1 ? "room" : "rooms"}`;
+}
+
+export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
+  const environment = options.environment ?? browserEnvironment;
+  injectViewerStyles();
+  const adopted = el.querySelector<HTMLImageElement>(":scope > img");
+  const base = createBase(el, "viewer");
+  const canvas = document.createElement("canvas");
+  canvas.className = "dh-canvas";
+  canvas.dataset["testid"] = "viewer-canvas";
+  canvas.tabIndex = 0;
+  canvas.setAttribute("role", "img");
+
+  let settings: DollhouseSettings = {};
+  let projectConfig: Config | null = null;
+  let overrides: ConfigLayer = options.config ?? {};
+  let config: ResolvedConfig = resolveConfig();
+  let scene: SceneDescription = { parts: [], bounds: null, northDeg: 0, problems: [] };
+  let view: View = config.view;
+  let size: Size = { width: 0, height: 0 };
+  let visible = true;
+  let poster: HTMLImageElement | null = null;
+  let name: string | null = null;
+  let backend: ReturnType<CreateBackend> | null = null;
+  let cancelFrame: (() => void) | null = null;
+
+  function draw(): void {
+    cancelFrame = null;
+    if (!backend || !visible || size.width === 0 || size.height === 0) {
+      return;
+    }
+    backend.render(cameraFor(view, scene.bounds, scene.northDeg, size.width / size.height));
+    poster?.remove();
+    poster = null;
+  }
+
+  function requestDraw(): void {
+    if (!cancelFrame && backend && visible) {
+      cancelFrame = environment.nextFrame(draw);
+    }
+  }
+
+  function changeView(next: View): void {
+    view = clampView(next, config.limits);
+    requestDraw();
+  }
+
+  function applyConfig(): void {
+    config = resolveConfig(settings.defaults, projectConfig, overrides);
+    // keeps the view inside the new limits
+    changeView(view);
+  }
+
+  function showScene(design: unknown): void {
+    scene = buildScene(design);
+    canvas.setAttribute("aria-label", describe(name, scene));
+    backend?.setParts(scene.parts);
+    if (scene.problems.length > 0) {
+      base.emit("warning", {
+        code: "building-problems",
+        message: `${scene.problems.length} building problem(s), affected parts are left out`,
+        details: scene.problems,
+      });
+    }
+    requestDraw();
+  }
+
+  function showPoster(image: HTMLImageElement): void {
+    image.classList.add("dh-poster");
+    image.alt = "";
+    image.addEventListener("error", () => image.remove());
+    poster = image;
+    el.append(image);
+  }
+
+  function bindPointer(): void {
+    const { signal } = base;
+    const pointers = new Map<number, { x: number; y: number }>();
+    const spread = () => {
+      const [a, b] = [...pointers.values()];
+      return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+    };
+    canvas.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (event.button === 0) {
+          pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+          canvas.setPointerCapture?.(event.pointerId);
+        }
+      },
+      { signal },
+    );
+    canvas.addEventListener(
+      "pointermove",
+      (event) => {
+        const before = pointers.get(event.pointerId);
+        if (!before) {
+          return;
+        }
+        const distance = spread();
+        pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (pointers.size === 1 && size.width > 0) {
+          changeView(dragView(view, event.clientX - before.x, event.clientY - before.y, size));
+        } else if (distance > 0 && spread() > 0) {
+          changeView(zoomView(view, spread() / distance));
+        }
+      },
+      { signal },
+    );
+    for (const type of ["pointerup", "pointercancel"] as const) {
+      canvas.addEventListener(type, (event) => pointers.delete(event.pointerId), { signal });
+    }
+    canvas.addEventListener(
+      "wheel",
+      (event) => {
+        event.preventDefault();
+        changeView(zoomView(view, wheelZoomFactor(event.deltaY)));
+      },
+      { signal, passive: false },
+    );
+    canvas.addEventListener(
+      "keydown",
+      (event) => {
+        const next = event.ctrlKey || event.metaKey || event.altKey ? null : keyView(view, event.key, config.view);
+        if (next) {
+          event.preventDefault();
+          changeView(next);
+        }
+      },
+      { signal },
+    );
+    // three.js rebuilds its GPU resources by itself, only the picture is missing
+    canvas.addEventListener("webglcontextrestored", requestDraw, { signal });
+  }
+
+  async function load(): Promise<unknown> {
+    if (options.design !== undefined) {
+      return options.design;
+    }
+    const key = options.projectKey as string;
+    const client = createClient(settings, base.signal);
+    const loadingManifest = client.readManifest(key).then((manifest) => {
+      name = manifest.name;
+      const preview = manifest.assets[PREVIEW_ASSET];
+      if (preview && !poster && options.poster !== false && !base.destroyed()) {
+        const image = document.createElement("img");
+        image.src = client.assetUrl(key, preview.file);
+        showPoster(image);
+      }
+    });
+    const [design, loadedConfig] = await Promise.all([client.readDesign(key), client.readConfig(key), loadingManifest]);
+    if (loadedConfig) {
+      const validated = validateConfig(loadedConfig.data);
+      if (validated.ok) {
+        projectConfig = validated.value;
+      } else {
+        // a house in default presentation is better than no house
+        base.emit("warning", {
+          code: "bad-config",
+          message: "config.json is not valid, defaults are used",
+          details: validated.findings,
+        });
+      }
+    }
+    return design.data;
+  }
+
+  const ready = startComponent(base, async () => {
+    if (adopted && options.poster !== false) {
+      showPoster(adopted);
+    } else {
+      adopted?.remove();
+    }
+    const loadedSettings = await loadSettings(options.settings);
+    settings = validateSettings("viewer", loadedSettings, {
+      projectKey: options.projectKey,
+      inlineDesign: options.design !== undefined,
+    });
+    const design = await load();
+    if (base.destroyed()) {
+      return;
+    }
+    backend = (options.createBackend ?? createThreeBackend)(canvas);
+    el.prepend(canvas);
+    bindPointer();
+    showScene(design);
+    applyConfig();
+    changeView(config.view);
+    base.onDestroy(
+      environment.observeSize(el, (next) => {
+        size = next;
+        if (backend && size.width > 0 && size.height > 0) {
+          backend.setSize(size.width, size.height, Math.min(environment.pixelRatio(), MAX_PIXEL_RATIO));
+          // changing the size clears the canvas: draw in the same frame, otherwise it blinks
+          cancelFrame?.();
+          draw();
+        }
+      }),
+    );
+    base.onDestroy(
+      environment.observeVisible(el, (next) => {
+        visible = next;
+        requestDraw();
+      }),
+    );
+  });
+
+  base.onDestroy(() => {
+    cancelFrame?.();
+    backend?.dispose();
+    backend = null;
+  });
+
+  const listeners = new Map<EventListenerFn, EventListenerFn>();
+
+  return {
+    ready,
+    /** events of icons, by name given in the design */
+    on(eventName: string, fn: EventListenerFn): void {
+      const filtered: EventListenerFn = (event) => {
+        if (event.detail.event === eventName) {
+          fn(event);
+        }
+      };
+      listeners.set(fn, filtered);
+      base.on("event", filtered);
+    },
+    off(_eventName: string, fn: EventListenerFn): void {
+      const filtered = listeners.get(fn);
+      if (filtered) {
+        base.off("event", filtered);
+        listeners.delete(fn);
+      }
+    },
+    getView: (): View => ({ ...view }),
+    setView(next: Partial<View>): void {
+      changeView({ ...view, ...next });
+    },
+    getConfig: (): ResolvedConfig => structuredClone(config),
+    /** changes the last config layer. Throws when a field is wrong */
+    setConfig(partial: ConfigLayer): void {
+      const validated = validateConfigLayer(partial);
+      if (!validated.ok) {
+        throw new Error(
+          `setConfig: ${validated.findings.map(({ path, message }) => `${path}: ${message}`).join("; ")}`,
+        );
+      }
+      overrides = validated.value;
+      applyConfig();
+    },
+    /** internal: live preview of the editor. Camera stays where it is */
+    setDesign: showScene,
+    destroy: () => base.destroy(),
+  };
+}
+
+export type DollhouseViewer = ReturnType<typeof createDollhouseViewer>;
+
+/** what the element offers directly. Table "Viewer API" in PLAN.md is compared with it by a test */
+export const VIEWER_METHODS = ["on", "off", "getView", "setView", "getConfig", "setConfig"] as const;
+
+export function defineDollhouseViewer(): void {
+  defineElement<ViewerOptions, DollhouseViewer>("dollhouse-viewer", createDollhouseViewer, VIEWER_METHODS);
+}

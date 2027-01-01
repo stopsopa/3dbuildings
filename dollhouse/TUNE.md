@@ -149,8 +149,8 @@ In order of effort.
 ## 4. After upgrading three.js — checklist
 
 1. Read the three.js migration notes for every version skipped; search them for "shader", "chunk", "transparent", "sorting", "alpha".
-2. `npm run verify` — the ghost insertion test (2.5) fails first if program text changed.
-3. `npm run renders` and compare pictures of the showcase project: neighbour fade, windows from all 8 directions.
+2. `pnpm run verify` — the ghost insertion test (2.5) fails first if program text changed.
+3. `pnpm run renders` and compare pictures of the showcase project: neighbour fade, windows from all 8 directions.
 4. `xx e2e` (headed) on tour pages 09 (garden with neighbour), 15 (light and glass), 17 (styles): watch one full turn in each theme.
 5. Console must show no `dollhouse:warning` about ghost fallback.
 6. If the ghost test fails and fixing the search lines takes more than a few minutes: that is the moment to do the proper fix 2.6 (1) instead of patching the patch.

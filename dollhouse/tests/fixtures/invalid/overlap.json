@@ -1,0 +1,72 @@
+{
+  "code": "rooms-overlap",
+  "level": "problem",
+  "skipped": [
+    "clash"
+  ],
+  "design": {
+    "schemaVersion": 0,
+    "levels": [
+      {
+        "id": "l1",
+        "name": "Ground",
+        "elevation": 0,
+        "height": 2.5
+      }
+    ],
+    "rooms": [
+      {
+        "id": "good",
+        "level": "l1",
+        "footprint": [
+          {
+            "id": "a1",
+            "x": 0,
+            "z": 0
+          },
+          {
+            "id": "a2",
+            "x": 0,
+            "z": 3
+          },
+          {
+            "id": "a3",
+            "x": 4,
+            "z": 3
+          },
+          {
+            "id": "a4",
+            "x": 4,
+            "z": 0
+          }
+        ]
+      },
+      {
+        "id": "clash",
+        "level": "l1",
+        "footprint": [
+          {
+            "id": "b1",
+            "x": 2,
+            "z": 1
+          },
+          {
+            "id": "b2",
+            "x": 2,
+            "z": 4
+          },
+          {
+            "id": "b3",
+            "x": 6,
+            "z": 4
+          },
+          {
+            "id": "b4",
+            "x": 6,
+            "z": 1
+          }
+        ]
+      }
+    ]
+  }
+}

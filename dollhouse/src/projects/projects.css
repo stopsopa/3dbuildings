@@ -1,0 +1,96 @@
+/* Project list and switcher. */
+@import "../ui/ui.css";
+
+.dh-projects {
+  .dh-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+    margin: 0;
+    padding: 16px;
+    list-style: none;
+  }
+
+  .dh-card {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid #dadce0;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #fff;
+  }
+
+  .dh-picture {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    background: #eef1f4;
+  }
+
+  .dh-card-text {
+    flex: 1;
+    padding: 12px 16px;
+    overflow-wrap: anywhere;
+
+    strong {
+      display: block;
+      font-size: 16px;
+    }
+
+    small {
+      color: #5f6368;
+    }
+  }
+
+  .dh-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 0 12px 12px;
+  }
+
+  .dh-form {
+    display: grid;
+    padding-top: 8px;
+  }
+
+  .dh-going {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 16px;
+    margin: 0 0 20px;
+
+    dd {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .dh-options {
+    min-width: 280px;
+    max-height: 320px;
+    margin: 0;
+    padding: 4px;
+    overflow: auto;
+    list-style: none;
+    border: 1px solid #dadce0;
+    border-radius: 4px;
+    --popover-offset: 2px;
+
+    li {
+      padding: 6px 12px;
+      cursor: pointer;
+
+      &:hover,
+      &[aria-selected="true"] {
+        background: #e8f0fe;
+      }
+    }
+  }
+
+  &.dh-switcher {
+    width: 260px;
+    height: auto;
+    --gcp-css-field-gap: 0px;
+  }
+}

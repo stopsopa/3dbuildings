@@ -1,0 +1,38 @@
+{
+  "name": "dollhouse",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Interactive 3D house: viewer, editor and tuner as embeddable web components",
+  "type": "module",
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "exports": {
+    "./viewer": "./dist/lib/viewer.js",
+    "./editor": "./dist/lib/editor.js",
+    "./tuner": "./dist/lib/tuner.js",
+    "./projects": "./dist/lib/projects.js",
+    "./middleware": "./dist/lib/middleware.js",
+    "./styles/*.css": "./dist/lib/*.css"
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "express": "5.3.0",
+    "polygon-clipping": "0.15.7",
+    "three": "0.188.0",
+    "three-mesh-bvh": "0.10.1",
+    "valibot": "1.6.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/express": "5.0.6",
+    "@types/node": "26.6.12",
+    "@types/three": "0.188.0",
+    "esbuild": "0.28.2",
+    "happy-dom": "21.0.4",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2"
+  }
+}

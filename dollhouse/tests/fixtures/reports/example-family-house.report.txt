@@ -1,0 +1,9 @@
+TOTAL entities 8 | triangles 96 | draw groups 1 | area 628.40 m2 | volume 367.20 m3
+room room-1 | slot wall.exterior.primary | level level-1 | box 0.00 0.00 0.00 .. 6.00 2.70 5.00 | area 119.40 m2 | volume 81.00 m3 | triangles 12 | watertight yes | #d7686693
+room room-2 | slot wall.exterior.primary | level level-1 | box 6.00 0.00 0.00 .. 10.00 2.70 5.00 | area 88.60 m2 | volume 54.00 m3 | triangles 12 | watertight yes | #a10ef630
+room room-3 | slot wall.exterior.primary | level level-1 | box 0.00 0.00 5.00 .. 3.00 2.70 9.00 | area 61.80 m2 | volume 32.40 m3 | triangles 12 | watertight yes | #765e5392
+room room-4 | slot wall.exterior.primary | level level-1 | box 3.00 0.00 5.00 .. 6.00 2.70 9.00 | area 61.80 m2 | volume 32.40 m3 | triangles 12 | watertight yes | #a03d6740
+room room-5 | slot wall.exterior.primary | level level-2 | box 0.00 2.70 0.00 .. 5.00 5.40 5.00 | area 104.00 m2 | volume 67.50 m3 | triangles 12 | watertight yes | #fe800332
+room room-6 | slot wall.exterior.primary | level level-2 | box 5.00 2.70 0.00 .. 7.00 5.40 5.00 | area 57.80 m2 | volume 27.00 m3 | triangles 12 | watertight yes | #2321e345
+room room-7 | slot wall.exterior.primary | level level-2 | box 7.00 2.70 0.00 .. 10.00 5.40 5.00 | area 73.20 m2 | volume 40.50 m3 | triangles 12 | watertight yes | #05101440
+room room-8 | slot wall.exterior.primary | level level-2 | box 0.00 2.70 5.00 .. 3.00 5.40 9.00 | area 61.80 m2 | volume 32.40 m3 | triangles 12 | watertight yes | #ae27570e

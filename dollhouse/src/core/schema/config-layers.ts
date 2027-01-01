@@ -1,0 +1,38 @@
+/*
+ * Config layers: every value of config.json may come from several places, later wins, merged per field.
+ * Order: built-in defaults -> settings.defaults -> project config.json -> mount-time overrides.
+ * (theme and breakpoint layers join with their stages)
+ */
+import type { Config, ConfigLayer, ResolvedConfig } from "./types.ts";
+
+export const DEFAULT_CONFIG: ResolvedConfig = {
+  view: { azimuthDeg: 145, elevationDeg: 25, distance: 1 },
+  limits: { zoom: { min: 0.4, max: 3 }, elevationDeg: { min: 2, max: 88 } },
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function mergeDeep(base: Record<string, unknown>, over: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(over)) {
+    if (value === undefined) {
+      continue;
+    }
+    const current = out[key];
+    out[key] = isRecord(current) && isRecord(value) ? mergeDeep(current, value) : value;
+  }
+  return out;
+}
+
+export function resolveConfig(...layers: (ConfigLayer | Config | null | undefined)[]): ResolvedConfig {
+  const merged = layers.reduce<Record<string, unknown>>((sum, layer) => {
+    if (layer) {
+      const { schemaVersion: _version, ...fields } = layer as Config;
+      return mergeDeep(sum, fields);
+    }
+    return sum;
+  }, DEFAULT_CONFIG);
+  return merged as ResolvedConfig;
+}

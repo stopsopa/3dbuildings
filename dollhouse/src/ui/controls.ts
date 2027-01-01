@@ -1,0 +1,249 @@
+/*
+ * Controls of the admin UI. Every control is created with a data-testid, and its tooltip (name, what, how) and shortcut
+ * come from the registries under that id. A control without a help entry throws, so "every element has a tooltip" is
+ * enforced in every test which mounts the component.
+ *
+ * Everything (tooltips, confirmations, modals, toasts) lives inside the root of the component and leaves with it.
+ */
+import "../../vendor/popover/modal.js";
+import type { ModalElement } from "../../vendor/popover/modal.js";
+import "../../vendor/popover/popover.js";
+import "../../vendor/popover/toast.js";
+import type { ToasterElement } from "../../vendor/popover/toast.js";
+import { closePopover, h, openPopover } from "./dom.ts";
+import { keybindingOf } from "./keybindings.ts";
+
+export type Help = { name: string; what: string; how: string };
+export type HelpRegistry = Record<string, Help>;
+
+/** ids of popovers must be unique on the whole page, and every bundle on it has its own copy of this counter */
+const COPY = crypto.randomUUID().slice(0, 8);
+let lastId = 0;
+function uniqueId(prefix: string): string {
+  lastId += 1;
+  return `dh-${prefix}-${COPY}-${lastId}`;
+}
+
+type ButtonOptions = {
+  testId: string;
+  label: string;
+  onClick: (button: HTMLButtonElement) => void;
+  secondary?: boolean;
+  danger?: boolean;
+  /** tells apart the same button of many rows: added to data-testid after a colon */
+  row?: string;
+};
+
+type FieldOptions = {
+  testId: string;
+  label: string;
+  type?: "text" | "number";
+  min?: number;
+  max?: number;
+  step?: number;
+  maxLength?: number;
+  helper?: string;
+};
+
+export type Field = {
+  element: HTMLElement;
+  input: HTMLInputElement;
+  /** null = no error */
+  setError(message: string | null): void;
+};
+
+export type Ui = ReturnType<typeof createUi>;
+
+export function createUi(root: HTMLElement, help: HelpRegistry) {
+  // one element per tooltip text, shared by all rows which use it
+  const tips = new Map<string, string>();
+  const toaster = document.createElement("popover-toaster") as ToasterElement;
+  root.append(toaster);
+
+  function tooltip(testId: string): string {
+    const known = tips.get(testId);
+    if (known) {
+      return known;
+    }
+    const entry = help[testId];
+    if (!entry) {
+      throw new Error(`no help entry for data-testid "${testId}"`);
+    }
+    const id = uniqueId("tip");
+    root.append(
+      h(
+        "div",
+        { id, popover: "hint", "data-popover": true, class: "bottom gcp-popover-card dh-tip" },
+        h("strong", {}, entry.name),
+        h("div", {}, entry.what),
+        h("div", {}, entry.how),
+      ),
+    );
+    tips.set(testId, id);
+    return id;
+  }
+
+  /** shortcut shown on hover. The tip stands beside the button, so it leaves together with it */
+  function withKeybinding(button: HTMLButtonElement | HTMLAnchorElement, testId: string): HTMLElement {
+    const keybinding = keybindingOf(testId);
+    if (!keybinding) {
+      return button;
+    }
+    button.setAttribute("data-keybinding", keybinding);
+    const id = uniqueId("key");
+    const wrap = h(
+      "span",
+      { class: "keybinding-wrap", popovertarget: id, popovertargetaction: "hide", "data-popover-hover": true },
+      button,
+    );
+    // manual: it has to stand next to the tooltip, two hints would close each other
+    const tip = h("span", { id, popover: "manual", "data-popover": true, class: "bottomright keybinding-tip" });
+    return h("span", { class: "dh-key" }, wrap, tip);
+  }
+
+  function button(options: ButtonOptions): HTMLElement & { button: HTMLButtonElement } {
+    const { testId, label, onClick, secondary, danger, row } = options;
+    const el = h(
+      "button",
+      {
+        type: "button",
+        "data-testid": row === undefined ? testId : `${testId}:${row}`,
+        class: [secondary ? "secondary" : "", danger ? "gcp-error" : ""].join(" ").trim() || null,
+        interestfor: tooltip(testId),
+      },
+      label,
+    );
+    el.addEventListener("click", () => onClick(el));
+    return Object.assign(withKeybinding(el, testId), { button: el });
+  }
+
+  function field(options: FieldOptions): Field {
+    const { testId, label, type = "text", helper } = options;
+    const id = uniqueId("field");
+    const input = h("input", {
+      id,
+      type,
+      placeholder: " ",
+      autocomplete: "off",
+      "data-testid": testId,
+      min: options.min,
+      max: options.max,
+      step: options.step,
+      maxlength: options.maxLength,
+    });
+    const error = h("div", { class: "error", "data-testid": `${testId}-error` });
+    const element = h(
+      "div",
+      {
+        class: "input-wrapper",
+        popovertarget: tooltip(testId),
+        popovertargetaction: "hide",
+        "data-popover-hover": "600:200",
+      },
+      input,
+      h("label", { for: id }, label),
+      error,
+      helper ? h("div", { class: "helper-text" }, helper) : null,
+    );
+    return {
+      element,
+      input,
+      setError(message) {
+        error.textContent = message ?? "";
+        element.toggleAttribute("data-error", message !== null);
+        input.toggleAttribute("aria-invalid", message !== null);
+      },
+    };
+  }
+
+  function select(testId: string, label: string, choices: { value: string; label: string }[]): HTMLSelectElement {
+    const id = uniqueId("field");
+    return h(
+      "select",
+      { id, "data-testid": testId, "aria-label": label },
+      ...choices.map((choice) => h("option", { value: choice.value }, choice.label)),
+    );
+  }
+
+  /** wraps a select created above into the look of other fields */
+  function selectField(el: HTMLSelectElement, label: string): HTMLElement {
+    const testId = el.dataset["testid"] as string;
+    return h(
+      "div",
+      {
+        class: "input-wrapper",
+        popovertarget: tooltip(testId),
+        popovertargetaction: "hide",
+        "data-popover-hover": "600:200",
+      },
+      el,
+      h("label", { for: el.id }, label),
+    );
+  }
+
+  /** small question next to the pressed button */
+  function confirm(source: HTMLElement, question: string, yesLabel: string, onYes: () => void): void {
+    const close = () => closePopover(box);
+    const no = button({ testId: "confirm-no", label: "Cancel", secondary: true, onClick: close });
+    const yes = button({
+      testId: "confirm-yes",
+      label: yesLabel,
+      danger: true,
+      onClick: () => {
+        close();
+        onYes();
+      },
+    });
+    no.button.autofocus = true;
+    const box = h(
+      "div",
+      { popover: "auto", "data-popover": true, class: "bottom dh-popconfirm", "data-testid": "popconfirm" },
+      h("p", {}, question),
+      h("div", { class: "dh-actions" }, no, yes),
+    );
+    box.addEventListener("toggle", (event) => {
+      if ((event as ToggleEvent).newState === "closed") {
+        box.remove();
+      }
+    });
+    root.append(box);
+    openPopover(box, source);
+  }
+
+  /** window over the page, removed after closing */
+  function modal(
+    testId: string,
+    header: string,
+    content: Node[],
+    actions: Node[],
+    onClosed?: () => void,
+  ): { close(): void } {
+    const el = document.createElement("popover-modal") as ModalElement;
+    el.setAttribute("header", header);
+    el.dataset["testid"] = testId;
+    el.append(...content, h("div", { slot: "footer", class: "dh-actions" }, ...actions));
+    el.addEventListener("toggle", (event) => {
+      if (event.target === el && (event as ToggleEvent).newState === "closed") {
+        el.remove();
+        onClosed?.();
+      }
+    });
+    root.append(el);
+    el.show();
+    return { close: () => el.close() };
+  }
+
+  return {
+    button,
+    field,
+    select,
+    selectField,
+    withKeybinding,
+    tooltip,
+    confirm,
+    modal,
+    toast(message: string, intent: "success" | "warning" | "danger" | "none" = "none"): void {
+      toaster.show({ message, intent });
+    },
+  };
+}

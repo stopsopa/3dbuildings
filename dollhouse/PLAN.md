@@ -51,8 +51,7 @@ Single npm package, ESM, TypeScript, esbuild. Browser entry points: viewer, edit
 dollhouse/            # everything of this component lives here, repo root stays free for other things
   package.json, tsconfig.json, playwright.config.ts, esbuild script, dist/
   dollhouseMiddleware.ts   # express middleware = HTTP side of persistence; run directly → example app with FsStorage + tour pages (see "Persistence API")
-  .env.example       # DOLLHOUSE_* variables, .env itself gitignored
-  projects/          # suggested DOLLHOUSE_PROJECTS_DIR in .env.example, one subdirectory per project key (gitignored)
+  projects/          # DOLLHOUSE_PROJECTS_DIR set in .env of the repo root, one subdirectory per project key (gitignored)
   src/
     core/            # no DOM, no GPU — same files run in node (tests) and in browser
       schema/        # types, validation (structure errors / building problems), migrations, canonical form
@@ -94,9 +93,9 @@ Three different jobs, three different tools — each does one thing, none of the
 | --- | --- | --- |
 | **run in node** (tests, `dollhouseMiddleware.ts`, scripts, software renderer) | node's **native type stripping** — `node file.ts`, no build step, no loader | node only deletes the type annotations and runs what is left; it does **not** check types |
 | **browser code** (viewer, editor, tuner, themes, plugins) | **esbuild**: transpile + bundle into `dist/`; `xx build` once, `xx dev` in **watch mode** (rebuild on every save, in milliseconds) | esbuild also does not check types |
-| **type checking** | **`tsc --noEmit`** over the **entire codebase** (src, tests, scripts, config files) — `xx type` (`npm run type`) | the only place types are verified; produces no files |
+| **type checking** | **`tsc --noEmit`** over the **entire codebase** (src, tests, scripts, config files) — `xx type` (`pnpm run type`) | the only place types are verified; produces no files |
 
-Because neither runner checks types, `xx type` is the safety net: part of `npm run verify` and of CI, and run freely during work — as often as needed, after any change, no asking (`xx type watch` keeps it running and re-checks on save).
+Because neither runner checks types, `xx type` is the safety net: part of `pnpm run verify` and of CI, and run freely during work — as often as needed, after any change, no asking (`xx type watch` keeps it running and re-checks on save).
 
 **Writing code that native stripping can run.** Stripping only works when deleting the types leaves valid JavaScript. A few TypeScript features are real code, not annotations, and would crash in node while still bundling fine for the browser — a confusing split. So they are forbidden everywhere, and the compiler is set to refuse them at `xx type`, before anything runs:
 
@@ -126,7 +125,7 @@ Because neither runner checks types, `xx type` is the safety net: part of `npm r
 
 Same source files serve both worlds: a module in `core/` is imported by node tests directly and bundled by esbuild for the browser, unchanged — which is what lets the pure logic be tested without a build (see "Verification").
 
-Node: version with stable native type stripping, pinned to **v26.15.1** (asdf) identically in `.tool-versions` (`nodejs 26.15.1`) and `.nvmrc` (`v26.15.1`), both in repo root — already created; GitHub Actions reads the same file, so local and CI always run the same node; `package.json` `engines` repeats it so a too-old node fails with a clear message instead of a syntax error. `"type": "module"` in `package.json`.
+Node: version with stable native type stripping, pinned to **v26.15.1** (asdf) identically in `.tool-versions` (`nodejs 26.15.1`, beside `pnpm 12.31.0`) and `.nvmrc` (`v26.15.1`), both in repo root — already created; GitHub Actions reads the same file, so local and CI always run the same node; `package.json` `engines` repeats it so a too-old node fails with a clear message instead of a syntax error. `"type": "module"` in `package.json`.
 
 Guard tests: a small test imports every entry module in plain node (catches anything stripping cannot handle that slipped past the compiler); esbuild build is part of `verify` (catches browser-only breakage); `xx type` must report zero errors — no `// @ts-ignore` without a reason comment (scanned).
 
@@ -433,7 +432,7 @@ export interface DollhouseStorage {
 
 ### `dollhouseMiddleware.ts`
 
-`dollhouse/dollhouseMiddleware.ts` — one file, two roles. **Imported**: exports `dollhouseMiddleware({storage, readOnly?})`, the express middleware implementing the HTTP contract above; host does `app.use("/api/dollhouse", requireAdmin, dollhouseMiddleware({storage}))`. **Run directly** (`import.meta.main`): starts small express app showing full integration: reads env, `dollhouseMiddleware({storage: new FsStorage(dir)})` under `/api/dollhouse`, static `dist/` + `assets/`, the Projects, Editor, Tuner and Viewer pages (see "Example app" below) and the guided tour. Started with native `node --env-file=.env dollhouseMiddleware.ts`. Used for development and by e2e tests; also the copy-paste starting point for real host.
+`dollhouse/dollhouseMiddleware.ts` — one file, two roles. **Imported**: exports `dollhouseMiddleware({storage, readOnly?})`, the express middleware implementing the HTTP contract above; host does `app.use("/api/dollhouse", requireAdmin, dollhouseMiddleware({storage}))`. **Run directly** (`import.meta.main`): starts small express app showing full integration: reads env, `dollhouseMiddleware({storage: new FsStorage(dir)})` under `/api/dollhouse`, static `dist/` + `assets/`, the Projects, Editor, Tuner and Viewer pages (see "Example app" below) and the guided tour. Started with native `node --env-file .env dollhouse/dollhouseMiddleware.ts`. Used for development and by e2e tests; also the copy-paste starting point for real host.
 
 ### Example app: separate pages, navigation, project list
 
@@ -481,13 +480,13 @@ Checked by tests: node (`happy-dom`) — project component lists, creates, dupli
 
 ### Environment variables
 
-All env vars of this component use prefix **`DOLLHOUSE_`**. Loaded only with native `node --env-file=.env` (no dotenv). `.env.example` committed, `.env` gitignored. Server side validates them on start and fails with clear message naming the variable. Frontend never sees them — it gets only `settings`.
+All env vars of this component use prefix **`DOLLHOUSE_`**. Loaded only with native `node --env-file .env` (no dotenv). One `.env` in the repository root, all commands run from there. Server side validates them on start and fails with clear message naming the variable. Frontend never sees them — it gets only `settings`.
 
 | var | required | default | used by | meaning |
 | --- | --- | --- | --- | --- |
 | `DOLLHOUSE_PROJECTS_DIR` | **yes** | – | `FsStorage` | directory under which each project key gets its directory |
 | `DOLLHOUSE_HOST` | no | `127.0.0.1` | `dollhouseMiddleware.ts` run directly | bind address |
-| `DOLLHOUSE_PORT` | no | `4477` | `dollhouseMiddleware.ts` run directly | port |
+| `DOLLHOUSE_PORT` | no | `4438` | `dollhouseMiddleware.ts` run directly | port |
 
 New variables added later follow same prefix and get a row here.
 
@@ -581,7 +580,7 @@ Ten themes need dozens of texture sets and the catalogue needs models. An agent 
 2. **Named CC0 sources for the rest**: ambientCG and Poly Haven for photographic textures; Kenney, Quaternius and CC0 items of Poly Pizza for models (cars, detailed trees). Nothing else without asking. Every file recorded in the owner's `ASSETS.md`: name, source URL, licence, date. The build collects all `ASSETS.md` files and the licences of bundled libraries into one `THIRD_PARTY.md` shipped in `dist/`.
 3. **One conversion tool — `scripts/asset.ts`** — the only way a binary file enters the project: downloads by URL, resizes to power-of-two within the resolution cap, writes webp + `half` variant, for models renames parts/materials to the expected names, merges to one material set, counts triangles, strips embedded oversized textures, and writes the catalog entry and the `ASSETS.md` line. Agents call the tool; nobody hand-edits binary files.
 4. **When no acceptable model exists**: a simple procedural stand-in ships (it must pass the same conformance suite), and the item appears in `xx catalogue` as "stand-in — better model wanted" for the user to supply or approve.
-5. **User-supplied files** go through the same tool (`xx asset add <file> --for prop.car`).
+5. **User-supplied files** go through the same tool (`xx asset:add <file> --for prop.car`).
 
 Checked by tests: same project loaded through file source and through pack source gives byte-identical assets and identical scene; pack read in chunks of random sizes yields every asset; catalog/hash consistency; interior pack is not requested before peel; order of requests recorded by fake loader matches priority.
 
@@ -985,8 +984,8 @@ The builtin catalogue is **planned complete** (every item listed above and in "I
 
 | command | shows |
 | --- | --- |
-| `xx test plugins` | conformance suite for all plugins, one line per plugin |
-| `xx test plugin door.panel` | one plugin, full detail |
+| `xx test:plugins` | conformance suite for all plugins, one line per plugin |
+| `xx test:plugin door.panel` | one plugin, full detail |
 | `xx renders plugins` | regenerate contact sheets → open folder |
 | `xx catalogue` | table of all planned items: done / missing / failing, triangles, size |
 | `xx dev` → "Catalogue" tour page | see and try every finished element |
@@ -1202,7 +1201,7 @@ export default defineTheme({
 | isolation | import scan: only `src/theme-api`; no file referenced outside own directory |
 | sanity | render-mode rules (e.g. `lines` shading must enable `edges`); background and dominant wall colour differ enough to see the house |
 
-Suite proves theme is **complete, safe and within budget** — it cannot prove it is **beautiful**. Look is judged by eye on tour page 17 ("Styles": showcase project in every theme, switchable and side by side) and on per-theme screenshot sheets made by headless Playwright (`xx shots theme <id>`, see "Verification").
+Suite proves theme is **complete, safe and within budget** — it cannot prove it is **beautiful**. Look is judged by eye on tour page 17 ("Styles": showcase project in every theme, switchable and side by side) and on per-theme screenshot sheets made by headless Playwright (`xx shots:theme <id>`, see "Verification").
 
 ### Production workflow (parallel subagents)
 
@@ -1516,12 +1515,12 @@ Shells are tested in node too, with a lightweight DOM (`happy-dom`, dev dependen
 3. **Readable scene report, not hashes** — a hash of raw geometry fails for harmless reasons (last decimal digit differs on another machine) and, when it fails, says nothing about what changed. So comparison works in layers, from most to least readable:
    - **Main check — scene report**: `describeScene()` turns a build into stable text, one line per entity: kind, slot, level, bounding box, surface area, volume, triangle count, watertight yes/no — numbers rounded. Stored as golden file next to each fixture (`showcase.report.txt`). A change shows as a readable diff ("kitchen north wall: volume 2.10 → 2.25 m³, triangles 24 → 28") → reviewer sees *what* moved and can tell intended from broken.
    - **Totals line** at the top of the report (entities, triangles, draw groups, materials, total area and volume) → one glance shows scale of a change.
-   - **Tripwire — rounded hash**: one short hash per entity over its snapped vertices and indices, stored in the same report file beside the readable line. It catches changes the summary numbers cannot see (two vertices swapped, a face flipped), but it is never the only evidence: a hash mismatch always comes with the readable line and, via `npm run renders`, with a picture of that entity before/after.
+   - **Tripwire — rounded hash**: one short hash per entity over its snapped vertices and indices, stored in the same report file beside the readable line. It catches changes the summary numbers cannot see (two vertices swapped, a face flipped), but it is never the only evidence: a hash mismatch always comes with the readable line and, via `pnpm run renders`, with a picture of that entity before/after.
    - **Tolerance where meaning matters**: exact-expectation tests compare with small tolerance (1e-6 m, 1e-6 m², relative for volume), never bit for bit.
-   - Golden files change only deliberately: `npm run golden:update` rewrites them, the diff is reviewed like code; a test run never rewrites a golden by itself.
+   - Golden files change only deliberately: `pnpm run golden:update` rewrites them, the diff is reviewed like code; a test run never rewrites a golden by itself.
    - Determinism itself is tested: same design built twice in one process, in a fresh process, and with input lists shuffled (rooms, openings in different order in the JSON) → identical report.
 4. **Pictures without a browser** — small software renderer in node (`tools/render.ts`, plain z-buffer, flat colour per material slot, no GPU): draws fixture from fixed views (top, four sides, two corner views, per peel step) into PNG files. Purpose: AI and user can *look* at the result of any step without starting the app; pictures are compared with approved ones (pixel difference above threshold = test failure, approved picture replaced only deliberately). Plus 2D plan as SVG for editor maths (walls, snapping) — text, so diffable.
-   **What these pictures can and cannot show**: they show **shape** (geometry, element variants, decorators, what is where) in flat slot colours. They cannot show **look** — textures, materials, lighting, render modes — which is most of what a theme is. Look is therefore checked with real-browser screenshots made by headless Playwright (free to run): tour page 17 per theme, and a per-theme sheet of every exterior element (`xx shots theme <id>` writes them into `tests/__shots__/<id>/` for looking; approved versions are compared in CI, see "End-to-end runs").
+   **What these pictures can and cannot show**: they show **shape** (geometry, element variants, decorators, what is where) in flat slot colours. They cannot show **look** — textures, materials, lighting, render modes — which is most of what a theme is. Look is therefore checked with real-browser screenshots made by headless Playwright (free to run): tour page 17 per theme, and a per-theme sheet of every exterior element (`xx shots:theme <id>` writes them into `tests/__shots__/<id>/` for looking; approved versions are compared in CI, see "End-to-end runs").
 5. **Components checked against each other** — no part is trusted alone:
    - **one definition, two users**: endpoint table is a single module used by client, middleware and settings validation → they cannot drift; same for slot registry (core + themes), schema (editor + middleware + viewer), help registry (UI + tooltip coverage test), keybinding registry (buttons + shortcut list).
    - **client ↔ middleware ↔ storage**: tests start the real middleware on a free port with `FsStorage` in a temp directory and call it with the real client → what is saved is what is loaded, conflicts give `412`, bad input gives named errors.
@@ -1547,12 +1546,12 @@ Checked by tests of the tools themselves: canonical form is idempotent (canonica
 ### Commands
 
 - **Three speeds, same tests with different amounts** (random houses × plugins × themes cannot all run in seconds, and a slow suite stops being run):
-  - `npm test` (**quick**, target < 30 s): every deterministic test + few random seeds + conformance only for plugins/themes whose files changed (by git diff) → run constantly, after every change;
-  - `npm run verify` (**full**, a few minutes): all plugins, all themes, moderate seed counts, budgets, build, pictures → before a stage or a worker's task is called done;
-  - `npm run test:deep` (**deep**, nightly in GitHub Actions): large seed counts, full theme × plugin matrix with random params.
+  - `pnpm test` (**quick**, target < 30 s): every deterministic test + few random seeds + conformance only for plugins/themes whose files changed (by git diff) → run constantly, after every change;
+  - `pnpm run verify` (**full**, a few minutes): all plugins, all themes, moderate seed counts, budgets, build, pictures → before a stage or a worker's task is called done;
+  - `pnpm run test:deep` (**deep**, nightly in GitHub Actions): large seed counts, full theme × plugin matrix with random params.
   A failing random case prints its seed and is added to a committed list that the quick run always includes — a bug found once is guarded forever.
-- `npm run verify` — the gate: type check + format check + `npm test` + fuzz run + budgets (triangles, draw calls) + build + size report (printed, never failing) + renders compared. **Nothing counts as done until `verify` is green.**
-- `npm run renders` — regenerate pictures into `tests/__renders__/` for looking.
+- `pnpm run verify` — the gate: type check + format check + `pnpm test` + fuzz run + budgets (triangles, draw calls) + build + size report (printed, never failing) + renders compared. **Nothing counts as done until `verify` is green.**
+- `pnpm run renders` — regenerate pictures into `tests/__renders__/` for looking.
 - Playwright e2e (real browser: real WebGL drawing, real pointer gestures, visual regression) — small suite confirming the shells; one set of tests, three ways to run it, see "End-to-end runs" below.
 - Real phone check with stats overlay — by user, at end of each stage that changes rendering (see "Performance budget").
 
@@ -1563,8 +1562,8 @@ The same Playwright tests, same files, same assertions — only *how the browser
 | who runs it | how | browser | purpose |
 | --- | --- | --- | --- |
 | **user, locally** | `xx e2e` | **headed**, slowed down, on screen | watch everything happen: pages open, house spins, editor tools click — "see it all blinking" |
-| **AI while working** | `xx e2e headless` (same as `npm run e2e`) | headless, full speed, **inside the e2e Docker container** | run after changes as part of normal work, no window pops up on user's screen |
-| **GitHub Actions** | workflow calls same `npm run e2e` | headless, **same container image** | every push / pull request |
+| **AI while working** | `xx e2e:headless` (same as `pnpm run e2e`) | headless, full speed, **inside the e2e Docker container** | run after changes as part of normal work, no window pops up on user's screen |
+| **GitHub Actions** | workflow calls same `pnpm run e2e` | headless, **same container image** | every push / pull request |
 
 How one suite serves all three:
 
@@ -1572,15 +1571,15 @@ How one suite serves all three:
 - Headed extras that only help watching and change no result: browser window at fixed size, actions highlighted, run one test at a time (`workers: 1`) so windows do not fight; headless runs in parallel.
 - Config starts the example app itself (`dollhouseMiddleware.ts` on a free port, `DOLLHOUSE_PROJECTS_DIR` = fresh temp copy of fixtures) and stops it after → one command, no manual server, no leftovers; works identically on laptop and in CI.
 - **Rendering is pinned**: software GL in all three modes, fixed viewport, pixel ratio 1, animations driven by test clock (auto-rotate and sun stepped by the test, not by real time) → headed run shows the same frames headless compares.
-- **One environment for pictures: the same Docker container locally and in GitHub Actions.** Even with software drawing, pixels differ slightly between macOS and Linux. So every **headless** run happens inside one container image (`dollhouse/e2e.Dockerfile`, built on the official Playwright image with browser version pinned; the GitHub Actions job runs in that very image): `xx e2e headless` on the laptop and the CI job draw identical pixels, and a picture difference fails in both places the same way. Approved pictures are created only there (`xx e2e shots update`).
+- **One environment for pictures: the same Docker container locally and in GitHub Actions.** Even with software drawing, pixels differ slightly between macOS and Linux. So every **headless** run happens inside one container image (`dollhouse/e2e.Dockerfile`, built on the official Playwright image with browser version pinned; the GitHub Actions job runs in that very image): `xx e2e:headless` on the laptop and the CI job draw identical pixels, and a picture difference fails in both places the same way. Approved pictures are created only there (`xx e2e:shots:update`).
   - **Headed** run (`xx e2e`, for watching) uses the real browser on the Mac — a window cannot be watched inside a container. It runs the same tests and assertions; only picture comparisons are *report-only* there (differences shown in the report, never failing).
-  - Docker not running locally → `xx e2e headless` says so and stops with the command to start it; `xx e2e headless --native` runs without container, pictures report-only.
+  - Docker not running locally → `xx e2e:headless` says so and stops with the command to start it; `xx e2e:headless --native` runs without container, pictures report-only.
   - Node tests (`xx test`, `xx verify`) do not need the container: their pictures come from our own software renderer, which is plain arithmetic and gives the same bytes on every machine.
   - **Same processor type on both sides.** Recent Macs are ARM machines, GitHub's standard runners are not; the "same" image would then be two different builds and pixels could differ again (and the other build runs on a Mac only through slow, crash-prone emulation). So the `e2e` job runs on an ARM runner (`ubuntu-24.04-arm`) and the image is referenced by exact digest, locally and in CI. A tiny canary test (one fixed scene compared first) stops the run with a clear message if the environment ever drifts. Should ARM runners not be available for the repository: approved pictures are then made only in CI and local headless compares report-only.
   - Compared areas are canvas crops without text, with a small tolerance.
 - Tests select only by `data-testid`; tour pages are the test subjects (same pages user walks by hand).
-- On failure: trace, screenshot and video kept in `tests/e2e/.artifacts/` (gitignored); `xx e2e report` opens the last HTML report. In CI the same folder is uploaded as workflow artifact.
-- A single test or page: `xx e2e tour-07` / `xx e2e headless tour-07` (argument passed through as Playwright filter).
+- On failure: trace, screenshot and video kept in `tests/e2e/.artifacts/` (gitignored); `xx e2e:report` opens the last HTML report. In CI the same folder is uploaded as workflow artifact.
+- A single test or page: `xx e2e tour-07` / `xx e2e:headless tour-07` (argument passed through as Playwright filter).
 
 **`xx` menu** (project command menu, `xx` skill; config created from xx template in stage 0, committed so it documents how things are run). Flat list, one literal entry per command:
 
@@ -1589,24 +1588,24 @@ How one suite serves all three:
 | `build` | build all bundles (viewer, editor, tuner, themes) into `dist/` and print size table |
 | `dev` | build, then start example server (`dollhouseMiddleware.ts`, rebuild on change) and **print the URLs worth visiting**: Projects list, Editor / Tuner / Viewer pages of the first example, guided tour start, API base, last Playwright report |
 | `type` | type check of the **entire codebase** (`tsc --noEmit`); `type watch` = keep checking on every save |
-| `test` | unit tests — all node tests (`npm test`); optional argument = file or name filter |
-| `test plugins` / `test plugin <id>` | plugin conformance suite for all / one plugin |
-| `test themes` / `test theme <id>` | theme conformance suite for all / one theme |
+| `test` | unit tests — all node tests (`pnpm test`); optional argument = file or name filter |
+| `test:plugins` / `test:plugin <id>` | plugin conformance suite for all / one plugin |
+| `test:themes` / `test:theme <id>` | theme conformance suite for all / one theme |
 | `catalogue` | table of all planned catalogue items and themes: done / missing / failing |
-| `verify` | full gate (`npm run verify`) |
+| `verify` | full gate (`pnpm run verify`) |
 | `renders` | regenerate software-rendered pictures; `renders plugins` / `renders themes` = contact sheets only |
 | `e2e` | Playwright **headed**, slowed down — for watching |
-| `e2e headless` | Playwright headless inside the e2e Docker container — what AI and CI run (`--native` = without container, pictures not compared) |
-| `e2e report` | open last Playwright report |
-| `e2e shots update` | re-create approved screenshots in the CI container (Docker; `confirm: true`) |
-| `shots theme <id>` / `shots plugins` | headless real-browser screenshot sheets for looking (not compared) |
-| `asset add <file-or-url>` | bring a texture or model into the project through the conversion tool |
-| `test deep` | deep run (large seed counts, full matrix) |
-| `golden update` | rewrite golden files (`confirm: true`) |
+| `e2e:headless` | Playwright headless inside the e2e Docker container — what AI and CI run (`--native` = without container, pictures not compared) |
+| `e2e:report` | open last Playwright report |
+| `e2e:shots:update` | re-create approved screenshots in the CI container (Docker; `confirm: true`) |
+| `shots:theme <id>` / `shots:plugins` | headless real-browser screenshot sheets for looking (not compared) |
+| `asset:add <file-or-url>` | bring a texture or model into the project through the conversion tool |
+| `test:deep` | deep run (large seed counts, full matrix) |
+| `golden:update` | rewrite golden files (`confirm: true`) |
 
-Every `xx` command is a thin wrapper over an npm script, so CI and people without `xx` run exactly the same thing.
+Every `xx` command is a thin wrapper over a script of the root `package.json`, so CI and people without `xx` run exactly the same thing.
 
-**GitHub Actions** (`.github/workflows/dollhouse.yml`, written following `github-actions-fix` skill): on push and pull request → checkout → Node **v26.15.1**, taken from repo-root `.nvmrc` (`node-version-file`, never a version typed into the workflow — one place to change) → `npm ci` in `dollhouse/` (cached) → `npm run verify` → `npm run e2e` (headless; the `e2e` job runs inside the same container image as local headless runs, browser already in the image) → upload report, traces and failed-picture diffs as artifact (always on failure) → job summary with test counts and size table. Two jobs so fast feedback comes first: `verify` (node only, about a minute) and `e2e` (needs browser). No secrets needed; workflow has read-only permissions.
+**GitHub Actions** (`.github/workflows/dollhouse.yml`, written following `github-actions-fix` skill): on push and pull request → checkout → Node **v26.15.1**, taken from repo-root `.nvmrc` (`node-version-file`, never a version typed into the workflow — one place to change) → `pnpm install --frozen-lockfile` (cached) → `pnpm run verify` → `pnpm run e2e` (headless; the `e2e` job runs inside the same container image as local headless runs, browser already in the image) → upload report, traces and failed-picture diffs as artifact (always on failure) → job summary with test counts and size table. Two jobs so fast feedback comes first: `verify` (node only, about a minute) and `e2e` (needs browser). No secrets needed; workflow has read-only permissions.
 
 Rule for AI work: type check (`xx type`), node tests and **headless** e2e are run freely as part of the job, as often as needed; **headed** mode is never started by AI — that window is the user's.
 
@@ -1674,17 +1673,17 @@ Rules of the order:
 - **Nothing built ahead of its counterpart.** A geometry feature is not done until editor can author it, viewer shows it, it is saved/loaded, it is in the showcase project and it has tests. No layer runs more than one step ahead of the others → mistakes in data format or contracts surface while they are cheap.
 - **Contract first, then parallel.** Each step starts with main session writing the shared pieces (schema part, types, registries, failing tests). Then independent tracks run in parallel in separate directories (subagents, no worktrees), each looping on its tests; step ends with integration tests joining the tracks.
 - **Two growing fixtures.** The *showcase* project gains every new element kind in the step that introduces it → at all times the test subject for invariants, renders, conformance, and later themes. The *typical house* grows the same way but stays a believable home → the subject of the performance budget and of the real-phone check.
-- **Every step ends the same way**: `npm run verify` green → renders regenerated → its guided-tour page(s) added or updated → user walks those pages and reviews → next step.
+- **Every step ends the same way**: `pnpm run verify` green → renders regenerated → its guided-tour page(s) added or updated → user walks those pages and reviews → next step.
 
 ### Stage 0 — Setup and scaffolding, then STOP
 
 Goal: empty but complete machine — every tool, every directory, every test type exists and runs, with almost no features. **Work stops after this stage for review before any feature is built.**
 
-1. **Tooling** — `package.json`, `tsconfig.json` (native type stripping rules), `.nvmrc` + `.tool-versions` (exist in repo root, node v26.15.1), `engines` in `package.json` matching them, prettier, esbuild build script, npm scripts (`type`, `test`, `verify`, `renders`, `build`, `dev`, `e2e`), `playwright.config.ts` (headed/headless by env), `xx` menu config, GitHub Actions workflow, Docker image definition for e2e, `.gitignore`, `.env.example` (`DOLLHOUSE_*`). **All skill assets copied into `vendor/`** (ace editor, `alert-box`, `gcp-css`, popover/tooltip/toast/popconfirm/modal helpers, keybinding helper) with `vendor/README.md` listing source and version of each, plus the test that no built page or bundle references an external URL.
+1. **Tooling** — `package.json`, `tsconfig.json` (native type stripping rules), `.nvmrc` + `.tool-versions` (exist in repo root, node v26.15.1, pnpm 12.31.0), `engines` in `package.json` matching them, prettier, esbuild build script, package scripts in the root `package.json` (`type`, `test`, `verify`, `renders`, `build`, `dev`, `e2e`), `playwright.config.ts` (headed/headless by env), `xx` menu config, GitHub Actions workflow, Docker image definition for e2e, `.gitignore`, root `.env` (`DOLLHOUSE_*`). **All skill assets copied into `vendor/`** (ace editor, `alert-box`, `gcp-css`, popover/tooltip/toast/popconfirm/modal helpers, keybinding helper) with `vendor/README.md` listing source and version of each, plus the test that no built page or bundle references an external URL.
 2. **Skeleton** — directory tree from "Architecture" with entry module in each place (top comment stating its role), four custom elements (viewer, editor, tuner, projects) registering and mounting, `dollhouseMiddleware.ts` starting, Projects, Editor, Tuner and Viewer pages loading the bundles.
 3. **Test scaffolding** — the verification tools themselves, each proven on a trivial subject (a single box): `checkScene()` invariants, `describeScene()` + golden file mechanics, software renderer writing PNGs, seeded random + predictable id generator, temp-directory and free-port server helpers, `happy-dom` + null render backend setup, registries (endpoints, slots, help, keybindings) as empty shared modules with their "cannot drift" tests.
-4. **Walking skeleton** — thinnest real path, deliberately primitive (and the first Playwright test runs over it in all three modes: `xx e2e` headed, `xx e2e headless`, GitHub Actions): schema v0 = project with rectangular rooms only → core builds each room as plain box → middleware + `FsStorage` save/load by project key → client → `<dollhouse-editor>` = project picker + JSON text box (ace editor) with validation messages + live `<dollhouse-viewer>` beside it → viewer draws boxes with orbit/zoom/resize → `<dollhouse-tuner>` mounts and saves one value (start view). Already as the real example app: separate **Projects / Editor / Tuner / Viewer** pages with the navigation bar (across tools and across projects), `<dollhouse-projects>` with create, **copy** and **twice-guarded delete**, and the seeded example projects (as boxes for now) — see "Example app: separate pages, navigation, project list". All five kinds of evidence exercised once end to end.
-5. **STOP.** Deliverable: `npm run verify` green, renders of the box house, Projects / Editor / Tuner / Viewer pages working with navigation between them. User reviews structure, naming, test style, and how results are presented — cheap to change now, expensive later.
+4. **Walking skeleton** — thinnest real path, deliberately primitive (and the first Playwright test runs over it in all three modes: `xx e2e` headed, `xx e2e:headless`, GitHub Actions): schema v0 = project with rectangular rooms only → core builds each room as plain box → middleware + `FsStorage` save/load by project key → client → `<dollhouse-editor>` = project picker + JSON text box (ace editor) with validation messages + live `<dollhouse-viewer>` beside it → viewer draws boxes with orbit/zoom/resize → `<dollhouse-tuner>` mounts and saves one value (start view). Already as the real example app: separate **Projects / Editor / Tuner / Viewer** pages with the navigation bar (across tools and across projects), `<dollhouse-projects>` with create, **copy** and **twice-guarded delete**, and the seeded example projects (as boxes for now) — see "Example app: separate pages, navigation, project list". All five kinds of evidence exercised once end to end.
+5. **STOP.** Deliverable: `pnpm run verify` green, renders of the box house, Projects / Editor / Tuner / Viewer pages working with navigation between them. User reviews structure, naming, test style, and how results are presented — cheap to change now, expensive later.
 
 The JSON text box stays for the whole project as "raw design" tab of editor: any house can be authored from day one, before its graphical tool exists.
 
