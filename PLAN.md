@@ -15,37 +15,55 @@ Decisions confirmed with user:
 - UI: **vanilla TS + Three.js, no React anywhere**.
 - Storage: **files only** (import/export), no backend. Tests: `node:test` + Playwright.
 
+## Naming
+
+Component name: **dollhouse**. Used as prefix everywhere:
+
+| thing | name |
+| --- | --- |
+| directory / npm package | `dollhouse/`, `dollhouse` |
+| public component | `<dollhouse-viewer>`, `dist/dollhouse-viewer.js`, `createDollhouseViewer()` |
+| authoring tool | dollhouse-editor, `dist/dollhouse-editor.js` |
+| lighting/camera tool | dollhouse-tuner, `dist/dollhouse-tuner.js` |
+| design file | `<name>.dollhouse.json` (called `design.json` below for short) |
+| config file | `<name>.dollhouse.config.json` (called `config.json` below) |
+| generated events module | `<name>.dollhouse.events.ts`, `DOLLHOUSE_EVENTS` |
+| DOM event | `dollhouse:event` |
+| plugin ids | `prop.car`, `door.panel`… (no prefix, scoped by registry) |
+
 ## Architecture
 
-Single npm package, ESM, TypeScript, esbuild, four entry points:
+Single npm package, ESM, TypeScript, esbuild, four entry points. All of it in one directory `dollhouse/` in the repo root (own `package.json`, paths below relative to it unless prefixed):
 
 ```
-src/
-  core/            # no DOM, no WebGL context needed — runs in node for tests
-    schema/        # types + runtime validation + migrations (schemaVersion)
-    geometry/      # footprint -> walls, joins, openings, roofs, CSG
-    catalog/       # registries: textures, door types, window types, frame types, props
-    build.ts       # buildScene(design, catalog) -> THREE.Group (pure, deterministic)
-  plugins/         # builtin modules, one dir each (see "Plugin modules")
-    doors/ windows/ roofs/ frames/ props/ ground/
-  viewer/          # <house-viewer> web component, controls, lighting, icon overlay
-  tuner/           # viewer + settings panel -> config.json
-  editor/          # 2D plan + 3D preview + inspector + catalogs -> design.json
-assets/textures/   # <id>/{albedo.webp,normal.webp,meta.json}
-assets/models/     # *.glb for GLB-based props
-tests/unit/        # node:test, core only
-tests/e2e/         # Playwright
+dollhouse/            # everything of this component lives here, repo root stays free for other things
+  package.json, tsconfig.json, esbuild script, dist/
+  src/
+    core/            # no DOM, no WebGL context needed — runs in node for tests
+      schema/        # types + runtime validation + migrations (schemaVersion)
+      geometry/      # footprint -> walls, joins, openings, roofs, CSG
+      catalog/       # registries: textures, door types, window types, frame types, props
+      build.ts       # buildScene(design, catalog) -> THREE.Group (pure, deterministic)
+    plugins/         # builtin modules, one dir each (see "Plugin modules")
+      doors/ windows/ roofs/ frames/ props/ ground/
+    viewer/          # <dollhouse-viewer> web component, controls, lighting, icon overlay
+    tuner/           # viewer + settings panel -> config.json
+    editor/          # 2D plan + 3D preview + inspector + catalogs -> design.json
+  assets/textures/   # <id>/{albedo.webp,normal.webp,meta.json}
+  assets/models/     # *.glb for GLB-based props
+  tests/unit/        # node:test, core only
+  tests/e2e/         # Playwright
 ```
 
 Dependencies (all bundled, none at runtime from CDN): `three`, `three-bvh-csg` (+ `three-mesh-bvh`), `polygon-clipping` (2D booleans), `valibot` (schema validation, tree-shakes small). No UI framework.
 
 ### Delivery / request count
 
-- `dist/viewer.js` — one ESM file, three.js tree-shaken and inlined. No CSS file (styles in shadow DOM).
+- `dist/dollhouse-viewer.js` — one ESM file, three.js tree-shaken and inlined. No CSS file (styles in shadow DOM).
 - `design.json`, `config.json` — two fetches (or passed inline as objects → zero fetches).
 - Textures: only those referenced by design. Editor export option **"pack"**: inline used textures/SVG icons into `design.json` as data URIs → whole view = 2–3 requests.
 - GLTFLoader + GLB models: lazy chunk, fetched only when design uses GLB props.
-- `dist/editor.js`, `dist/tuner.js` — separate bundles, never loaded on public page.
+- `dist/dollhouse-editor.js`, `dist/dollhouse-tuner.js` — separate bundles, never loaded on public page.
 
 ## Data formats
 
@@ -67,7 +85,7 @@ Units meters, Y up, right-handed. Every entity has stable `id`. Top level:
 - **porches** — footprint + `support: walls|pillars|glass` (+ pillar params, textures) + embedded roof object (same roof schema and textures).
 - **chimneys** — `{roofId, position, width, depth, height above ridge, texture, cap}`.
 - **icons** — `{id, anchor: {entityId, faceRef, uv | localPoint, normalOffset}, svg: assetRef, size, event: eventName, label}`.
-- **site** — ground patches (polygon + material: grass/concrete/driveway/gravel/water), fences (polyline + type), props (`{pluginId, position, rotation, params}`): trees, bushes, pool, swing, tank, shed…
+- **site** — ground patches (polygon + material: grass/concrete/driveway/gravel/water), fences (polyline + type), props (`{pluginId, position, rotation, params}`): trees, bushes, pool, swing, tank, shed, car, van… (vehicles: `params.color` = body paint colour)
 - **events** — declared list of event names available for icons.
 - **catalog** — snapshot of used textures (url or data URI) + list of external plugin module URLs.
 
@@ -82,7 +100,7 @@ Units meters, Y up, right-handed. Every entity has stable `id`. Top level:
 
 ### Generated events module
 
-Editor export also emits `design.events.ts` (+ `.d.ts`): `export const HOUSE_EVENTS = [...] as const` and typed map `id -> event`. Host page gets autocomplete on `viewer.on("kitchen.open", fn)`.
+Editor export also emits `design.events.ts` (+ `.d.ts`): `export const DOLLHOUSE_EVENTS = [...] as const` and typed map `id -> event`. Host page gets autocomplete on `viewer.on("kitchen.open", fn)`.
 
 ## Geometry core (hard part)
 
@@ -113,18 +131,20 @@ export default definePlugin({
 })
 ```
 
-- Builtins in `src/plugins/*`, registered in one index; viewer bundle includes only builders (no editor forms).
+- Builtins in `dollhouse/src/plugins/*`, registered in one index; viewer bundle includes only builders (no editor forms).
 - Third-party/new element: drop directory with `index.ts` (+ optional `.glb`) → add to registry. External plugins loadable by URL (dynamic `import()`) listed in `design.catalog.plugins`.
-- Textures are data, not code: new texture = new `assets/textures/<id>/` dir + `meta.json`; editor has "add texture" upload (stored into design catalog).
+- Textures are data, not code: new texture = new `dollhouse/assets/textures/<id>/` dir + `meta.json`; editor has "add texture" upload (stored into design catalog).
 
-Initial builtin set: doors (panel, glazed, french, sliding, garage), windows (fixed, casement, sash, bay segment), roof coverings (tile, slate, metal, flat membrane, glass), frames (uPVC white, aluminium anthracite, timber), props (tree ×3, bush, pool, swing, fuel tank, shed), ground (grass, concrete, block paving, gravel), fences (timber panel, picket, hedge, wall).
+Initial builtin set: doors (panel, glazed, french, sliding, garage), windows (fixed, casement, sash, bay segment), roof coverings (tile, slate, metal, flat membrane, glass), frames (uPVC white, aluminium anthracite, timber), props (tree ×3, bush, pool, swing, fuel tank, shed, car, van), ground (grass, concrete, block paving, gravel), fences (timber panel, picket, hedge, wall).
+
+**Vehicles (`prop.car`, `prop.van`)** — GLB models (low-poly, CC0) with named material slots: `body` (paint), `glass`, `trim`, `tyres`. Params: `{color: hex (body paint, colour picker in inspector), trimColor?: hex}`. Viewer clones the `body` material per instance and sets its colour → many cars in different colours share one GLB download. Other slots stay as authored. Footprint = model bounding rectangle, used by editor for snapping onto driveway/ground patches. Same "colour slot" mechanism is generic: any GLB prop may declare slots in its plugin (`slots: {body: "color"}`) and gets colour params for free.
 
 ## Viewer
 
-- Custom element `<house-viewer design="…" config="…">` + JS API: `createViewer(el, {design, config})`, `.on(event, fn)`, `.setConfig(partial)`, `.getView()`, `.destroy()`.
+- Custom element `<dollhouse-viewer design="…" config="…">` + JS API: `createDollhouseViewer(el, {design, config})`, `.on(event, fn)`, `.setConfig(partial)`, `.getView()`, `.destroy()`.
 - **Sizing**: canvas fills host element 100%/100%; `ResizeObserver` updates renderer + camera aspect; no fixed size anywhere; pixel ratio capped by config. Works in flex/grid/any div.
 - **Controls**: OrbitControls — drag rotate, wheel/pinch zoom clamped to `zoom.min/max` (derived from scene bounding sphere), polar clamp (no under-ground), damping. Render on demand (only on change) → idle = 0 GPU.
-- **Icons**: real DOM `<button>` elements in overlay layer, positioned each frame by projecting anchor; occlusion by raycast (hide/dim). Crisp SVG, native click/keyboard/focus, `data-testid="icon-<id>"`. Click → `CustomEvent("house:event", {detail: {event, iconId}})` on host + registered `.on()` handlers.
+- **Icons**: real DOM `<button>` elements in overlay layer, positioned each frame by projecting anchor; occlusion by raycast (hide/dim). Crisp SVG, native click/keyboard/focus, `data-testid="icon-<id>"`. Click → `CustomEvent("dollhouse:event", {detail: {event, iconId}})` on host + registered `.on()` handlers.
 - **Lighting tricks**: sun directional light with soft shadows (PCSS/VSM), hemisphere + baked-look AO (GTAO pass optional by quality), ACES tone mapping, time-of-day presets (morning/noon/golden hour/night with interior window glow), optional sun animation. All driven by `config.lighting`; overridable at mount via attributes/API.
 
 ## Tuner (light config tool)
