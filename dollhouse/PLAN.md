@@ -117,7 +117,7 @@ Because neither runner checks types, `xx type` is the safety net: part of `npm r
 
 Same source files serve both worlds: a module in `core/` is imported by node tests directly and bundled by esbuild for the browser, unchanged — which is what lets the pure logic be tested without a build (see "Verification").
 
-Node: version with stable native type stripping, pinned identically in `.nvmrc` and `.tool-versions` (24 LTS); `package.json` `engines` repeats it so a too-old node fails with a clear message instead of a syntax error. `"type": "module"` in `package.json`.
+Node: version with stable native type stripping, pinned to **v26.15.1** (asdf) identically in `.tool-versions` (`nodejs 26.15.1`) and `.nvmrc` (`v26.15.1`), both in repo root — already created; GitHub Actions reads the same file, so local and CI always run the same node; `package.json` `engines` repeats it so a too-old node fails with a clear message instead of a syntax error. `"type": "module"` in `package.json`.
 
 Guard tests: a small test imports every entry module in plain node (catches anything stripping cannot handle that slipped past the compiler); esbuild build is part of `verify` (catches browser-only breakage); `xx type` must report zero errors — no `// @ts-ignore` without a reason comment (scanned).
 
@@ -1375,7 +1375,7 @@ How one suite serves all three:
 
 Every `xx` command is a thin wrapper over an npm script, so CI and people without `xx` run exactly the same thing.
 
-**GitHub Actions** (`.github/workflows/dollhouse.yml`, written following `github-actions-fix` skill): on push and pull request → checkout → Node version from `.nvmrc` → `npm ci` in `dollhouse/` (cached) → `npm run verify` → install Playwright browser (cached by version) → `npm run e2e` (headless) → upload report, traces and failed-picture diffs as artifact (always on failure) → job summary with test counts and size table. Two jobs so fast feedback comes first: `verify` (node only, about a minute) and `e2e` (needs browser). No secrets needed; workflow has read-only permissions.
+**GitHub Actions** (`.github/workflows/dollhouse.yml`, written following `github-actions-fix` skill): on push and pull request → checkout → Node **v26.15.1**, taken from repo-root `.nvmrc` (`node-version-file`, never a version typed into the workflow — one place to change) → `npm ci` in `dollhouse/` (cached) → `npm run verify` → install Playwright browser (cached by version) → `npm run e2e` (headless) → upload report, traces and failed-picture diffs as artifact (always on failure) → job summary with test counts and size table. Two jobs so fast feedback comes first: `verify` (node only, about a minute) and `e2e` (needs browser). No secrets needed; workflow has read-only permissions.
 
 Rule for AI work: type check (`xx type`), node tests and **headless** e2e are run freely as part of the job, as often as needed; **headed** mode is never started by AI — that window is the user's.
 
@@ -1449,7 +1449,7 @@ Rules of the order:
 
 Goal: empty but complete machine — every tool, every directory, every test type exists and runs, with almost no features. **Work stops after this stage for review before any feature is built.**
 
-1. **Tooling** — `package.json`, `tsconfig.json` (native type stripping rules), `.nvmrc` + `.tool-versions` (matching), prettier, esbuild build script, npm scripts (`type`, `test`, `verify`, `renders`, `build`, `dev`, `e2e`), `playwright.config.ts` (headed/headless by env), `xx` menu config, GitHub Actions workflow, `.gitignore`, `.env.example` (`DOLLHOUSE_*`).
+1. **Tooling** — `package.json`, `tsconfig.json` (native type stripping rules), `.nvmrc` + `.tool-versions` (exist in repo root, node v26.15.1), `engines` in `package.json` matching them, prettier, esbuild build script, npm scripts (`type`, `test`, `verify`, `renders`, `build`, `dev`, `e2e`), `playwright.config.ts` (headed/headless by env), `xx` menu config, GitHub Actions workflow, `.gitignore`, `.env.example` (`DOLLHOUSE_*`).
 2. **Skeleton** — directory tree from "Architecture" with entry module in each place (top comment stating its role), three custom elements registering and mounting, `dollhouseMiddleware.ts` starting, demo pages (admin page, public page) loading the bundles.
 3. **Test scaffolding** — the verification tools themselves, each proven on a trivial subject (a single box): `checkScene()` invariants, `describeScene()` + golden file mechanics, software renderer writing PNGs, seeded random + predictable id generator, temp-directory and free-port server helpers, `happy-dom` + null render backend setup, registries (endpoints, slots, help, keybindings) as empty shared modules with their "cannot drift" tests.
 4. **Walking skeleton** — thinnest real path, deliberately primitive (and the first Playwright test runs over it in all three modes: `xx e2e` headed, `xx e2e headless`, GitHub Actions): schema v0 = project with rectangular rooms only → core builds each room as plain box → middleware + `FsStorage` save/load by project key → client → `<dollhouse-editor>` = project picker + JSON text box (ace editor) with validation messages + live `<dollhouse-viewer>` beside it → viewer draws boxes with orbit/zoom/resize → `<dollhouse-tuner>` mounts and saves one value (start view). All five kinds of evidence exercised once end to end.
@@ -1490,5 +1490,4 @@ Notes on the order:
 - Roof scope is fixed for v1 (see "Geometry core" step 4): no automatic roof over arbitrary outline. Straight skeleton (and its weighted version for different pitches) = possible later addition as new roof `type`, not a v1 dependency.
 - No CSG in v1: each new kind of cut is own 2D code. Shapes needing real solid cutting (arched holes, curved walls, freeform roofs) are out of scope until the optional CSG stage is built (see "Geometry core" step 5).
 - Visual regression flakiness across GPUs → run screenshots only on software GL in CI.
-- Node version to pin: 24 LTS proposed (needs stable native type stripping) — confirm at stage 0.
 - External plugins by URL = executing third-party code on host page; keep opt-in flag in viewer (`allowExternalPlugins`).
