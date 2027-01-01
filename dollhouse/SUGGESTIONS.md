@@ -4,15 +4,6 @@ Ordered roughly by impact. Each section: what is wrong (plain words) → what to
 
 ---
 
-## 6. No way to see inside, but the design describes insides
-
-**Problem.** Rooms have inside textures, floors, ceilings; the example event is `kitchen.open`. But the viewer only orbits around the outside. Interior work is invisible, and an icon placed inside is always hidden behind walls. Also missing for a multi-level house: floor slabs between levels and stairs.
-
-**Solution.** Pick one and write it down:
-
-- **A (cheap):** exterior only. Remove inside textures/ceilings from schema, icons allowed on outer surfaces only. Big cut in scope.
-- **B:** add view modes to viewer + config: `hideRoof`, `showLevelsUpTo(n)` (dollhouse view), toggled by API/icon event. Then add floor slabs (auto from room footprints) and a simple stairs prop.
-
 ## 7. Editor comes last, so nobody can make test houses for 7 phases
 
 **Problem.** Phases 2–7 all need designs to look at, but the editor is phase 8. Until then every house is hand-typed JSON with coordinates. Mistakes in the data format show up only when the editor is finally built — the most expensive moment to change it.

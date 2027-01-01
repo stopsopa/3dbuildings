@@ -296,13 +296,13 @@ New variables added later follow same prefix and get a row here.
 Units meters, Y up, right-handed. Every entity has stable `id`. Top level:
 
 ```
-{ schemaVersion, meta, levels[], rooms[], conservatories[], roofs[], porches[],
-  chimneys[], openings[], icons[], site{ ground[], fences[], props[] },
+{ schemaVersion, meta, levels[], rooms[], stairs[], railings[], furniture[], conservatories[],
+  roofs[], porches[], chimneys[], openings[], icons[], site{ ground[], fences[], props[] },
   catalog{ textures{}, plugins[] }, events[] }
 ```
 
 - **levels** — `{id, elevation, height}`; rooms stacked by level ("above each other").
-- **rooms** — `{id, level, footprint: {id, x, z}[] (any simple polygon, every vertex has stable id), wallThickness, walls: overrides keyed by edge id `{[edgeId]: {texture inside/outside, height}}`, floor, ceiling, ghost?: bool}`. `ghost: true` = neighbour house part (semi-detached/terraced), rendered faded.
+- **rooms** — `{id, level, footprint: {id, x, z}[] (any simple polygon, every vertex has stable id), wallThickness, walls: overrides keyed by edge id `{[edgeId]: {texture inside/outside, height}}`, interior: {walls: default finish, floor: finish, ceiling: colour}, ghost?: bool}`. Interior finish of a wall side = pastel colour or wallpaper, see "Interior". `ghost: true` = neighbour house part (semi-detached/terraced), rendered faded.
 - **openings** — `{id, host: {roomId, edgeId} | {roofId, planeId}, type: pluginId, offset (metres from start vertex of edge), sill, width, height, params}`. Covers doors, windows, roof windows. `joinGroup` id merges adjacent windows into one frame with mullions.
 - **conservatories** — footprint polygon + `frame: {type, color, profile}` + glazing grid + own glass roof params.
 - **roofs** — `{id, group?, type: flat|mono|gable|hip|custom, footprint: {id, x, z}[], baseElevation, pitchDeg, hipPitchDeg?, ridge?: "long"|"short", highEdgeId? (mono), overhang: {eaves, gables}, thickness, texture, planes: keyed by plane id {[planeId]: {glass?: bool, texture?}}, customPlanes?: […]}`.
@@ -313,6 +313,7 @@ Units meters, Y up, right-handed. Every entity has stable `id`. Top level:
 - **porches** — footprint + `support: walls|pillars|glass` (+ pillar params, textures) + embedded roof object (same roof schema and textures).
 - **chimneys** — `{roofId, position, width, depth, height above ridge, texture, cap}`.
 - **icons** — `{id, anchor: {entityId, localPoint, normal, normalOffset}, svg: assetRef, size, event: eventName, label}`.
+- **stairs**, **railings**, **furniture** — interior things: stairs between levels, free-standing railings, furniture and fittings placed in rooms, people and cats. See "Interior".
 - **site** — ground patches (polygon + material: grass/concrete/driveway/gravel/water), fences (polyline + type), props (`{pluginId, position, rotation, params}`): trees, bushes, pool, swing, tank, shed, car, van… (vehicles: `params.color` = body paint colour)
 - **events** — declared list of event names available for icons.
 - **catalog** — snapshot of used textures (url or data URI) + list of external plugin module URLs.
@@ -357,6 +358,7 @@ Editor keeps references valid when topology changes:
               sky: "auto"|color, nightGlow: bool,
               glass: { reflectivity, glint, tint, opacity } },
   ghost: { fadeDistance, opacity, desaturate },
+  interior: { peel: { start, control: "stepper"|"none", animate: bool }, showWhenClosed: bool },
   icons: { scale, occlusion: hide|dim|always }, quality: { maxPixelRatio, antialias } }
 ```
 
@@ -497,9 +499,80 @@ export default definePlugin({
 - Third-party/new element: drop directory with `index.ts` (+ optional `.glb`) → add to registry. External plugins loadable by URL (dynamic `import()`) listed in `design.catalog.plugins`.
 - Textures are data, not code: new texture = new `dollhouse/assets/textures/<id>/` dir + `meta.json`; editor has "add texture" upload (stored into design catalog).
 
-Initial builtin set: doors (panel, glazed, french, sliding, garage), windows (fixed, casement, sash, bay segment), roof coverings (tile, slate, metal, flat membrane, glass), frames (uPVC white, aluminium anthracite, timber), props (tree ×3, bush, pool, swing, fuel tank, shed, car, van), ground (grass, concrete, block paving, gravel), fences (timber panel, picket, hedge, wall).
+Initial builtin set: doors (panel, glazed, french, sliding, garage), windows (fixed, casement, sash, bay segment), roof coverings (tile, slate, metal, flat membrane, glass), frames (uPVC white, aluminium anthracite, timber), props (tree ×3, bush, pool, swing, fuel tank, shed, car, van), ground (grass, concrete, block paving, gravel), fences (timber panel, picket, hedge, wall), interior set (see "Interior").
 
 **Vehicles (`prop.car`, `prop.van`)** — GLB models (low-poly, CC0) with named material slots: `body` (paint), `glass`, `trim`, `tyres`. Params: `{color: hex (body paint, colour picker in inspector), trimColor?: hex}`. Viewer clones the `body` material per instance and sets its colour → many cars in different colours share one GLB download. Other slots stay as authored. Footprint = model bounding rectangle, used by editor for snapping onto driveway/ground patches. Same "colour slot" mechanism is generic: any GLB prop may declare slots in its plugin (`slots: {body: "color"}`) and gets colour params for free.
+
+## Interior
+
+House can be opened from the top like a real dollhouse, and rooms can be furnished. One fixed look for all interiors — soft pastel colours — independent of exterior theme.
+
+### Level peel (take the roof off, then floor by floor)
+
+Simple tool in the viewer to look inside: each step removes the topmost remaining part, so one level is always seen from above, open.
+
+| peel step | what is shown |
+| --- | --- |
+| `0` | whole house, closed (default) |
+| `1` | roof(s) off → top level seen from above |
+| `2` | top level off → level below seen |
+| … | one more level off per step |
+| last | ground level only |
+
+- **Control**: small stepper in corner of viewer — two buttons (take off / put back) + label of what is on top ("Roof", "First floor", "Ground floor"); buttons have `data-testid`, keyboard access, tooltips. Can be hidden (`interior.peel.control: "none"`) when host wants own buttons.
+- **API**: `viewer.setPeel(n)`, `viewer.getPeel()`, event `dollhouse:peel {step, topLevelId}`. Icon events can drive it from host code (click "Kitchen" icon → host calls `setPeel` to kitchen's level).
+- **Start state** from config (`interior.peel.start`) → a page may open directly on "roof off".
+- **What a removed part takes with it**: its roofs, chimneys, walls, openings, slabs above, stairs flights rising from it, furniture, its icons. What stays gets clean wall tops (slot `wall.cut`, a plain colour, so cut walls read like a model).
+- **Animation** (optional, `animate`): removed part lifts up and fades in ~300 ms, put back the same way reversed. Off → instant. Respects reduced-motion setting.
+- **Camera**: peeling keeps current view; limits allow higher viewing angle automatically while house is open (looking in from above).
+- **Auto-rotate** continues in any peel state.
+- **Editor**: 3D preview follows the level being edited on the 2D plan (peeled down to it), so admin always sees the room he works on.
+- **Cost**: every level (and the roof) is built as own merged group → peel = switching visibility of ready groups, no geometry rebuilt, nothing extra for the GPU (hidden levels are not drawn at all).
+
+### Structure needed for an open house
+
+- **Floor slabs** — generated automatically under every room from its footprint (thickness from level data). Underside = ceiling of room below. Top level gets ceiling only while roof is on.
+- **Stairs** — `stairs[]: {id, fromLevel, toLevel, type: straight|L|U, position, rotation, width, finish, railing: {left, right}}`. Number and size of steps computed from level height (comfortable step ≈ 18 cm rise). Opening in the slab above (stairwell) cut automatically as 2D hole in slab polygon, with balustrade around it. Spiral stairs: not in v1.
+- **Railings** — on stairs (per side) and free-standing `railings[]: {id, level, path: {id, x, z}[], height, style: bars|panel|glass}` for landings, galleries, balconies. Posts and bars drawn as instances.
+
+### Interior finishes (one style: pastel)
+
+- **Walls**: each wall side facing a room has a finish, set per room (default) and overridable per wall edge:
+  - *colour* — from built-in pastel palette (about 16 named soft colours: cream, blush, sage, sky, lavender, butter, peach, mint, powder grey…) or custom colour;
+  - *wallpaper* — built-in patterns (stripes, dots, small floral, geometric, plain texture) each recoloured with two palette colours and a scale; or uploaded image (project asset).
+- **Floors**: per room — wood boards, tiles, carpet, plain; each with palette colour.
+- **Ceilings**: palette colour, default off-white.
+- Stored in design as concrete choices (colour value, pattern id) — not theme roles, because interior does not change with theme.
+- Palette is one module (`src/core/interior/palette.ts`) → whole interior look adjustable in one place.
+
+### Furniture, fittings, people, cats
+
+Placed in rooms from editor catalog: `furniture[]: {id, pluginId, roomId, position, rotation, params}`. Wall-mounted things use wall reference instead of floor position: `{roomId, edgeId, offset, height}` (same stable reference as openings, but no hole). Same plugin contract as other props (params → inspector form, footprint for snapping, tooltips).
+
+| group | items (params) |
+| --- | --- |
+| seating & tables | table (shape, size, seats), chair, couch / sofa (seats, corner variant), armchair, coffee table |
+| bedroom | bed (single / double / bunk), wardrobe (**1 to 6 doors**), cupboard, chest of drawers, bedside table |
+| kitchen | kitchen run along a wall (length → base units + wall units automatically, with sink, hob, oven, fridge positions), island, dining set |
+| bathroom | toilet, bath, shower (tray + glass screen), washbasin |
+| living | TV (on stand or wall-mounted), fireplace (against a wall, optional chimney breast, glowing fire on/off), bookshelf, carpet / rug (shape, size, pattern) |
+| wall-mounted | mirror (reflects like glass: sky-tinted shine), picture (frame + built-in abstract pastel image or uploaded image), wall cupboard, shelf |
+| living things | **cat** — variants: sitting, lying curled, stretching, standing, on furniture; coat colours (ginger, black, grey tabby, white, tuxedo); **human figure for scale** — simple mannequin, 1.75 m default (height param), poses standing / walking / sitting, one soft colour, no face; usable **inside and outside** (garden, by the car) so visitor reads the size of the house |
+
+- **Colours**: every item has one or two colour params preset from pastel palette (fabric, body) + wood tone; admin may change per item.
+- **Look**: all items modelled simply — rounded boxes, soft edges, flat pastel colours, no textures (except wallpaper, rugs, pictures). Consistent, toy-like, cheap to draw.
+- **Cats by default**: cat variants are part of the standard set (not an add-on), and a new project starts with one cat on the plan, free to move or delete.
+- **Fireplace and chimney**: fireplace is furniture; the chimney on the roof stays a separate roof element — editor offers "add chimney above this fireplace".
+- **Snapping in editor**: items snap to walls and to each other, rotate in 90° steps (free angle with modifier key), cannot be dropped outside the room; wall-mounted items slide along wall like windows.
+- **Not in v1**: animated people/animals, lamps as real light sources (lamp = object only), curtains, plants (exterior plant props may be reused in pots later), custom furniture models upload (plugin system allows adding later).
+
+### Interior and the rest of the plan
+
+- **Themes**: interior is engine-owned, one style. Themes style the exterior; only render mode reaches inside (see "Themes"). Figures and cats keep their look outside too.
+- **Performance**: furniture is the main new load. Rules: ≤ 1.5 k triangles per item (≤ 3 k for kitchen run and figures), built from shared primitives, repeated items (chairs, rail bars, cabinet doors) drawn as instances, flat colours via instance colour → one shared material for almost all furniture. Hidden levels cost nothing. While house is closed (`peel 0`), interior is drawn only if `interior.showWhenClosed` (seen through windows) — switched off automatically on low quality tier. Furnished showcase project must stay inside "Performance budget"; editor warns when a design exceeds it.
+- **Icons**: an icon anchored inside belongs to its level → visible when that level is the open top one (or through glass, per occlusion mode), removed with its level.
+- **Glass**: windows seen from inside use same glass material; interior visible from outside through panes depending on `glass.opacity`.
+- **Ghost neighbour**: never has interior.
 
 ## Themes (visual styles)
 
@@ -532,13 +605,15 @@ House design must not know its style, otherwise switching style would mean re-ed
 
 Closed list; a theme must answer every entry. Adding a new element kind to the engine = adding its slots here first → conformance suite immediately shows which themes are incomplete.
 
+**Interior is not themed.** Interior walls, floors, ceilings, stairs, furniture, people and cats have one fixed built-in pastel style owned by the engine (see "Interior") → no interior slots here, themes do not define them, theme workers have less to do. Only theme *render mode* reaches inside (`clay` turns interior white, `lines` draws it as lines, `flat` shades it faceted).
+
 | group | slots |
 | --- | --- |
-| walls | `wall.exterior.{primary,secondary,accent}`, `wall.interior.{primary,secondary,accent}`, `wall.plinth`, `wall.cut` (top of cut-away walls) |
-| floors | `floor.{primary,secondary,wet}`, `ceiling`, `slab.edge` |
+| walls | `wall.exterior.{primary,secondary,accent}`, `wall.plinth`, `wall.cut` (top of walls when levels above are taken off) |
+| slabs | `slab.edge` (visible edge of floor slabs) |
 | roof | `roof.covering.{primary,secondary}`, `roof.flat`, `roof.fascia`, `roof.soffit` |
 | openings | `frame.{primary,secondary}`, `door.leaf.{primary,secondary,accent}`, `garage.leaf`, `sill`, `glass` |
-| structure | `chimney`, `chimney.cap`, `pillar`, `conservatory.frame`, `stairs`, `railing` |
+| structure | `chimney`, `chimney.cap`, `pillar`, `conservatory.frame`, `railing.exterior` |
 | ground | `ground.{grass,concrete,paving,gravel,soil,water}`, `base.top`, `base.side` |
 | boundaries | `fence.{primary,secondary}`, `hedge`, `garden.wall` |
 | prop parts | `foliage.{primary,secondary}`, `trunk`, `flower`, `wood`, `metal`, `plastic`, `rubber`, `fabric`, `vehicle.body`, `vehicle.trim`, `pool.water`, `pool.lining` |
@@ -633,7 +708,7 @@ Same machinery later serves any new theme: `new-theme` script → fill directory
 
 ## Viewer
 
-- Custom element `<dollhouse-viewer project-key="oak-lane-12" settings="/dollhouse.settings.json">` + JS API: `createDollhouseViewer(el, {projectKey, settings} | {design, config})` (see "Embedding"), `.on(event, fn)`, `.setConfig(partial)`, `.getView()`, `.destroy()`.
+- Custom element `<dollhouse-viewer project-key="oak-lane-12" settings="/dollhouse.settings.json">` + JS API: `createDollhouseViewer(el, {projectKey, settings} | {design, config})` (see "Embedding"), `.on(event, fn)`, `.setConfig(partial)`, `.getView()`, `.setPeel(n)` / `.getPeel()` (take off roof and levels, see "Interior"), `.destroy()`.
 - **Sizing**: canvas fills host element 100%/100%; `ResizeObserver` updates renderer, camera aspect and framing live; no fixed size anywhere; pixel ratio capped by config. Works in flex/grid/any div, any device and resolution (see `config.json` → Responsive).
 - **Controls**: OrbitControls — drag rotate, wheel/pinch zoom clamped to `limits.zoom` (units of scene bounding radius), vertical angle clamp (no under-ground), damping, auto-rotate after delay (`motion.autoRotate`, see `config.json`). Render on demand (only on change) → idle = 0 GPU; continuous only while auto-rotate or animated sun runs and viewer is visible.
 - **Icons**: real DOM `<button>` elements in overlay layer, positioned each frame by projecting anchor; occlusion by raycast (hide/dim). Crisp SVG, native click/keyboard/focus, `data-testid="icon-<id>"`. Click → `CustomEvent("dollhouse:event", {detail: {event, iconId}})` on host + registered `.on()` handlers.
@@ -716,7 +791,8 @@ Panel sections (tabs, `vanilla-tabs`), each maps to one part of `config.json`:
    - common: sun relative to world/camera, intensity, colour (auto/manual), ambient, shadows on/off + softness, exposure, sky, night glow.
    - glass: reflectivity, glint strength, tint, opacity — best judged with auto-rotate preview running.
    - **Presets** row (morning, noon, golden hour, overcast, night) — buttons which only fill the fields above; no hidden state, admin can adjust after.
-5. **Icons & quality** — icon scale, occlusion mode, ghost neighbour fade, max pixel ratio, antialias.
+5. **Interior** — which peel state visitor starts with (closed house, roof off, down to level N), whether peel stepper is shown, lift animation on/off, whether interior is drawn while house is closed. Stepper itself is live in tuner canvas.
+6. **Icons & quality** — icon scale, occlusion mode, ghost neighbour fade, max pixel ratio, antialias.
 
 Footer: Save (`Ctrl/Cmd+S`), Revert to saved, Reset section to defaults, unsaved-changes indicator. Leaving with unsaved changes → `dollhouse:dirty` event so host can warn.
 
@@ -785,7 +861,7 @@ Bound with `keys-opus56` skill via `data-keybinding` on the button itself (short
 2. **Schema + core walls** — schema, rooms → wall graph → joins → openings holes; viewer MVP (resize, orbit, zoom) rendering fixture design.
 3. **Roofs + flat-surface cuts** — roof types, overhangs, sloped wall tops, roof-meets-roof trimming, chimneys, roof windows, glass planes (all 2D, no CSG).
 4. **Plugins + catalog** — plugin contract, **theme engine** (slot registry, theme contract, render modes, `generic` theme, showcase fixture, conformance suite, `new-theme` scaffold — see "Themes"), doors/windows/frames, joined windows, conservatories, porches.
-5. **Site** — ground, fences, props (procedural + GLB), ghost neighbours shader.
+5. **Site + interior** — ground, fences, props (procedural + GLB), ghost neighbours shader; floor slabs, level peel, stairs + railings, interior finishes (pastel colours, wallpapers), furniture set, people and cats.
 6. **Icons + events** — overlay, occlusion, events module generation.
 7. **Lighting + config + tuner**.
 8. **Editor** — 2D plan, inspector, catalogs, undo/redo, IO (biggest phase; split per entity type in same order as phases 2–6).

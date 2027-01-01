@@ -62,3 +62,14 @@ Each section: original problem and proposed solution, followed by the decision t
 - straight skeleton moves to "maybe later", not a v1 risk.
 
 **Decision (2027-01-01).** Accepted as proposed. Applied in `PLAN.md` → `design.json` roofs schema + Geometry core step 4 "Roofs — fixed scope for v1": four analytic types (`flat` any polygon; `mono`, `gable`, `hip` on rectangles, one `pitchDeg`, optional `hipPitchDeg`), L/T/U houses composed of several rectangular roofs in a `group` (editor splits automatically), `custom` hand-drawn planes with gap highlighting, automatic trimming of lower roof against taller wall (no `abutWall` flag needed). Straight skeleton removed from v1 risks. Explicitly out of v1: per-edge pitch, dormers as own feature, curved roofs, mansard/gambrel.
+
+## 6. No way to see inside, but the design describes insides
+
+**Problem.** Rooms have inside textures, floors, ceilings; the example event is `kitchen.open`. But the viewer only orbits around the outside. Interior work is invisible, and an icon placed inside is always hidden behind walls. Also missing for a multi-level house: floor slabs between levels and stairs.
+
+**Solution.** Pick one and write it down:
+
+- **A (cheap):** exterior only. Remove inside textures/ceilings from schema, icons allowed on outer surfaces only. Big cut in scope.
+- **B:** add view modes to viewer + config: `hideRoof`, `showLevelsUpTo(n)` (dollhouse view), toggled by API/icon event. Then add floor slabs (auto from room footprints) and a simple stairs prop.
+
+**Decision (2027-01-01).** Option B chosen and extended by user. Applied in `PLAN.md` → new section "Interior": level peel tool (roof off, then level by level; stepper control, `setPeel()` API, config start state), automatic floor slabs, stairs (straight/L/U) with stairwell holes and railings, free-standing railings, interior finishes (pastel palette colours, wallpapers, floor types), furniture set (tables, chairs, couch, beds, wardrobes 1–6 doors, cupboards, kitchen run, toilet, bath, shower, TV, fireplace, rugs, mirrors, pictures), cats (several variants, in default set) and human figure for scale (inside and outside). User decisions: interior has **one** fixed pastel style, not themed → interior slots removed from theme slot registry. Also touched: `design.json` (`stairs[]`, `railings[]`, `furniture[]`, room `interior`), `config.json` (`interior.peel`), viewer API, tuner tab "Interior", phase 5.
