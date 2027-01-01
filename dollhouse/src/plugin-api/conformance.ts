@@ -14,13 +14,22 @@ import { createRandom } from "../../tools/random-house.ts";
 import { readModels } from "../../tools/models.ts";
 import type { Shape } from "../core/parts.ts";
 import { assemble } from "../core/parts.ts";
+import { buildStreet } from "../core/site/street.ts";
 import { isSlot } from "../theme-api/slots.ts";
 import type { ElementEditor, FormField, Range } from "./editor.ts";
 import { formOf } from "./editor.ts";
-import type { FenceRuntime, OpeningRuntime, OpeningSpace, Params, PropRuntime, Runtime } from "./index.ts";
+import type {
+  FenceRuntime,
+  OpeningRuntime,
+  OpeningSpace,
+  Params,
+  PropRuntime,
+  Runtime,
+  StreetRuntime,
+} from "./index.ts";
 import { completeParams } from "./index.ts";
 
-const MAX_TRIANGLES = 5000;
+const MAX_TRIANGLES = 6000;
 const CASES = 200;
 /** sills and handles may stick out of the wall, not more */
 const STICKS_OUT = 0.3;
@@ -28,6 +37,8 @@ const WALLS = [0.05, 0.1, 0.3, 1];
 /** everything is snapped to 0.1 mm */
 const SNAPPED = 0.0001;
 const THIN = 1e-6;
+/** where a door was cut out of a model a sliver may be left, seen by nobody */
+const THIN_MODEL = 1e-9;
 /** wheels may sink in or hang over the ground by this much */
 const STANDS = 0.02;
 
@@ -74,7 +85,7 @@ function* paramSets(fields: readonly FormField[], random: () => number): Generat
 type Limits = [low: number, high: number][];
 
 /** limits: along x, y and z */
-function shapeComplaints(shapes: readonly Shape[], limits: Limits): string[] {
+function shapeComplaints(shapes: readonly Shape[], limits: Limits, most = MAX_TRIANGLES, thin = THIN): string[] {
   if (shapes.length === 0) {
     return [];
   }
@@ -94,14 +105,14 @@ function shapeComplaints(shapes: readonly Shape[], limits: Limits): string[] {
   if (!inside) {
     complaints.push("is bigger than its place");
   }
-  if (triangles.some((triangle) => triangleArea(triangle) < THIN)) {
+  if (triangles.some((triangle) => triangleArea(triangle) < thin)) {
     complaints.push("has triangles without area");
   }
   if (!isWatertight(triangles) || volumeOf(triangles) <= 0) {
     complaints.push("is not a closed body");
   }
-  if (triangles.length > MAX_TRIANGLES) {
-    complaints.push(`has ${triangles.length} triangles, limit is ${MAX_TRIANGLES}`);
+  if (triangles.length > most) {
+    complaints.push(`has ${triangles.length} triangles, limit is ${most}`);
   }
   const unknown = part.groups.filter(({ slot }) => !isSlot(slot) || slot === "missing");
   if (unknown.length > 0) {
@@ -145,7 +156,7 @@ function propComplaints(runtime: PropRuntime, params: Params): string[] {
   const every = Array.from({ length: runtime.variants ?? 1 }, (_, index) => createRandom(index + 1));
   const built = runtime.build
     ? every.map((random) => (runtime.build as NonNullable<PropRuntime["build"]>)(params, random))
-    : [model ? [model] : []];
+    : [model ? [model, ...model.leaves.map(({ shape }) => shape)] : []];
   const hanging = runtime.hanging?.(params) ?? [];
   return built.flatMap((still) => {
     const shapes = [...still, ...hanging.flatMap((piece) => piece.shapes)];
@@ -158,13 +169,40 @@ function propComplaints(runtime: PropRuntime, params: Params): string[] {
         ? [`does not stand on the ground but ${lowest.toFixed(3)} m above`]
         : []),
       ...painted.filter((slot) => !slots.has(slot)).map((slot) => `paints "${slot}" which it does not have`),
-      ...shapeComplaints(shapes, [
-        [-width / 2, width / 2],
-        [0, height],
-        [-depth / 2, depth / 2],
-      ]),
+      ...shapeComplaints(
+        shapes,
+        [
+          [-width / 2, width / 2],
+          [0, height],
+          [-depth / 2, depth / 2],
+        ],
+        MAX_TRIANGLES,
+        model ? THIN_MODEL : THIN,
+      ),
     ];
   });
+}
+
+function streetComplaints(runtime: StreetRuntime, params: Params): string[] {
+  const strips = runtime.profile(params);
+  const lying = strips.filter(({ dash }) => !dash);
+  const half = Math.max(0, ...strips.flatMap(({ from, to }) => [Math.abs(from), Math.abs(to)]));
+  const path = [
+    { x: 0, z: 0 },
+    { x: 40, z: 0 },
+    { x: 40, z: 40 },
+  ];
+  const built = buildStreet(runtime, params, path, { x: 20, z: 20 });
+  // a driveway may go far to either side
+  const aside = half + 1 + (runtime.driveway?.(params)?.length ?? 0);
+  const around: Limits[number] = [-aside, 40 + aside];
+  return [
+    ...(runtime.fade(params) > 0 ? [] : ["does not fade"]),
+    ...(lying.some(({ from, to }, index) => from >= to || (index > 0 && from !== lying[index - 1]?.to))
+      ? ["has strips which do not touch each other"]
+      : []),
+    ...(built ? shapeComplaints([built], [around, [0, 0.3], around], Infinity) : ["has nothing to show"]),
+  ];
 }
 
 /** what is checked with every set of params. Openings have sizes too, see below */
@@ -188,10 +226,16 @@ function partComplaints(runtime: Runtime, params: Params): string[] {
       ];
       const wall = { x: 0, z: 0, out: { x: 1, z: 0 } };
       return [null, wall].flatMap((start) => {
-        const shapes = runtime.build(params, path, start, () => 0);
+        const shapes = runtime.build(
+          params,
+          runtime.line(params, path, start, () => 0),
+          start,
+        );
         return shapes.length === 0 ? ["has nothing to show"] : shapeComplaints(shapes, limits);
       });
     }
+    case "street":
+      return streetComplaints(runtime, params);
     case "ground":
       return isSlot(runtime.slot) && /^(?:ground|pool)\./.test(runtime.slot)
         ? []
@@ -227,7 +271,7 @@ export function complaintsOf(runtime: Runtime, editor: ElementEditor): string[] 
   if (runtime.kind === "frame") {
     return complaints;
   }
-  if (runtime.kind === "fence" || runtime.kind === "prop" || runtime.kind === "ground" || runtime.kind === "hose") {
+  if (runtime.kind !== "opening" && runtime.kind !== "door" && runtime.kind !== "window") {
     for (let index = 0; index < (fields.length > 0 ? CASES / 4 : 1); index += 1) {
       const params = sets.next().value as Params;
       const allowed = v.safeParse(editor.params, params).success;

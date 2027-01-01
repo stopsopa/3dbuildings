@@ -42,6 +42,7 @@ export const TOOL_TITLES: Record<ToolName, string> = {
   fence: "Fence",
   prop: "Thing for the garden",
   hose: "Garden hose",
+  street: "Street",
 };
 
 const LEAVE: Hint = { button: "tool-cancel", text: "back to Select" };
@@ -58,7 +59,12 @@ function selected(kind: Selection["kind"]): Hint[] {
     case "wall":
       return [{ press: "Drag", text: "move the wall" }, { press: "Double click", text: "add a corner" }, leave];
     case "corner":
-      return [{ press: "Drag", text: "move the corner" }, remove, leave];
+      return [
+        { press: "Drag", text: "move it, walls keep their angles" },
+        { press: "Shift + drag", text: "only this corner" },
+        remove,
+        leave,
+      ];
     case "room":
       return [...common, { button: "selected-duplicate", text: "duplicate" }, remove, leave];
     case "prop":
@@ -117,6 +123,7 @@ export function hintsFor(
   switch (tool) {
     case "railing":
     case "hose":
+    case "street":
     case "fence":
       if (placed === 0) {
         if (tool === "hose") {
@@ -171,6 +178,7 @@ export function hintsFor(
       if (dragging) {
         return [
           { press: "Release", text: "put it here" },
+          ...(selection?.kind === "corner" ? [{ press: "Shift", text: "only this corner" }] : []),
           { button: "tool-cancel", text: "take it back" },
         ];
       }

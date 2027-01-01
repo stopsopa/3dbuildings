@@ -31,8 +31,9 @@ export type SceneDescription = {
   parts: Part[];
   /** of the house alone. When there is none, of everything */
   bounds: Bounds | null;
-  /** with garden and neighbour */
+  /** with garden and neighbour, without streets: they only pass by and have no end */
   siteBounds: Bounds | null;
+  allBounds: Bounds | null;
   northDeg: number;
   /** building problems: each names the entity which was left out */
   problems: Finding[];
@@ -128,11 +129,13 @@ export function buildScene(input: unknown): SceneDescription {
   ];
   const marked = markGhosts(design, house, new Map(dressed.map(({ wall, label }) => [label, wall])));
   const parts = [...marked, ...buildSite(site)];
-  const siteBounds = boundsOf(parts);
+  const allBounds = boundsOf(parts);
+  const siteBounds = boundsOf(parts.filter(({ fades }) => !fades)) ?? allBounds;
   return {
     parts,
     bounds: boundsOf(parts.filter(({ ghost, level }) => !ghost && level !== SITE)) ?? siteBounds,
     siteBounds,
+    allBounds,
     site,
     gutters,
     northDeg: design.site.northDeg,

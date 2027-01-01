@@ -44,6 +44,10 @@ export type ResolvedConfig = {
   quality: { tier: "auto" | "low" | "medium" | "high"; maxPixelRatio: number };
   interior: { peel: { start: number; control: "stepper" | "none"; animate: boolean } };
   openings: { click: boolean };
+  things: { play: boolean };
+  motion: {
+    autoRotate: { enabled: boolean; delaySec: number; speedDegPerSec: number; direction: "cw" | "ccw" };
+  };
   theme: { id: string };
   lighting: { sun: { azimuthDeg: number; elevationDeg: number; intensity: number }; ambient: { intensity: number } };
   glass: { mode: "shine" | "simple" | "opaque"; reflectivity: number; tint: string; opacity: number };

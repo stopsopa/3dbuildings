@@ -1,0 +1,51 @@
+/* Street as one element: the road in the middle with a line, kerbs and pavements beside it. */
+import type { StreetStrip } from "../../../plugin-api/index.ts";
+import { defineStreet } from "../../../plugin-api/index.ts";
+
+const KERB = { width: 0.15, top: 0.13 };
+const ROAD_TOP = 0.045;
+
+export default defineStreet({
+  id: "street.road",
+  kind: "street",
+  version: 1,
+  defaults: {
+    pavement: "both",
+    roadWidth: 5,
+    pavementWidth: 1.6,
+    line: true,
+    fade: 5,
+    driveway: true,
+    drivewayWidth: 3.2,
+    drivewayLength: 4,
+    drivewayShift: 0,
+  },
+  fade: ({ fade }) => fade,
+  driveway: ({ driveway, drivewayWidth, drivewayLength, drivewayShift }) =>
+    driveway
+      ? { width: drivewayWidth, length: drivewayLength, shift: drivewayShift, top: 0.065, slot: "street.driveway" }
+      : null,
+  profile({ pavement, roadWidth, pavementWidth, line }): StreetStrip[] {
+    const edge = roadWidth / 2;
+    const kerb = edge + KERB.width;
+    const far = kerb + pavementWidth;
+    return [
+      ...(pavement === "both" || pavement === "left"
+        ? [
+            { from: -far, to: -kerb, top: KERB.top, slot: "street.pavement" as const, crossed: true as const },
+            { from: -kerb, to: -edge, top: KERB.top, slot: "street.kerb" as const, crossed: true as const },
+          ]
+        : []),
+      { from: -edge, to: edge, top: ROAD_TOP, slot: "street.road" },
+      ...(line
+        ? [{ from: -0.06, to: 0.06, top: ROAD_TOP + 0.006, slot: "street.line" as const, dash: { on: 1.6, off: 1.8 } }]
+        : []),
+      ...(pavement === "both" || pavement === "right"
+        ? [
+            { from: edge, to: kerb, top: KERB.top, slot: "street.kerb" as const, crossed: true as const },
+            { from: kerb, to: far, top: KERB.top, slot: "street.pavement" as const, crossed: true as const },
+          ]
+        : []),
+    ];
+  },
+});

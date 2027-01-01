@@ -57,9 +57,26 @@ export const TUNER_HELP: HelpRegistry = {
   },
   "tuner-openings": {
     name: "Doors and windows open",
-    what: "A visitor can click a door or a window of the house: it opens, and closes with the next click.",
+    what: "A visitor can click a door or a window of the house, or a door of a car: it opens, and closes with the next click.",
     how: "Switch it on or off.",
   },
+  "tuner-play": {
+    name: "Things to play with",
+    what: "A visitor can kick balls, toss the hose, push bicycles over and bend trees. Nothing of it is saved.",
+    how: "Switch it on or off.",
+  },
+  "tuner-spin": {
+    name: "House turns by itself",
+    what: "When nobody does anything the camera goes back to the start view, then slowly around the house.",
+    how: "Any move of the mouse over the picture stops it. Who asked the system for less movement never sees it.",
+  },
+  "tuner-spin-delay": {
+    name: "Starts after",
+    what: "How long it stands still after the page is opened and after the last move of a visitor.",
+    how: "Seconds, 0-600.",
+  },
+  "tuner-spin-speed": { name: "Speed", what: "6 = one turn in a minute.", how: "Degrees in a second, 0.5-90." },
+  "tuner-spin-direction": { name: "Direction", what: "Which way the house seems to turn.", how: "Pick one." },
   "tuner-frame": {
     name: "At the start fits",
     what: "What fills the picture when the distance is 1.",

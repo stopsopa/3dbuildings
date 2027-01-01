@@ -253,6 +253,11 @@ export const EDITOR_HELP: HelpRegistry = {
   "chimney-depth": { name: "Depth", what: "Across.", how: "Metres, 0.2-3." },
   "chimney-height": { name: "Above the roof", what: "From the highest point of the roof.", how: "Metres, 0-5." },
   "chimney-cap": { name: "Top", what: "A plate, a plate with pots, or nothing.", how: "Pick one." },
+  "chimney-smoke": {
+    name: "Smoke",
+    what: "Puffs of smoke rise from it and go with the wind.",
+    how: "Switch it on or off.",
+  },
   "annex-height": { name: "Height", what: "From its floor to the lowest edge of its roof.", how: "Metres, 0.5-20." },
   "annex-support": {
     name: "Roof stands on",

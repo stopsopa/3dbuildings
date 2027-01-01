@@ -32,7 +32,7 @@ function rgbOf(hex: string): Vec3 {
 }
 
 export function renderScene(scene: SceneDescription, view: View, width = 480, height = 320): Picture {
-  const camera = cameraFor(view, scene.bounds, scene.northDeg, width / height, undefined, scene.siteBounds);
+  const camera = cameraFor(view, scene.bounds, scene.northDeg, width / height, undefined, scene.allBounds);
   const rgb = new Uint8Array(width * height * 3);
   // 1 / distance: linear on the screen, bigger = nearer
   const nearest = new Float64Array(width * height);

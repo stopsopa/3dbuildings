@@ -21,6 +21,7 @@ import propSoccerBallRuntimeTs from "./prop/soccer-ball/runtime.ts";
 import propSwingRuntimeTs from "./prop/swing/runtime.ts";
 import propTreeRuntimeTs from "./prop/tree/runtime.ts";
 import propVanRuntimeTs from "./prop/van/runtime.ts";
+import streetRoadRuntimeTs from "./street/road/runtime.ts";
 import windowCasementRuntimeTs from "./window/casement/runtime.ts";
 import windowRoofRuntimeTs from "./window/roof/runtime.ts";
 
@@ -46,6 +47,7 @@ export const RUNTIMES: readonly Runtime[] = [
   propSwingRuntimeTs,
   propTreeRuntimeTs,
   propVanRuntimeTs,
+  streetRoadRuntimeTs,
   windowCasementRuntimeTs,
   windowRoofRuntimeTs,
 ];

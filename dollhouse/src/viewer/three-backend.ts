@@ -15,9 +15,12 @@ import {
   Color,
   DataTexture,
   DirectionalLight,
+  DoubleSide,
   EdgesGeometry,
   EquirectangularReflectionMapping,
   FloatType,
+  FrontSide,
+  IcosahedronGeometry,
   InstancedMesh,
   LineBasicMaterial,
   LineSegments,
@@ -37,7 +40,7 @@ import {
   WebGLRenderer,
 } from "three";
 
-import type { Bounds, Part, Place } from "../core/parts.ts";
+import type { Bounds, Part, Place, Vec3 } from "../core/parts.ts";
 import { boundsOf } from "../core/parts.ts";
 import type { SlotName } from "../theme-api/slots.ts";
 import { SLOTS } from "../theme-api/slots.ts";
@@ -46,11 +49,15 @@ import { GHOST_ORDER, ghostMesh } from "./dress/ghost.ts";
 import { GLASS_ORDER, groupGlass, withShine } from "./dress/glass.ts";
 import type { SurfaceLook } from "./dress/look.ts";
 import { plainLook } from "./dress/look.ts";
+import { MOST_LEAVES } from "./leaves.ts";
 import { peelKey } from "./peel.ts";
-import type { BackendEvents, Lighting, RenderBackend } from "./render-backend.ts";
+import { bentPoint } from "./play.ts";
+import type { BackendEvents, DrawnToy, Lighting, RenderBackend } from "./render-backend.ts";
 import { UnsupportedBrowserError } from "./render-backend.ts";
 import type { Brick } from "./slam.ts";
 import { BRICK, MOST_BRICKS } from "./slam.ts";
+import type { Puff } from "./smoke.ts";
+import { PUFF_SHAPES, puffSurface } from "./smoke.ts";
 
 const ANISOTROPY = 4;
 /** veil over what is selected: seen, but what is under it too */
@@ -58,6 +65,9 @@ const VEIL = 0.16;
 /** edges of bigger things (trees, fences) would be a tangle of lines */
 const FEW_TRIANGLES = 300;
 const MARK_ORDER = 3;
+/** before the neighbour, who may stand behind it */
+const FADING_ORDER = GHOST_ORDER - 0.7;
+const SMOKE_ORDER = GLASS_ORDER + 0.5;
 
 type Drawn = Mesh | LineSegments;
 
@@ -94,6 +104,8 @@ function mergeSurface(parts: readonly Part[], slot: SlotName, color: string | un
   const normals: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
+  /** white with the clearness of the corner, multiplied with the surface */
+  const colors: number[] = [];
   for (const part of parts) {
     // only used vertices are taken, a part usually shows several surfaces
     const placed = new Map<number, number>();
@@ -106,12 +118,40 @@ function mergeSurface(parts: readonly Part[], slot: SlotName, color: string | un
           positions.push(...part.positions.slice(index * 3, index * 3 + 3));
           normals.push(...part.normals.slice(index * 3, index * 3 + 3));
           uvs.push(...part.uvs.slice(index * 2, index * 2 + 2));
+          colors.push(1, 1, 1, part.fades?.[index] ?? 1);
         }
         indices.push(vertex);
       }
     }
   }
-  return geometryOf(positions, normals, uvs, indices);
+  const geometry = geometryOf(positions, normals, uvs, indices);
+  if (parts.some(({ fades }) => fades)) {
+    geometry.setAttribute("color", new BufferAttribute(new Float32Array(colors), 4));
+  }
+  return geometry;
+}
+
+/** pointed at both ends, lying flat. Bigger than a real one, which would not be seen */
+function leafGeometry(): BufferGeometry {
+  const corners = [
+    -0.11, 0, 0, -0.03, 0.01, 0.055, 0.05, 0.008, 0.045, 0.12, 0, 0, 0.05, 0.008, -0.045, -0.03, 0.01, -0.055,
+  ];
+  const up = Array.from({ length: 6 }, () => [0, 1, 0]).flat();
+  return geometryOf(corners, up, undefined, [0, 1, 5, 1, 2, 5, 2, 4, 5, 2, 3, 4]);
+}
+
+/** lumps of smoke, one geometry for each shape */
+function puffGeometry(shape: number): BufferGeometry {
+  const geometry = new IcosahedronGeometry(1, 14);
+  const [positions, normals] = [geometry.getAttribute("position"), geometry.getAttribute("normal")];
+  for (let index = 0; index < positions.count; index += 1) {
+    const towards = new Vector3().fromBufferAttribute(positions, index).normalize();
+    const { at, normal } = puffSurface(shape, towards.toArray() as Vec3);
+    positions.setXYZ(index, ...at);
+    normals.setXYZ(index, ...normal);
+  }
+  geometry.computeBoundingSphere();
+  return geometry;
 }
 
 /** blue above, pale at the horizon, grey ground, bright spot where the sun is */
@@ -161,8 +201,14 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
   let swings: ReadonlyMap<string, number> = new Map();
   /** leaves of doors and windows: closed ones are merged, each open one is a mesh which turns */
   let leaves: { mesh: Drawn; part: Part | null }[] = [];
-  /** made when the first floor falls */
-  let rubble: InstancedMesh | null = null;
+  /** made when the first floor falls, when the first tree is shaken */
+  const debris: { bricks: InstancedMesh | null; leaves: InstancedMesh | null } = { bricks: null, leaves: null };
+  /** parts a visitor has touched: taken out of the big meshes, each drawn on its own. rest: corners before bending */
+  let toys: ReadonlyMap<string, DrawnToy> = new Map();
+  let loose = new Map<string, { part: Part; meshes: { mesh: Drawn; rest: Float32Array }[] }>();
+  /** smoke: each puff is as clear as it is old, so each has a material of its own */
+  const puffs: Mesh<BufferGeometry, MeshStandardMaterial>[] = [];
+  let lumps: BufferGeometry[] = [];
   let disposed = false;
   /** by address: shared by all surfaces which use them */
   const textures = new Map<string, Promise<Texture | null>>();
@@ -215,8 +261,8 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     events.changed();
   }
 
-  function materialOf(slot: SlotName, color: string | undefined): MeshStandardMaterial {
-    const key = `${slot} ${color ?? ""}`;
+  function materialOf(slot: SlotName, color: string | undefined, fading = false): MeshStandardMaterial {
+    const key = `${slot} ${color ?? ""}${fading ? " fading" : ""}`;
     const known = materials.get(key);
     if (known) {
       return known;
@@ -229,6 +275,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       color: first,
       roughness: surface.roughness,
       metalness: surface.metalness,
+      ...(fading ? { transparent: true, vertexColors: true } : {}),
     });
     materials.set(key, material);
     void addTextures(material, surface, final);
@@ -325,17 +372,21 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     });
   }
 
-  function makeRubble(): InstancedMesh {
+  function makeDebris(kind: "bricks" | "leaves"): InstancedMesh {
+    const bricks = kind === "bricks";
+    const most = bricks ? MOST_BRICKS : MOST_LEAVES;
     const mesh = new InstancedMesh(
-      new BoxGeometry(...BRICK),
-      new MeshStandardMaterial({ color: "#ffffff", roughness: 0.95 }),
-      MOST_BRICKS,
+      bricks ? new BoxGeometry(...BRICK) : leafGeometry(),
+      new MeshStandardMaterial({ color: "#ffffff", roughness: 0.95, side: bricks ? FrontSide : DoubleSide }),
+      most,
     );
-    // not all bricks were fired the same
-    for (let index = 0; index < MOST_BRICKS; index += 1) {
-      mesh.setColorAt(index, new Color(SLOTS.chimney).multiplyScalar(0.75 + ((index * 7) % 10) / 20));
+    const colors = (bricks ? ["chimney"] : ["foliage.primary", "foliage.secondary"]) as SlotName[];
+    // not all bricks were fired the same, nor are all leaves equally green
+    for (let index = 0; index < most; index += 1) {
+      const shade = new Color(SLOTS[colors[index % colors.length] as SlotName]);
+      mesh.setColorAt(index, shade.multiplyScalar((bricks ? 0.75 : 1) + ((index * 7) % 10) / (bricks ? 20 : 12)));
     }
-    mesh.castShadow = true;
+    mesh.castShadow = bricks;
     mesh.receiveShadow = true;
     // they are somewhere else in every frame
     mesh.frustumCulled = false;
@@ -343,22 +394,47 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     return mesh;
   }
 
-  function placeBricks(bricks: readonly Brick[]): void {
-    if (!rubble && bricks.length === 0) {
+  function placeDebris(kind: "bricks" | "leaves", pieces: readonly Brick[]): void {
+    if (!debris[kind] && pieces.length === 0) {
       return;
     }
-    rubble ??= makeRubble();
-    rubble.count = bricks.length;
-    rubble.visible = bricks.length > 0;
-    bricks.forEach(({ at, axis, tumble, turn, size }, index) => {
+    const mesh = (debris[kind] ??= makeDebris(kind));
+    mesh.count = pieces.length;
+    mesh.visible = pieces.length > 0;
+    pieces.forEach(({ at, axis, tumble, turn, size }, index) => {
       const turned = new Quaternion()
         .setFromAxisAngle(new Vector3(...axis), tumble)
         .multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), turn));
       const place = new Matrix4().compose(new Vector3(...at), turned, new Vector3().setScalar(size));
-      rubble?.setMatrixAt(index, place);
+      mesh.setMatrixAt(index, place);
     });
-    rubble.instanceMatrix.needsUpdate = true;
-    renderer.shadowMap.needsUpdate = true;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (kind === "bricks") {
+      renderer.shadowMap.needsUpdate = true;
+    }
+  }
+
+  function placePuffs(next: readonly Puff[]): void {
+    if (next.length > 0 && lumps.length === 0) {
+      lumps = Array.from({ length: PUFF_SHAPES }, (_, shape) => puffGeometry(shape));
+    }
+    while (puffs.length < next.length) {
+      const puff = new Mesh(lumps[0], new MeshStandardMaterial({ color: "#f4f2ee", roughness: 1, transparent: true }));
+      puff.renderOrder = SMOKE_ORDER;
+      puffs.push(puff);
+      scene.add(puff);
+    }
+    puffs.forEach((mesh, index) => {
+      const puff = next[index];
+      mesh.visible = puff !== undefined;
+      if (puff) {
+        mesh.geometry = lumps[puff.shape] as BufferGeometry;
+        mesh.position.set(...puff.at);
+        mesh.rotation.y = puff.turn;
+        mesh.scale.setScalar(puff.size);
+        mesh.material.opacity = puff.clear;
+      }
+    });
   }
 
   function kept<T extends Material>(name: string, make: () => T): T {
@@ -368,14 +444,19 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
   }
 
   function addMarks(level: string, own: readonly Part[]): void {
-    for (const { positions, normals, indices } of own.filter(({ marked }) => marked)) {
+    for (const { positions, normals, indices, fades } of own.filter(({ marked }) => marked)) {
       const geometry = geometryOf(positions, normals, undefined, indices);
+      if (fades) {
+        const colors = new Float32Array(fades.flatMap((clear) => [1, 1, 1, clear]));
+        geometry.setAttribute("color", new BufferAttribute(colors, 4));
+      }
       const veil = new Mesh(
         geometry,
         kept(
-          "veil",
+          fades ? "veil fading" : "veil",
           () =>
             new MeshBasicMaterial({
+              vertexColors: fades !== undefined,
               color: SLOTS.selection,
               transparent: true,
               opacity: VEIL,
@@ -389,7 +470,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       );
       veil.renderOrder = MARK_ORDER;
       addMesh(level, veil);
-      if (indices.length / 3 < FEW_TRIANGLES) {
+      if (!fades && indices.length / 3 < FEW_TRIANGLES) {
         const edges = new LineSegments(
           new EdgesGeometry(geometry, 30),
           kept("edges", () => new LineBasicMaterial({ color: SLOTS.selection })),
@@ -407,7 +488,8 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
 
   /** everything inside of a box as seen from the sun, no more: the smaller it is, the sharper shadows are */
   function aimSun(): void {
-    const bounds = boundsOf(parts);
+    // a street goes on and on, and throws no shadow
+    const bounds = boundsOf(parts.filter(({ fades }) => !fades)) ?? boundsOf(parts);
     if (!bounds || !lighting) {
       return;
     }
@@ -434,7 +516,10 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     for (const mesh of meshes) {
       const lift = lifts.get(levelOf.get(mesh) as string);
       mesh.visible = lift !== null;
-      mesh.position.y = lift ?? 0;
+      // what stands in the garden is never lifted, and a toy has a place of its own
+      if (lift !== undefined) {
+        mesh.position.y = lift ?? 0;
+      }
     }
     for (const { mesh, part } of leaves) {
       if (part?.swing) {
@@ -443,7 +528,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
         mesh.quaternion.setFromAxisAngle(new Vector3(...axis), turn);
         // turned around its hinges, not around the middle of the house
         const hinge = new Vector3(...at);
-        const lift = mesh.position.y;
+        const lift = lifts.get(levelOf.get(mesh) as string) ?? 0;
         mesh.position.copy(hinge).sub(hinge.clone().applyQuaternion(mesh.quaternion));
         mesh.position.y += lift;
       }
@@ -454,7 +539,16 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
   const isOpen = ({ swing }: Part) => swing !== undefined && swings.has(swing.key);
 
   /** everything of the parts by surface, glass by the side it looks to */
-  function addSurfaces(level: string, own: readonly Part[]): void {
+  function addSurfaces(level: string, all: readonly Part[]): void {
+    const own = all.filter(({ fades }) => !fades);
+    for (const part of all.filter(({ fades }) => fades)) {
+      for (const { slot, color } of part.groups) {
+        const mesh = new Mesh(mergeSurface([part], slot, color), materialOf(slot, color, true));
+        mesh.receiveShadow = true;
+        mesh.renderOrder = FADING_ORDER;
+        addMesh(level, mesh);
+      }
+    }
     const surfaces = new Map(
       own.flatMap(({ groups }) =>
         groups.map(({ slot, color }) => [`${slot} ${color ?? ""}`, { slot, color }] as const),
@@ -502,6 +596,85 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
 
   const isFaded = ({ ghost }: Part) => ghost === true && lighting?.ghost.mode !== "solid";
 
+  const isLoose = ({ play, label }: Part) => play !== undefined && toys.has(label);
+
+  function buildLevel(level: string): void {
+    const all = parts.filter((part) => keyOf(part) === level);
+    const faded = all.filter(isFaded);
+    if (faded.length > 0) {
+      addGhost(level, faded, (lighting as Lighting).ghost);
+    }
+    const still = all.filter((part) => !part.swing && !isLoose(part));
+    const { single: own, repeated } = splitCopies(still.filter((part) => !isFaded(part)));
+    repeated.forEach((copies) => addRepeated(level, copies));
+    addSurfaces(level, own);
+    addMarks(level, still);
+  }
+
+  function makeLoose(part: Part): void {
+    const before = meshes.length;
+    addSurfaces(keyOf(part), [part]);
+    addMarks(keyOf(part), [part]);
+    const made = meshes.slice(before).map((mesh) => {
+      // it may be far away from where it was built
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+      return { mesh, rest: (mesh.geometry.getAttribute("position").array as Float32Array).slice() };
+    });
+    loose.set(part.label, { part, meshes: made });
+  }
+
+  function buildLoose(): void {
+    loose = new Map();
+    parts.filter(isLoose).forEach(makeLoose);
+    moveLoose();
+  }
+
+  function moveLoose(): void {
+    for (const [label, { part, meshes: own }] of loose) {
+      const { pose, bend, shape } = toys.get(label) ?? {};
+      if (shape) {
+        clearMeshes(own.map(({ mesh }) => mesh));
+        makeLoose({ ...part, ...shape });
+        continue;
+      }
+      for (const { mesh, rest } of own) {
+        if (pose) {
+          mesh.quaternion.set(...pose.turn);
+          mesh.position.set(...pose.at).sub(new Vector3(...pose.about).applyQuaternion(mesh.quaternion));
+        }
+        if (bend) {
+          const corners = mesh.geometry.getAttribute("position") as BufferAttribute;
+          for (let index = 0; index < corners.count; index += 1) {
+            corners.setXYZ(index, ...bentPoint(bend, rest.subarray(index * 3, index * 3 + 3) as unknown as Vec3));
+          }
+          corners.needsUpdate = true;
+        }
+      }
+    }
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  function placeToys(next: ReadonlyMap<string, DrawnToy>): void {
+    const fresh = parts.filter(({ label, play }) => play && next.has(label) !== toys.has(label));
+    toys = next;
+    if (!lighting) {
+      return;
+    }
+    if (fresh.length > 0) {
+      // taken out of the meshes of its group, only these are made again
+      const levels = new Set(fresh.map(keyOf));
+      const apart = new Set(leaves.map(({ mesh }) => mesh));
+      clearMeshes(meshes.filter((mesh) => levels.has(levelOf.get(mesh) as string) && !apart.has(mesh)));
+      const before = meshes.length;
+      levels.forEach(buildLevel);
+      meshes.slice(before).forEach((mesh) => scene.add(mesh));
+      buildLoose();
+      return;
+    }
+    moveLoose();
+  }
+
   function buildMeshes(): void {
     clearMeshes();
     leaves = [];
@@ -510,23 +683,13 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     }
     // every floor is a group of its own, so taking it off is only hiding
     for (const level of new Set(parts.map(keyOf))) {
-      const all = parts.filter((part) => keyOf(part) === level);
-      const faded = all.filter(isFaded);
-      if (faded.length > 0) {
-        addGhost(level, faded, lighting.ghost);
-      }
-      const { single: own, repeated } = splitCopies(all.filter((part) => !isFaded(part) && !part.swing));
-      repeated.forEach((copies) => addRepeated(level, copies));
-      addSurfaces(level, own);
-      addMarks(
-        level,
-        all.filter(({ swing }) => !swing),
-      );
+      buildLevel(level);
     }
     for (const mesh of meshes) {
       scene.add(mesh);
     }
     buildLeaves();
+    buildLoose();
     aimSun();
   }
 
@@ -587,7 +750,10 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
         buildLeaves();
       }
     },
-    setBricks: placeBricks,
+    setBricks: (bricks) => placeDebris("bricks", bricks),
+    setLeaves: (leaves) => placeDebris("leaves", leaves),
+    setToys: placeToys,
+    setSmoke: placePuffs,
     setSize(width, height, pixelRatio) {
       renderer.setPixelRatio(pixelRatio);
       // false: size in the page is set by css, only the drawing buffer changes
@@ -606,9 +772,13 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     dispose() {
       disposed = true;
       clearMeshes();
-      rubble?.geometry.dispose();
-      (rubble?.material as Material | undefined)?.dispose();
-      rubble?.dispose();
+      for (const mesh of [debris.bricks, debris.leaves]) {
+        mesh?.geometry.dispose();
+        (mesh?.material as Material | undefined)?.dispose();
+        mesh?.dispose();
+      }
+      puffs.forEach(({ material }) => material.dispose());
+      lumps.forEach((geometry) => geometry.dispose());
       clearMaterials();
       for (const loading of textures.values()) {
         void loading.then((texture) => texture?.dispose());

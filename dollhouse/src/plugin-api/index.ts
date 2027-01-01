@@ -102,6 +102,8 @@ export type PropRuntime<P extends Params = Params> = Base<P> & {
   model?: string;
   /** surfaces of the model in colours chosen by the user */
   paint?: (params: P) => Partial<Record<SlotName, string>>;
+  /** what a visitor can do with it: kick it (a ball, as wide as high), push it over, bend it (a tree) */
+  plays?: "rolls" | "falls" | "bends";
   /** has a param "lean" (no, left, right): put beside a wall it leans against it with that side */
   leans?: true;
 };
@@ -112,12 +114,39 @@ export type WallSpot = { x: number; z: number; out: { x: number; z: number } };
 /** thing which runs over the ground along a line drawn by the user. Built where it is */
 export type HoseRuntime<P extends Params = Params> = Base<P> & {
   kind: "hose";
-  /** wall: when it starts at one */
-  build: (params: P, path: readonly { x: number; z: number }[], wall: WallSpot | null, groundAt: GroundAt) => Shape[];
+  /** places along it, from its start to its end. wall: when it starts at one */
+  line: (params: P, path: readonly { x: number; z: number }[], wall: WallSpot | null, groundAt: GroundAt) => Vec3[];
+  /** along any line: a visitor can toss it around */
+  build: (params: P, line: readonly Vec3[], wall: WallSpot | null) => Shape[];
 };
 export type GroundAt = (x: number, z: number) => number;
 
-export type Runtime = OpeningRuntime | FrameRuntime | GroundRuntime | FenceRuntime | PropRuntime | HoseRuntime;
+/**
+ * Strip of a street, seen in the direction it was drawn: metres from its middle line, right is positive. Strips go from
+ * left to right and touch each other, one with a dash (on, off: metres) is painted on top.
+ */
+export type StreetStrip = {
+  from: number;
+  to: number;
+  top: number;
+  slot: SlotName;
+  dash?: { on: number; off: number };
+  /** pavement, kerb: a driveway goes through it */
+  crossed?: true;
+};
+/** way from the road towards the house, on the side where the house is. shift: metres along the street */
+export type Driveway = { width: number; length: number; shift: number; top: number; slot: SlotName };
+/** street along a line drawn by the user. Both ends fade away */
+export type StreetRuntime<P extends Params = Params> = Base<P> & {
+  kind: "street";
+  profile: (params: P) => StreetStrip[];
+  driveway?: (params: P) => Driveway | null;
+  /** metres */
+  fade: (params: P) => number;
+};
+
+export type Runtime =
+  OpeningRuntime | FrameRuntime | GroundRuntime | FenceRuntime | PropRuntime | HoseRuntime | StreetRuntime;
 
 export function defineOpening<P extends Params>(runtime: OpeningRuntime<P>): OpeningRuntime {
   // params are completed from defaults before build is called, so the narrower type is true at that point
@@ -128,6 +157,8 @@ export const defineGround = (runtime: GroundRuntime): GroundRuntime => runtime;
 export const defineFence = <P extends Params>(runtime: FenceRuntime<P>): FenceRuntime =>
   runtime as unknown as FenceRuntime;
 export const defineHose = <P extends Params>(runtime: HoseRuntime<P>): HoseRuntime => runtime as unknown as HoseRuntime;
+export const defineStreet = <P extends Params>(runtime: StreetRuntime<P>): StreetRuntime =>
+  runtime as unknown as StreetRuntime;
 export const defineProp = <P extends Params>(runtime: PropRuntime<P>): PropRuntime => runtime as unknown as PropRuntime;
 
 export const defineFrame = (runtime: FrameRuntime): FrameRuntime => runtime;

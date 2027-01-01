@@ -14,10 +14,13 @@ describe("slam", () => {
     const most = (from: number) =>
       Math.max(...Array.from({ length: 100 }, (_, ms) => Math.abs(shakeAt(from + ms, 1).y)));
     assert.ok(most(0) > most(150) && most(150) > most(300));
-    assert.deepStrictEqual([shakeAt(1000, 1), shakeAt(-1, 1)], [
-      { x: 0, y: 0 },
-      { x: 0, y: 0 },
-    ]);
+    assert.deepStrictEqual(
+      [shakeAt(1000, 1), shakeAt(-1, 1)],
+      [
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+      ],
+    );
   });
 
   it("bricks come from the upper edge of outer walls, and go away from the house", () => {

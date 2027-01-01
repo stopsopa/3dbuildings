@@ -8,9 +8,12 @@
 import type { SlotName } from "../../theme-api/slots.ts";
 import { isSlot } from "../../theme-api/slots.ts";
 import type { Part, Shape, Vec3 } from "../parts.ts";
-import { copied, emptyShape } from "../parts.ts";
+import { assemble, copied, emptyShape, placing } from "../parts.ts";
 
-export type Models = ReadonlyMap<string, Shape>;
+/** door of a car: turned around its hinge, the same as what elements return from hanging() */
+export type ModelLeaf = { shape: Shape; at: Vec3; axis: Vec3; degrees: number };
+export type Model = Shape & { leaves: ModelLeaf[] };
+export type Models = ReadonlyMap<string, Model>;
 
 const MAGIC = 0x46546c67;
 const HEADER = 12;
@@ -27,6 +30,8 @@ type Node = {
   translation?: Vec3;
   rotation?: [number, number, number, number];
   scale?: Vec3;
+  /** own addition: this node opens when it is clicked */
+  extras?: { leaf?: Omit<ModelLeaf, "shape"> };
 };
 type Gltf = {
   accessors?: Accessor[];
@@ -110,18 +115,23 @@ function moveOf({ matrix, translation = [0, 0, 0], rotation = [0, 0, 0, 1], scal
 }
 
 /** throws an Error with a readable message when it is not a model which can be used */
-export function readModel(file: ArrayBuffer | Uint8Array): Shape {
+export function readModel(file: ArrayBuffer | Uint8Array): Model {
   const data =
     file instanceof Uint8Array ? new DataView(file.buffer, file.byteOffset, file.byteLength) : new DataView(file);
   const { json, binary } = readChunks(data);
-  const shape = emptyShape();
+  const whole: Model = { ...emptyShape(), leaves: [] };
   const triples = (list: number[], move: (local: Vec3) => Vec3) =>
     Array.from({ length: list.length / 3 }, (_, at) => move(list.slice(at * 3, at * 3 + 3) as Vec3)).flat();
 
-  const add = (index: number, outer: readonly Move[]): void => {
+  const add = (index: number, outer: readonly Move[], into: Shape): void => {
     const node = json.nodes?.[index];
     if (!node) {
       return;
+    }
+    const leaf = node.extras?.leaf;
+    const shape = leaf ? emptyShape() : into;
+    if (leaf) {
+      whole.leaves.push({ ...leaf, shape });
     }
     // the innermost one first
     const moves = [moveOf(node), ...outer];
@@ -149,33 +159,47 @@ export function readModel(file: ArrayBuffer | Uint8Array): Shape {
       shape.groups.push({ slot: isSlot(name) ? name : PLAIN, start: shape.indices.length, count: corners.length });
       shape.indices.push(...corners.map((corner) => first + corner));
     }
-    node.children?.forEach((child) => add(child, moves));
+    node.children?.forEach((child) => add(child, moves, shape));
   };
-  json.scenes?.[json.scene ?? 0]?.nodes?.forEach((index) => add(index, []));
-  if (shape.indices.length === 0) {
+  json.scenes?.[json.scene ?? 0]?.nodes?.forEach((index) => add(index, [], whole));
+  if (whole.indices.length === 0) {
     throw new Error("model has nothing to show");
   }
-  return shape;
+  return whole;
 }
 
 /** parts whose model is there get their real shape, the others stay boxes */
 export function withModels(parts: readonly Part[], models: Models): Part[] {
-  return parts.map((part) => {
-    const shape = part.model && models.get(part.model.file);
-    if (!part.model || !shape) {
-      return part;
+  return parts.flatMap((part): Part[] => {
+    const found = part.model && models.get(part.model.file);
+    if (!part.model || !found) {
+      return [part];
     }
     const { entityId, kind, level, label, model } = part;
-    const groups = shape.groups.map((group) => {
-      const color = model.colors[group.slot];
-      return color === undefined ? group : { ...group, color };
+    const { leaves, ...still } = found;
+    const painted = (shape: Shape): Shape => ({
+      ...shape,
+      groups: shape.groups.map((group) => {
+        const color = model.colors[group.slot];
+        return color === undefined ? group : { ...group, color };
+      }),
     });
-    return {
-      ...copied({ entityId, kind, level, label }, [
-        { key: model.file, shape: { ...shape, groups }, places: [model.place] },
-      ]),
-      model,
-    };
+    const place = placing(model.place);
+    return [
+      {
+        ...copied({ entityId, kind, level, label }, [
+          { key: model.file, shape: painted(still), places: [model.place] },
+        ]),
+        model,
+      },
+      ...leaves.map(({ shape, at, axis, degrees }, index): Part => {
+        const key = `${label}/door-${index + 1}`;
+        return {
+          ...assemble({ entityId, kind, level, label: key }, [painted(shape)], place),
+          swing: { key, kind: "opens", at: place.point(at), axis: place.direction(axis), degrees },
+        };
+      }),
+    ];
   });
 }
 

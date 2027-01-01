@@ -43,6 +43,7 @@ function towards(parts: [number, number][]): Vec3 {
 export default defineProp({
   id: "prop.soccer-ball",
   kind: "prop",
+  plays: "rolls",
   version: 1,
   defaults: { color: "#f4f4f0", spots: "#1d1d1f" },
   colors: ["color", "spots"],

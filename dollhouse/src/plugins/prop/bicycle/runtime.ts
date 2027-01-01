@@ -42,6 +42,7 @@ function wheel(z: number): Shape[] {
 export default defineProp({
   id: "prop.bicycle",
   kind: "prop",
+  plays: "falls",
   version: 1,
   defaults: { lean: "no", color: "#2c6e8f", saddle: "#2a2420" },
   colors: ["color", "saddle"],

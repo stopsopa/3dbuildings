@@ -2,7 +2,7 @@
  * Garden hose: from a tap on the wall down to the ground, then over the ground through the points drawn by the user, as
  * a soft line. Ends with a nozzle. Drawn away from walls it simply starts on the ground.
  */
-import type { Shape, Vec3 } from "../../../plugin-api/index.ts";
+import type { Shape, Vec3, WallSpot } from "../../../plugin-api/index.ts";
 import { defineHose, tube } from "../../../plugin-api/index.ts";
 
 const RADIUS = 0.016;
@@ -17,6 +17,11 @@ const between = (a: Vec3, b: Vec3, share: number): Vec3 => [
   a[2] + (b[2] - a[2]) * share,
 ];
 const far = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/** so far away from the wall and so high */
+const placesAt =
+  (wall: WallSpot) =>
+  (out: number, height: number): Vec3 => [wall.x + wall.out.x * out, height, wall.z + wall.out.z * out];
 
 /** soft line through all points: each corner becomes a bend, which never swings out of the drawn line */
 function softened(points: readonly Vec3[]): Vec3[] {
@@ -53,12 +58,28 @@ export default defineHose({
   kind: "hose",
   version: 1,
   defaults: { color: "#2f8f4e", nozzle: "#f4c20d" },
-  build({ color, nozzle }, path, wall, groundAt): Shape[] {
+  line(_params, path, wall, groundAt) {
     const lying = (x: number, z: number): Vec3 => [x, groundAt(x, z) + RADIUS, z];
-    const shapes: Shape[] = [];
     const points: Vec3[] = [];
     if (wall) {
-      const at = (out: number, height: number): Vec3 => [wall.x + wall.out.x * out, height, wall.z + wall.out.z * out];
+      const at = placesAt(wall);
+      const foot = at(TAP.out + 0.12, 0);
+      points.push(at(TAP.out, TAP.height - 0.08), at(TAP.out, TAP.height - 0.3), lying(foot[0], foot[2]));
+    }
+    for (const { x, z } of wall ? path.slice(1) : path) {
+      const point = lying(x, z);
+      if (points.length === 0 || far(points.at(-1) as Vec3, point) > STEP) {
+        points.push(point);
+      }
+    }
+    return points.length < 2
+      ? []
+      : softened(points).map(([x, y, z]): Vec3 => [x, Math.max(y, groundAt(x, z) + RADIUS), z]);
+  },
+  build({ color, nozzle }, line, wall): Shape[] {
+    const shapes: Shape[] = [];
+    if (wall) {
+      const at = placesAt(wall);
       const aside = (by: number, height: number): Vec3 => {
         const [x, y, z] = at(TAP.out - 0.04, height);
         return [x - wall.out.z * by, y, z + wall.out.x * by];
@@ -71,26 +92,16 @@ export default defineHose({
         tube("metal", [aside(-0.04, height + 0.05), aside(0.04, height + 0.05)], 0.01),
         tube("plastic", [at(out, height - 0.05), at(out, height - 0.1)], 0.024, { corners: 10, color: nozzle }),
       );
-      const foot = at(out + 0.12, 0);
-      points.push(at(out, height - 0.08), at(out, height - 0.3), lying(foot[0], foot[2]));
     }
-    for (const { x, z } of wall ? path.slice(1) : path) {
-      const point = lying(x, z);
-      if (points.length === 0 || far(points.at(-1) as Vec3, point) > STEP) {
-        points.push(point);
-      }
-    }
-    if (points.length < 2) {
+    if (line.length < 2) {
       return shapes;
     }
-    const line = softened(points).map(([x, y, z]): Vec3 => [x, Math.max(y, groundAt(x, z) + RADIUS), z]);
-    const [before, end] = [line.at(-2) ?? points[0], line.at(-1)] as [Vec3, Vec3];
-    const length = Math.hypot(end[0] - before[0], end[2] - before[2]) || 1;
-    const way = [(end[0] - before[0]) / length, (end[2] - before[2]) / length] as const;
-    const height = end[1] + 0.012;
-    const along = (by: number): Vec3 => [end[0] + way[0] * by, height, end[2] + way[1] * by];
+    const [before, end] = [line.at(-2), line.at(-1)] as [Vec3, Vec3];
+    const length = far(before, end) || 1;
+    const way = [0, 1, 2].map((axis) => ((end[axis] as number) - (before[axis] as number)) / length) as Vec3;
+    const along = (by: number): Vec3 => [end[0] + way[0] * by, end[1] + 0.012 + way[1] * by, end[2] + way[2] * by];
     shapes.push(
-      tube("plastic", line.length > 1 ? line : points, RADIUS, { corners: 7, color }),
+      tube("plastic", line, RADIUS, { corners: 7, color }),
       tube(
         "plastic",
         [0, 0.03, 0.05, 0.13, 0.15, NOZZLE].map((by) => along(by - 0.02)),

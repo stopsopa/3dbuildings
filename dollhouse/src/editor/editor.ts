@@ -103,7 +103,7 @@ import { createTool, TOOLS_OF } from "./model/tools.ts";
 import { createUndo } from "./model/undo.ts";
 import { hintsFor, TOOL_TITLES } from "./model/hints.ts";
 import type { Snapped } from "./model/snap.ts";
-import { createPlanView, FREE_KEY } from "./plan/plan-view.ts";
+import { ALONE_KEY, createPlanView, FREE_KEY } from "./plan/plan-view.ts";
 import { openHistory, openShortcuts } from "./windows.ts";
 
 export type EditorOptions = MountOptions & {
@@ -262,6 +262,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     let view: View = "split";
     let grid = true;
     let free = false;
+    let alone = false;
     let wholeHouse = false;
     let snapped: Snapped | null = null;
     let toolName: ToolName = "select";
@@ -348,7 +349,17 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       drawCatalogue(design);
       inspector.show({ design, levelId, layer, selection, walls: scene.walls });
       hint.dataset["free"] = String(free);
-      hint.textContent = free ? "Snapping is off" : `Hold ${FREE_LABEL} = no snapping`;
+      hint.dataset["alone"] = String(alone);
+      // said only where it does something
+      const onCorner =
+        selection?.kind === "corner" ||
+        (selection !== null && "grip" in selection && selection.grip?.part === "corner" && selection.kind !== "fence");
+      hint.textContent = [
+        free ? "Snapping is off" : `Hold ${FREE_LABEL} = no snapping`,
+        ...(onCorner
+          ? [alone ? "Only this corner moves" : `Hold ${ALONE_KEY} = move this corner alone, angles change`]
+          : []),
+      ].join("  ·  ");
       drawRooms();
       drawFindings();
       buttons.undo.disabled = !undo.canUndo();
@@ -543,11 +554,12 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         return;
       }
       catalogue.replaceChildren(
-        ...EDITORS.filter(({ id }) => ["prop", "hose"].includes(findRuntime(id)?.kind ?? ""))
+        ...EDITORS.filter(({ id }) => ["prop", "hose", "street"].includes(findRuntime(id)?.kind ?? ""))
           .sort((a, b) => a.label.localeCompare(b.label))
           .map(({ id, label }) => {
-            const name = findRuntime(id)?.kind === "hose" ? "hose" : "prop";
-            const chosen = toolName === name && (name === "hose" || id === propType);
+            const kind = findRuntime(id)?.kind;
+            const name = kind === "hose" || kind === "street" ? kind : "prop";
+            const chosen = toolName === name && (name !== "prop" || id === propType);
             return listItem(`thing:${id}`, label, chosen, () => {
               propType = name === "prop" ? id : propType;
               use(name);
@@ -634,6 +646,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         attraction: () => plan.metres(ATTRACTION_PX),
         grid: () => grid,
         free: () => free,
+        alone: () => alone,
         snapped: (next) => (snapped = next),
         selection: () => selection,
         walls: () => scene.walls,
@@ -681,6 +694,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         doubleClick: (point) => handle(() => tool.doubleClick?.(point)),
         wantsPan: () => tool.wantsPan?.() ?? false,
         free: (held) => handle(() => (free = held)),
+        alone: (held) => handle(() => (alone = held)),
         nudge(by) {
           if (selection?.kind === "opening") {
             const { openingId } = selection;

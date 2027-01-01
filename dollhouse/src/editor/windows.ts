@@ -32,6 +32,14 @@ export function openShortcuts(ui: Ui): void {
       h("td", {}, h("kbd", {}, platform === "mac" ? "⌥" : "Alt")),
     ),
   );
+  rows.push(
+    h(
+      "tr",
+      {},
+      h("td", {}, "Dragged corner moves alone, otherwise angles of walls are kept"),
+      h("td", {}, h("kbd", {}, platform === "mac" ? "⇧" : "Shift")),
+    ),
+  );
   const gestures: [string, string][] = [
     ["Turn the house", "drag, or arrows"],
     [

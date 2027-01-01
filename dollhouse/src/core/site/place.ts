@@ -6,7 +6,7 @@
  *   over a lawn cuts the lawn, nobody has to draw around it
  * - things stand on the ground which is under them
  */
-import type { Params, PropRuntime, WallSpot } from "../../plugin-api/index.ts";
+import type { Params, PropRuntime, StreetRuntime, WallSpot } from "../../plugin-api/index.ts";
 import { completeParams } from "../../plugin-api/index.ts";
 import { findRuntime } from "../../plugins/registry.ts";
 import { tidyRing } from "../geometry/convex.ts";
@@ -22,6 +22,7 @@ import {
 import type { Region } from "../geometry/regions.ts";
 import { cutOut } from "../geometry/regions.ts";
 import { placing } from "../parts.ts";
+import { streetRings } from "./street.ts";
 import { byId } from "../schema/canonical.ts";
 import { finding } from "../schema/codes.ts";
 import type { Design, Fence, Finding, Ground, Point, Prop, Room } from "../schema/types.ts";
@@ -31,7 +32,15 @@ import { GRID, MIN_AREA, MIN_EDGE } from "../tolerances.ts";
 export const GROUND_TOP = 0.03;
 
 export type PlacedGround = { ground: Ground; regions: Region[] };
-export type PlacedFence = { fence: Fence; sections: [Point, Point][]; wall: WallSpot | null };
+/** covers: of a street, what of the ground it covers and how high */
+export type PlacedFence = {
+  fence: Fence;
+  sections: [Point, Point][];
+  wall: WallSpot | null;
+  covers: { ring: Point[]; top: number }[];
+  /** middle of the house, a driveway goes there */
+  house: Point | null;
+};
 export type PlacedProp = {
   prop: Prop;
   size: { width: number; depth: number; height: number };
@@ -66,6 +75,24 @@ export const propRuntime = (type: string): PropRuntime | undefined => {
   const runtime = findRuntime(type);
   return runtime?.kind === "prop" ? runtime : undefined;
 };
+
+export const streetRuntime = (type: string): StreetRuntime | undefined => {
+  const runtime = findRuntime(type);
+  return runtime?.kind === "street" ? runtime : undefined;
+};
+
+/** strips of a street seen from above. Empty when it is something else */
+export function streetCovers({ type, params, pluginVersion, path }: Fence, house: Point | null): PlacedFence["covers"] {
+  const runtime = streetRuntime(type);
+  return runtime ? streetRings(runtime, completeParams(runtime, params, pluginVersion), path, house) : [];
+}
+
+/** middle of the own house, seen from above. null = there is none yet */
+export function houseMiddle({ rooms }: Pick<Design, "rooms">): Point | null {
+  const corners = rooms.filter(({ ghost }) => !ghost).flatMap(({ footprint }) => footprint);
+  const between = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+  return corners.length > 0 ? { x: between(corners.map(({ x }) => x)), z: between(corners.map(({ z }) => z)) } : null;
+}
 
 /** how near a line has to start to a wall to belong to it */
 const AT_WALL = 0.12;
@@ -135,6 +162,7 @@ export function placeSite(design: Design, builtRooms: readonly Room[]): PlacedSi
     return { ground: patch.ground, regions: cutOut([patch.ring], [...over.map(({ ring }) => ring), ...house]) };
   });
 
+  const middle = houseMiddle(design);
   const fences = [...site.fences].sort(byId).flatMap((fence): PlacedFence[] => {
     const path = `site.fences[${site.fences.indexOf(fence)}]`;
     const points = fence.closed && fence.path.length > 2 ? [...fence.path, fence.path[0] as Point] : fence.path;
@@ -143,14 +171,24 @@ export function placeSite(design: Design, builtRooms: readonly Room[]): PlacedSi
       problems.push(finding("short-edge", path, `a fence has a part shorter than ${MIN_EDGE * 1000} mm`, fence.id));
       return [];
     }
-    unknown(["fence", "hose"], fence, path);
-    return [{ fence, sections, wall: wallNear(design, fence.path[0] as Point, AT_WALL, builtRooms) }];
+    unknown(["fence", "hose", "street"], fence, path);
+    return [
+      {
+        fence,
+        sections,
+        wall: wallNear(design, fence.path[0] as Point, AT_WALL, builtRooms),
+        covers: streetCovers(fence, middle),
+        house: middle,
+      },
+    ];
   });
+  // a street lies on top of everything, things on it stand on it
+  const streets = fences.flatMap(({ covers }) => covers);
 
   const props = [...site.props].sort(byId).map((prop): PlacedProp => {
     unknown(["prop"], prop, `site.props[${site.props.indexOf(prop)}]`);
     const size = sizeOfProp(prop.type, prop.params, prop.pluginVersion);
-    return { prop, size, outline: propOutline(prop, size), height: groundAt(prop, patches) };
+    return { prop, size, outline: propOutline(prop, size), height: groundAt(prop, streets) || groundAt(prop, patches) };
   });
   return {
     ground,

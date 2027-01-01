@@ -254,7 +254,7 @@ export function createInspector(
         (design) => fenceOf(design)?.path.length ?? 0,
         () => (fenceOf(actions.current())?.closed ? 3 : 2),
       ),
-      ...(findRuntime(fenceOf(actions.current())?.type ?? "")?.kind === "hose"
+      ...(["hose", "street"].includes(findRuntime(fenceOf(actions.current())?.type ?? "")?.kind ?? "")
         ? []
         : [
             checkbox(
@@ -762,6 +762,12 @@ export function createInspector(
       size("width", "Width (m)", 0.2, 3),
       size("depth", "Depth (m)", 0.2, 3),
       cap.element,
+      checkbox(
+        "chimney-smoke",
+        "Smoke",
+        (design) => design.chimneys.find(({ id }) => id === chimneyId)?.smoke === true,
+        (design, smoke) => updateChimney(design, chimneyId, { smoke }),
+      ),
     ];
   }
 

@@ -8,6 +8,7 @@ const BUMPS = 0.16;
 export default defineProp({
   id: "prop.tree",
   kind: "prop",
+  plays: "bends",
   version: 1,
   defaults: { height: 5.5, width: 3.6 },
   variants: 4,
@@ -23,7 +24,11 @@ export default defineProp({
         [
           { at: [0, 0, 0], radius: radius * 1.5 },
           { at: [0, height * 0.06, 0], radius },
-          { at: [0, middle, 0], radius: radius * 0.6 },
+          // enough rings to be bent
+          ...[0.3, 0.55, 0.78, 1].map((share) => ({
+            at: [0, height * 0.06 + (middle - height * 0.06) * share, 0] as [number, number, number],
+            radius: radius * (1 - 0.4 * share),
+          })),
         ],
         8,
       ),

@@ -34,6 +34,26 @@ export type Part = {
   /** world-scale, in metres: theme materials scale them by their real repeat size */
   uvs: number[];
   indices: number[];
+  /**
+   * A visitor of the viewer can play with it. rolls: a ball, at = its middle. falls: stands on two wheels and can be
+   * pushed over sideways, axis = its front, blocked = a wall is on that side (1 = right). bends: a tree.
+   * hose: type and params of the element which builds it again along any line
+   */
+  play?:
+    | { kind: "rolls"; at: Vec3; radius: number }
+    | { kind: "falls"; at: Vec3; axis: Vec3; blocked?: 1 | -1 }
+    | { kind: "bends"; at: Vec3; height: number }
+    | {
+        kind: "hose";
+        type: string;
+        params: Record<string, number | string | boolean>;
+        line: Vec3[];
+        wall: { x: number; z: number; out: Point } | null;
+      };
+  /** how clear it is at every corner, 1 = solid, 0 = not seen. Missing = solid everywhere */
+  fades?: number[];
+  /** smoke comes out here */
+  smoke?: Vec3[];
   /** belongs to the neighbour: shown faded */
   ghost?: true;
   /** selected in the editor: keeps its look, under a thin veil of colour */

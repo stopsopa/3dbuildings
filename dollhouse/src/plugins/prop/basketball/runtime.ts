@@ -20,6 +20,7 @@ function lying([x, y, z]: Vec3): Vec3 {
 export default defineProp({
   id: "prop.basketball",
   kind: "prop",
+  plays: "rolls",
   version: 1,
   defaults: { color: "#d4691e", seams: "#1f1a17" },
   colors: ["color", "seams"],

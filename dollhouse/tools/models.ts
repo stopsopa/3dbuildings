@@ -5,13 +5,13 @@ import { globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import type { SceneDescription } from "../src/core/build.ts";
-import type { Shape } from "../src/core/parts.ts";
+import type { Model } from "../src/core/site/models.ts";
 import { readModel, withModels } from "../src/core/site/models.ts";
 
 const PLUGINS = fileURLToPath(new URL("../src/plugins/", import.meta.url));
-let known: Map<string, Shape> | null = null;
+let known: Map<string, Model> | null = null;
 
-export function readModels(): Map<string, Shape> {
+export function readModels(): Map<string, Model> {
   known ??= new Map(
     globSync("*/*/models/*.glb", { cwd: PLUGINS }).map((file) => [file, readModel(readFileSync(PLUGINS + file))]),
   );

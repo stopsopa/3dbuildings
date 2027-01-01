@@ -640,7 +640,7 @@ const SHOWCASE: House = {
     let house: Design = { ...design, roofs };
     house = setSide(house, tower.id, tower.footprint[0]?.id as string, { glass: true });
     house = withRoofWindow(house, ids, 0, 1, 2.2, 0.5);
-    house = withChimney(house, ids, { roofId: tower.id, x: 2.5, z: 1.75, cap: "pots", width: 0.7 });
+    house = withChimney(house, ids, { roofId: tower.id, x: 2.5, z: 1.75, cap: "pots", width: 0.7, smoke: true });
     house = withChimney(house, ids, { roofId: wing.id, x: 5, z: 5, cap: "none" });
     // over the slanted room, drawn by hand
     const plane = [
@@ -708,6 +708,14 @@ const SHOWCASE: House = {
           ],
           closed: true,
           params: { height: 0.6, ownColor: true, color: "#6d7f8c" },
+        },
+        {
+          type: "street.road",
+          points: [
+            [-18, 18],
+            [18, 18],
+            [24, -6],
+          ],
         },
       ],
       props: [

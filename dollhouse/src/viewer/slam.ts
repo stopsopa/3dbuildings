@@ -32,7 +32,7 @@ export function shakeAt(ms: number, strength: number): { x: number; y: number } 
 }
 
 /** the same numbers every time, so that tests see the same bricks */
-function randomFrom(seed: number): () => number {
+export function randomFrom(seed: number): () => number {
   let state = seed;
   return () => {
     state = (state * 1664525 + 1013904223) % 4294967296;
@@ -88,11 +88,7 @@ function fall({ at, out }: Ledge, start: number, strength: number, random: () =>
   const aside = (random() - 0.5) * 2;
   const leaps: Leap[] = [];
   let from: Vec3 = [at[0] + out[0] * 0.15, Math.max(at[1], ground), at[2] + out[2] * 0.15];
-  let speed: Vec3 = [
-    out[0] * push - out[2] * aside,
-    (0.5 + random() * 2.5) * strength,
-    out[2] * push + out[0] * aside,
-  ];
+  let speed: Vec3 = [out[0] * push - out[2] * aside, (0.5 + random() * 2.5) * strength, out[2] * push + out[0] * aside];
   let clock = 0;
   for (let bounce = 0; bounce <= BOUNCES; bounce += 1) {
     const hit = Math.sqrt(speed[1] ** 2 + 2 * GRAVITY * (from[1] - ground));

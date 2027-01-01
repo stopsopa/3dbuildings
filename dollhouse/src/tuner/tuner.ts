@@ -301,6 +301,12 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
         () => merged().openings.click,
         (click) => change({ ...config, openings: { click } }),
       ),
+      toggle(
+        "tuner-play",
+        "Things in the garden can be played with",
+        () => merged().things.play,
+        (play) => change({ ...config, things: { play } }),
+      ),
     ];
 
     const radios = <T extends string>(
@@ -322,6 +328,42 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
       fills.push(() => group.set(read(merged())));
       return group.element;
     };
+    type Spin = NonNullable<NonNullable<Config["motion"]>["autoRotate"]>;
+    const withSpin = (spin: Spin): Config => ({
+      ...config,
+      motion: { ...config.motion, autoRotate: { ...config.motion?.autoRotate, ...spin } },
+    });
+    const motionTab = [
+      toggle(
+        "tuner-spin",
+        "House turns by itself",
+        () => merged().motion.autoRotate.enabled,
+        (enabled) => change(withSpin({ enabled })),
+      ),
+      numberField(
+        "tuner-spin-delay",
+        "Starts after (s)",
+        () => ({ min: 0, max: 600 }),
+        1,
+        ({ motion }) => motion.autoRotate.delaySec,
+        (delaySec) => withSpin({ delaySec }),
+      ),
+      numberField(
+        "tuner-spin-speed",
+        "Speed (° per second)",
+        () => ({ min: 0.5, max: 90 }),
+        0.5,
+        ({ motion }) => motion.autoRotate.speedDegPerSec,
+        (speedDegPerSec) => withSpin({ speedDegPerSec }),
+      ),
+      radios(
+        "tuner-spin-direction",
+        "Seen from above it turns",
+        { cw: "Clockwise", ccw: "The other way" },
+        ({ motion }) => motion.autoRotate.direction,
+        (direction) => withSpin({ direction }),
+      ),
+    ];
     const aroundTab = [
       radios(
         "tuner-frame",
@@ -386,6 +428,7 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
               { "data-buttons": true },
               ...[
                 ["tuner-tab-view", "Start view"],
+                ["tuner-tab-motion", "Motion"],
                 ["tuner-tab-limits", "Limits"],
                 ["tuner-tab-interior", "Inside"],
                 ["tuner-tab-around", "Around"],
@@ -397,6 +440,7 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
               "div",
               { "data-tabs": true },
               h("div", {}, ...viewTab),
+              h("div", {}, ...motionTab),
               h("div", {}, ...limitsTab),
               h("div", {}, ...interiorTab),
               h("div", {}, ...aroundTab),

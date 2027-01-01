@@ -160,6 +160,7 @@ const PRESSED: Record<string, string> = {
   "tuner-use-view": "start",
   "tuner-start-view": "back",
   "tuner-closest": "limits",
+  "tuner-spin": "spin",
 };
 
 function watchEvents(): void {

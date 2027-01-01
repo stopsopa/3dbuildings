@@ -4,6 +4,7 @@ import { ball, defineProp } from "../../../plugin-api/index.ts";
 export default defineProp({
   id: "prop.ball",
   kind: "prop",
+  plays: "rolls",
   version: 1,
   defaults: { diameter: 0.3, color: "#d93025", second: "#f6f6f2" },
   colors: ["color", "second"],

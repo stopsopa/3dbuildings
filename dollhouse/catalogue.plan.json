@@ -234,6 +234,11 @@
       "name": "Garden hose"
     },
     {
+      "kind": "street",
+      "id": "street.road",
+      "name": "Street"
+    },
+    {
       "kind": "furniture",
       "id": "furniture.table",
       "name": "Table",

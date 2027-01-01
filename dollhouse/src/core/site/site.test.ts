@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { allHouses, readDefault, readDesign } from "../../../tests/helpers/fixtures.ts";
 import { trianglesOf } from "../../../tools/mesh.ts";
 import { complete, readModels } from "../../../tools/models.ts";
+import type { Params } from "../../plugin-api/index.ts";
 import { RUNTIMES } from "../../plugins/runtimes.generated.ts";
 import { plainLook } from "../../viewer/dress/look.ts";
 import { splitCopies } from "../../viewer/dress/copies.ts";
@@ -99,6 +100,69 @@ describe("fences and things", () => {
     assert.ok(Math.abs((boundsOf([atWall])?.max[0] as number) + 0.15) < 0.01);
   });
 
+  it("street: both ends fade away, a car stands on it, it does not change how the house is framed", () => {
+    const street = {
+      id: "street-1",
+      type: "street.road",
+      path: [
+        { id: "a", x: -30, z: 20 },
+        { id: "b", x: 30, z: 20 },
+      ],
+      closed: false,
+      pluginVersion: 1,
+      params: {},
+    };
+    const car = (id: string, z: number) => ({
+      id,
+      type: "prop.car",
+      x: 0,
+      z,
+      rotationDeg: 90,
+      pluginVersion: 1,
+      params: {},
+    });
+    const site = { ...family.site, fences: [street], props: [car("car-1", 20), car("car-2", 23.3)] };
+    const scene = buildScene({ ...family, site });
+    const part = scene.parts.find(({ entityId }) => entityId === "street-1") as Part;
+    const fades = part.fades as number[];
+    assert.strictEqual(fades.length, part.positions.length / 3);
+    fades.forEach((clear, index) => {
+      const fromEnd = 30 - Math.abs(part.positions[index * 3] as number);
+      assert.ok(fromEnd < 1e-6 ? clear === 0 : fromEnd > 5 - 1e-6 ? clear > 0.999 : clear > 0 && clear < 1);
+    });
+    assert.deepStrictEqual(
+      scene.site.props.map(({ height }) => height),
+      [0.045, 0.13],
+    );
+    assert.ok((scene.siteBounds?.max[0] as number) < 30 && (scene.allBounds?.max[0] as number) >= 30);
+  });
+
+  it("street: a driveway goes through the pavement on the side of the house, as wide as wanted", () => {
+    const drive = (z: number, params: Params) => {
+      const path = [
+        { id: "a", x: -30, z },
+        { id: "b", x: 30, z },
+      ];
+      const fence = { id: "s", type: "street.road", path, closed: false, pluginVersion: 1, params };
+      const scene = buildScene({ ...family, site: { ...family.site, fences: [fence], props: [] } });
+      const part = scene.parts.find(({ entityId }) => entityId === "s") as Part;
+      const own = part.groups.find(({ slot }) => slot === "street.driveway");
+      const corners = own ? part.indices.slice(own.start, own.start + own.count) : [];
+      const along = (axis: number) => corners.map((corner) => part.positions[corner * 3 + axis] as number);
+      const size = (values: number[]) => [Math.min(...values), Math.max(...values)] as const;
+      return own ? { x: size(along(0)), z: size(along(2)) } : null;
+    };
+    const [front, back] = [drive(20, { drivewayWidth: 4 }), drive(-20, { drivewayWidth: 6, drivewayShift: 3 })];
+    assert.ok(front && back);
+    assert.ok(Math.abs(front.x[1] - front.x[0] - 4) < 1e-3 && Math.abs(back.x[1] - back.x[0] - 6) < 1e-3);
+    // towards the house: from the edge of the road, over the pavement, and on
+    assert.ok(Math.abs(front.z[1] - 17.5) < 1e-3 && Math.abs(front.z[0] - (17.5 - 1.75 - 4)) < 1e-3);
+    assert.ok(Math.abs(back.z[0] + 17.5) < 1e-3 && back.z[1] > -17);
+    const middle = ({ x }: { x: readonly [number, number] }) => (x[0] + x[1]) / 2;
+    assert.ok(Math.abs(Math.abs(middle(back) - middle(front)) - 3) < 1e-3);
+    assert.strictEqual(drive(20, { driveway: false }), null);
+  });
+
   it("showcase has every element there is", () => {
     const used = new Set([
       ...showcase.openings.flatMap(({ type, frame }) => [type, frame]),
@@ -134,6 +198,27 @@ describe("models", () => {
     for (const axis of [0, 1, 2] as const) {
       assert.ok((small?.min[axis] as number) >= (big?.min[axis] as number) - 0.001);
       assert.ok((small?.max[axis] as number) <= (big?.max[axis] as number) + 0.001);
+    }
+  });
+
+  it("doors of a car are parts of their own, which turn outwards on their hinges", () => {
+    const doors = complete(buildScene(family)).parts.filter(({ label }) => label.includes("/door-"));
+    assert.strictEqual(doors.length, 4);
+    assert.strictEqual(new Set(doors.map(({ swing }) => swing?.key)).size, 4);
+    for (const [file, { leaves }] of readModels()) {
+      assert.strictEqual(leaves.length, 4, file);
+      for (const { shape, at, degrees } of leaves) {
+        const box = boundsOf([{ ...shape, entityId: "", kind: "", level: "", label: "" }]);
+        const middle = ([0, 2] as const).map((axis) => ((box?.min[axis] ?? 0) + (box?.max[axis] ?? 0)) / 2);
+        const [x, z] = [(middle[0] as number) - at[0], (middle[1] as number) - at[2]];
+        const turn = (degrees * Math.PI) / 180;
+        const opened = {
+          x: at[0] + x * Math.cos(turn) + z * Math.sin(turn),
+          z: at[2] + z * Math.cos(turn) - x * Math.sin(turn),
+        };
+        const out = Math.abs(opened.x) > Math.abs(middle[0] as number) + 0.1 || opened.z > (middle[1] as number) + 0.1;
+        assert.ok(out, file);
+      }
     }
   });
 

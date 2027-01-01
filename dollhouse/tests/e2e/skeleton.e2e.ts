@@ -409,11 +409,6 @@ test("tour-07: stairs, railing, taking a floor off", async ({ page }, info) => {
   await page.waitForLoadState("networkidle");
   await page.waitForTimeout(1200);
   await viewer.screenshot({ path: info.outputPath("peeled.png") });
-  await viewer.getByTestId("peel-on").click();
-  for (const moment of [1, 2, 3, 4, 5]) {
-    await page.waitForTimeout(200);
-    await viewer.screenshot({ path: info.outputPath(`slam-${moment}.png`) });
-  }
 });
 
 test("tour-08: roofs over rooms, hip, chimney, window, glass, porch, slope by hand", async ({ page }, info) => {
@@ -454,6 +449,8 @@ test("tour-08: roofs over rooms, hip, chimney, window, glass, porch, slope by ha
   await page.keyboard.press("c");
   await page.mouse.click(...(await inside(side, 0.5, 0.05)));
   await done("chimney");
+  await page.getByTestId("chimney-smoke").check();
+  await done("smoke");
   await plan.focus();
   await page.keyboard.press("Shift+W");
   await page.mouse.click(...(await inside(side, 0.6, 0.5)));
@@ -623,6 +620,19 @@ test("tour-09: lawn, path, fence, tree, painted car, neighbour", async ({ page }
   await page.mouse.move(5, 5);
   await page.waitForTimeout(600);
   await page.screenshot({ path: info.outputPath("neighbour.png") });
+  await page.getByTestId("view-split").click();
+  await plan.focus();
+  await page.getByTestId("thing:street.road").click();
+  const wide = await boxOf(plan);
+  await page.mouse.click(wide.x + wide.width * 0.02, wide.y + wide.height * 0.98);
+  await page.mouse.click(wide.x + wide.width * 0.98, wide.y + wide.height * 0.98);
+  await plan.focus();
+  await page.keyboard.press("Enter");
+  await done("street");
+  await page.getByTestId("view-house").click();
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: info.outputPath("street.png") });
 });
 
 test("textures and theme arrive, glass shines without complaints", async ({ page }) => {
@@ -694,6 +704,100 @@ test("showcase of things: bicycle on the wall, hose from the tap", async ({ page
   await expect(cross).toBeVisible();
   await expect(cross).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await page.screenshot({ path: info.outputPath("toast.png"), clip: { x: 780, y: 0, width: 500, height: 200 } });
+});
+
+test("playing in the garden: ball, hose, bicycle, tree, doors of the car", async ({ page }, info) => {
+  test.slow();
+  await page.goto("/viewer?project=example-family-house");
+  const canvas = await expectHouse(page);
+  await page.waitForLoadState("networkidle");
+  // from now on time stands still between the pictures
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  const box = await boxOf(canvas);
+  const at = (x: number, y: number) => [box.x + x * box.width, box.y + y * box.height] as const;
+  const pass = async (ms: number) => {
+    for (let time = 0; time < ms; time += 90) {
+      await page.clock.fastForward(74);
+      await page.clock.runFor(16);
+    }
+  };
+  const shot = async (name: string) => canvas.screenshot({ path: info.outputPath(`${name}.png`) });
+  const done = page.getByTestId("event-log").locator("li");
+  await pass(100);
+  // places in the picture of the start view
+  const places = { ball: [0.295, 0.749], bicycle: [0.395, 0.78], tree: [0.19, 0.57], door: [0.475, 0.91] } as const;
+  const beforeBall = await shot("before");
+  await page.mouse.click(...at(...places.bicycle));
+  await pass(1800);
+  await shot("bicycle");
+  await page.mouse.click(...at(...places.door));
+  await pass(900);
+  await shot("door");
+  await page.mouse.click(...at(...places.ball));
+  await pass(700);
+  await shot("ball");
+  await page.mouse.move(...at(...places.tree));
+  await page.mouse.down();
+  await page.mouse.move(...at(places.tree[0] + 0.05, places.tree[1]), { steps: 4 });
+  await pass(600);
+  await shot("tree-bent");
+  await page.mouse.up();
+  await pass(1200);
+  await shot("tree-leaves");
+  await pass(2400);
+  await shot("leaves-down");
+  // the hose: its end is taken, carried over the lawn and let go
+  const hose = [0.258, 0.68] as const;
+  await page.mouse.move(...at(...hose));
+  await page.mouse.down();
+  await page.mouse.move(...at(0.2, 0.78), { steps: 4 });
+  await pass(700);
+  await shot("hose");
+  await page.mouse.up();
+  await pass(1500);
+  expect((await shot("after")).equals(beforeBall)).toBe(false);
+  const log = (await done.allTextContents()).join();
+  for (const id of ["ball", "bicycle", "door"]) {
+    expect(log).toContain(id);
+  }
+});
+
+test("a floor flies out of the picture and slams back, bricks fall", async ({ page }, info) => {
+  await page.goto("/viewer?project=example-family-house");
+  const canvas = await expectHouse(page);
+  await page.waitForLoadState("networkidle");
+  test.slow();
+  // from now on time stands still between the pictures
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  const shot = async (name: string, ms: number) => {
+    // jumps there and draws only the last frames: each of them takes long without a graphics card
+    await page.clock.fastForward(ms);
+    await page.clock.runFor(50);
+    return canvas.screenshot({ path: info.outputPath(`${name}.png`) });
+  };
+  const whole = await shot("whole", 50);
+  await page.getByTestId("peel-off").click();
+  await shot("up-1", 500);
+  await shot("up-2", 250);
+  // the arrow under the mouse is highlighted
+  await page.mouse.move(5, 5);
+  const open = await shot("open", 1000);
+  await page.getByTestId("peel-off").click();
+  await shot("floor-up", 700);
+  await shot("floor-gone", 1000);
+  await page.getByTestId("peel-back").click();
+  await shot("down", 400);
+  await shot("slam-1", 180);
+  await shot("slam-2", 300);
+  await shot("slam-3", 500);
+  await shot("slam-4", 900);
+  // everything is as it was before
+  await page.mouse.move(5, 5);
+  await page.clock.fastForward(6000);
+  expect((await shot("still", 50)).equals(open)).toBe(true);
+  expect(open.equals(whole)).toBe(false);
 });
 
 test("doors and windows open with a click", async ({ page }, info) => {

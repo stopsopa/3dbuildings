@@ -39,6 +39,7 @@ function createSession(start: Design = emptyDesign(), levelId = LEVEL) {
   const ids = createSequentialIds(idsOf(start));
   let selection: Selection | null = null;
   let free = false;
+  let alone = false;
   let layer: Layer = "floor";
   let propType = "prop.tree";
   let tool: Tool;
@@ -50,6 +51,7 @@ function createSession(start: Design = emptyDesign(), levelId = LEVEL) {
     attraction: () => 0.3,
     grid: () => true,
     free: () => free,
+    alone: () => alone,
     snapped: () => {},
     selection: () => selection,
     walls: () => inspectBuilding(undo.current()).walls,
@@ -71,6 +73,7 @@ function createSession(start: Design = emptyDesign(), levelId = LEVEL) {
   return {
     undo,
     ids,
+    alone: (held: boolean) => (alone = held),
     use,
     design: undo.current,
     selection: () => selection,
@@ -185,6 +188,72 @@ describe("changing", () => {
     assert.deepStrictEqual(outline(session.design(), 1)?.[1], [5, 4]);
     assert.strictEqual(session.undo.undo(), true);
     assert.strictEqual(session.design(), before);
+  });
+
+  it("angles are kept: walls slide along their lines, also those of other rooms. With the modifier the corner is alone", () => {
+    const rights = (design: Design) =>
+      design.rooms.every(({ footprint }) =>
+        footprint.every(({ x, z }, index) => {
+          const after = footprint[(index + 1) % footprint.length];
+          return x === after?.x || z === after?.z;
+        }),
+      );
+    const session = two();
+    const before = session.design();
+    session.drag([7, 3], [8, 4]);
+    // the lower wall is one line under both rooms
+    assert.deepStrictEqual(outline(session.design(), 1), [
+      [4, 0],
+      [4, 4],
+      [8, 4],
+      [8, 0],
+    ]);
+    assert.ok(rights(session.design()));
+    assert.deepStrictEqual(buildScene(session.design()).problems, []);
+    session.undo.undo();
+    session.alone(true);
+    session.drag([7, 3], [8, 4]);
+    assert.deepStrictEqual(outline(session.design(), 1), [
+      [4, 0],
+      [4, 3],
+      [8, 4],
+      [7, 0],
+    ]);
+    // pressed or released on the way: what counts is how it is at the end
+    session.undo.undo();
+    session.tool().down({ x: 7, z: 3 });
+    session.tool().move({ x: 8, z: 4 });
+    session.alone(false);
+    session.tool().move({ x: 8, z: 4 });
+    session.tool().up({ x: 8, z: 4 });
+    assert.ok(rights(session.design()) && session.design() !== before);
+    // it cannot be pulled through the wall on the other side
+    session.undo.undo();
+    session.drag([7, 3], [3, 3]);
+    assert.ok(rights(session.design()));
+    assert.ok(
+      hintsFor("select", { placed: 0, dragging: false }, session.selection()).some(({ press }) =>
+        press?.startsWith("Shift"),
+      ),
+    );
+  });
+
+  it("slanted walls keep their angles too", () => {
+    const session = createSession();
+    session.use("polygon");
+    session.click([0, 0], [6, 0], [4, 3], [0, 3], [0, 0]);
+    const slopes = () => {
+      const { footprint } = session.design().rooms[0] as Design["rooms"][number];
+      return footprint.map(({ x, z }, index) => {
+        const after = footprint[(index + 1) % footprint.length] as Point;
+        return Math.atan2(after.z - z, after.x - x);
+      });
+    };
+    const before = slopes();
+    const places = outline(session.design());
+    session.drag([4, 3], [4, 4]);
+    assert.notDeepStrictEqual(outline(session.design()), places);
+    slopes().forEach((slope, index) => assert.ok(Math.abs(slope - (before[index] as number)) < 1e-3));
   });
 
   it("a dragged corner clicks back to its old place, also when that is not on the grid", () => {

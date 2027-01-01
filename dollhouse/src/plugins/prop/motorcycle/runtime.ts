@@ -29,6 +29,7 @@ const mudguard = (z: number, from: number, to: number, color: string): Shape =>
 export default defineProp({
   id: "prop.motorcycle",
   kind: "prop",
+  plays: "falls",
   version: 1,
   defaults: { color: "#b3261e", trim: "#26292c", seat: "#2a2420" },
   colors: ["color", "trim", "seat"],

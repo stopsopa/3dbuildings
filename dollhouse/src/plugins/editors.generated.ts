@@ -21,6 +21,7 @@ import propSoccerBallEditorTs from "./prop/soccer-ball/editor.ts";
 import propSwingEditorTs from "./prop/swing/editor.ts";
 import propTreeEditorTs from "./prop/tree/editor.ts";
 import propVanEditorTs from "./prop/van/editor.ts";
+import streetRoadEditorTs from "./street/road/editor.ts";
 import windowCasementEditorTs from "./window/casement/editor.ts";
 import windowRoofEditorTs from "./window/roof/editor.ts";
 
@@ -46,6 +47,7 @@ export const EDITORS: readonly ElementEditor[] = [
   propSwingEditorTs,
   propTreeEditorTs,
   propVanEditorTs,
+  streetRoadEditorTs,
   windowCasementEditorTs,
   windowRoofEditorTs,
 ];

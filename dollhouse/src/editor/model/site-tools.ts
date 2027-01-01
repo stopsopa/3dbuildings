@@ -14,7 +14,7 @@ import {
 } from "../../core/geometry/plane.ts";
 import { isRectangle } from "../../core/roof/planes.ts";
 import type { Design, Fence, Point, Room, Vertex } from "../../core/schema/types.ts";
-import { propOutline, sizeOfProp } from "../../core/site/place.ts";
+import { propOutline, sizeOfProp, streetCovers, houseMiddle } from "../../core/site/place.ts";
 import { reshape } from "./roof-commands.ts";
 import type { Snapping } from "./roof-tools.ts";
 import { gripAt } from "./roof-tools.ts";
@@ -36,6 +36,7 @@ import { snapPoint, snapSideways, toGrid } from "./snap.ts";
 
 const LEVEL = "site";
 export const HOSE = "hose.garden";
+export const STREET = "street.road";
 const named = (id: string, footprint: readonly Point[]): Room => ({
   id,
   level: LEVEL,
@@ -109,6 +110,12 @@ export function pickSite(design: Design, pointer: Point, reach: number, selected
   if (fence) {
     return { kind: "fence", roomId: null, fenceId: fence.id };
   }
+  const street = fences.find((candidate) =>
+    streetCovers(candidate, houseMiddle(design)).some(({ ring }) => isInside(pointer, ring)),
+  );
+  if (street) {
+    return { kind: "fence", roomId: null, fenceId: street.id };
+  }
   const under = ground
     .filter(({ outline }) => isInside(pointer, outline))
     .sort((a, b) => outlineArea(a.outline) - outlineArea(b.outline))[0];
@@ -163,7 +170,7 @@ export function dragSite(design: Design, selection: Selection, from: Point, to: 
   if (!start || !end) {
     return { design, snapped: null };
   }
-  const rectangle = isRectangle(outline);
+  const rectangle = isRectangle(outline) && !(options.alone && grip.part === "corner");
   const reshaped = (shift: Point, snapped: Snapped | null): Dragged => {
     const next = reshape(outline, grip, shift, rectangle);
     return next ? { design: updateGround(design, ground.id, { outline: next }), snapped } : { design, snapped: null };
@@ -199,8 +206,8 @@ export function withDraft(
   }
   const points = draft.points.filter((point, index, all) => index === 0 || !samePoint(point, all[index - 1] as Point));
   return (
-    (tool === "hose"
-      ? addFence(design, ids, points, false, HOSE)?.design
+    (tool === "hose" || tool === "street"
+      ? addFence(design, ids, points, false, tool === "hose" ? HOSE : STREET)?.design
       : tool === "fence"
         ? addFence(design, ids, points, false)?.design
         : tool === "ground" || tool === "ground-shape"

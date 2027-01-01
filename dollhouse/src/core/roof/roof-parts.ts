@@ -193,6 +193,7 @@ function buildChimney({ chimney, outline, bottom, top }: PlacedChimney, level: s
     }));
   };
   const shapes = [solid(outline, bottom, top, "chimney")];
+  let mouths: Vec3[] = [[chimney.x, chimney.cap === "none" ? top : top + CAP.height, chimney.z]];
   if (chimney.cap !== "none") {
     shapes.push(
       solid(around(chimney.width + 2 * CAP.out, chimney.depth + 2 * CAP.out), top, top + CAP.height, "chimney.cap"),
@@ -201,12 +202,16 @@ function buildChimney({ chimney, outline, bottom, top }: PlacedChimney, level: s
   if (chimney.cap === "pots") {
     const size = Math.min(POT.size, chimney.depth);
     const count = Math.max(1, Math.floor(chimney.width / POT.space));
+    mouths = [];
     for (let index = 0; index < count; index += 1) {
       const shift = ((index + 0.5) / count - 0.5) * chimney.width;
+      const [middle] = around(0, 0, shift) as [Point];
+      mouths.push([middle.x, top + CAP.height + POT.height, middle.z]);
       shapes.push(solid(around(size, size, shift), top + CAP.height, top + CAP.height + POT.height, "chimney"));
     }
   }
-  return assemble({ entityId: chimney.id, kind: "chimney", level, label: chimney.id, roof: true }, shapes, inPlace);
+  const info = { entityId: chimney.id, kind: "chimney", level, label: chimney.id, roof: true } as const;
+  return { ...assemble(info, shapes, inPlace), ...(chimney.smoke ? { smoke: mouths } : {}) };
 }
 
 export function buildRoof({ id, level, planes, windows, chimneys }: PlacedRoof): Part[] {

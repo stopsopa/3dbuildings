@@ -14,9 +14,12 @@ import type { MountOptions } from "../component/element.ts";
 import type { Environment, Size } from "../component/environment.ts";
 import { browserEnvironment } from "../component/environment.ts";
 import type { SceneDescription } from "../core/build.ts";
-import type { Part, Shape, Vec3 } from "../core/parts.ts";
+import type { Part, Vec3 } from "../core/parts.ts";
 import { buildScene } from "../core/build.ts";
+import { joined } from "../core/parts.ts";
+import { findRuntime } from "../plugins/registry.ts";
 import { buildBase } from "../core/site/build-site.ts";
+import type { Model } from "../core/site/models.ts";
 import { modelsOf, readModel, withModels } from "../core/site/models.ts";
 import { PREVIEW_ASSET } from "../core/manifest.ts";
 import { resolveConfig } from "../core/schema/config-layers.ts";
@@ -43,15 +46,21 @@ import {
   wheelZoomFactor,
   zoomView,
 } from "./camera.ts";
-import { clampPeel, createFlights, peelSteps, restingLifts } from "./peel.ts";
+import { clampPeel, createFlights, peelKey, peelSteps, restingLifts } from "./peel.ts";
 import type { Hit } from "./pick.ts";
 import { onHeight, pickPart, rayThrough } from "./pick.ts";
+import { createLeaves, crownOf } from "./leaves.ts";
+import type { Found } from "./play.ts";
+import { bentPoint, createPlay } from "./play.ts";
+import { createSpin } from "./spin.ts";
+import { yardOf } from "./yard.ts";
 import { createSlam } from "./slam.ts";
+import { createSmoke } from "./smoke.ts";
 import { createSwings } from "./swing.ts";
 import { createStepper } from "./stepper.ts";
 import type { Quality, QualityState } from "./quality.ts";
 import { addFrame, decideTier, PIXEL_RATIO_CAP, SHADOW_SIZE, startQuality } from "./quality.ts";
-import type { CreateBackend } from "./render-backend.ts";
+import type { CreateBackend, DrawnToy } from "./render-backend.ts";
 import { injectViewerStyles } from "./styles.ts";
 import { createThreeBackend } from "./three-backend.ts";
 
@@ -81,6 +90,10 @@ export type HouseTool = {
 
 /** a hand shakes: less than this is a click (pixels) */
 const CLICK_REACH = 4;
+/** pixels: small things are caught when the pointer is beside them */
+const GRAB_REACH = 7;
+/** smoke is slow: 30 pictures in a second are enough for it, and leave the battery alone */
+const SMOKE_FRAME_MS = 32;
 
 export type ViewerOptions = MountOptions & {
   /** internal, for the editor */
@@ -122,7 +135,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   let view: View = viewOf(config.view);
   /** what is really drawn: the editor marks what is selected */
   let showing: (parts: readonly Part[]) => readonly Part[] = (parts) => parts;
-  const models = new Map<string, Shape>();
+  const models = new Map<string, Model>();
   const requested = new Set<string>();
   let size: Size = { width: 0, height: 0 };
   let visible = true;
@@ -137,6 +150,15 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   let peel = 0;
   const flights = createFlights();
   const slam = createSlam();
+  const smoke = createSmoke();
+  let cancelSmoke: (() => void) | null = null;
+  let smokeDrawn = -Infinity;
+  const play = createPlay();
+  const leaves = createLeaves();
+  let yard = yardOf(scene);
+  let cancelPlay: (() => void) | null = null;
+  const spin = createSpin();
+  let cancelSpin: (() => void) | null = null;
   let cancelLift: (() => void) | null = null;
   /** as they were handed over for drawing */
   let shown: readonly Part[] = [];
@@ -148,7 +170,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   const framed = () => held ?? (config.view.frame === "site" ? scene.siteBounds : scene.bounds);
   const cameraSeeing = (everything: SceneDescription["bounds"]) =>
     cameraFor(view, framed(), scene.northDeg, size.width / size.height, config.responsive, everything);
-  const currentCamera = () => cameraSeeing(scene.siteBounds);
+  const currentCamera = () => cameraSeeing(scene.allBounds);
 
   /** metres a floor flies to be out of the picture, wherever it is looked at from */
   const flightHeight = (): number => {
@@ -160,7 +182,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
 
   /** with what flies above the house, and thrown aside by what fell on it */
   function drawnCamera(): Camera {
-    const { siteBounds: site } = scene;
+    const { allBounds: site } = scene;
     const camera =
       site && flights.moving()
         ? cameraSeeing({ min: site.min, max: [site.max[0], site.max[1] + flightHeight(), site.max[2]] })
@@ -215,6 +237,40 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     }
   }
 
+  // ---- the house turns by itself
+
+  /** somebody does something: it stands still, and the waiting begins anew */
+  function touch(): void {
+    spin.touch(environment.now());
+    waitForSpin();
+  }
+
+  function waitForSpin(): void {
+    cancelSpin?.();
+    cancelSpin = null;
+    const settings = config.motion.autoRotate;
+    if (!settings.enabled || !backend || !visible || environment.reducedMotion()) {
+      return;
+    }
+    const go = () => {
+      cancelSpin = null;
+      const now = environment.now();
+      // a button which is held down is a visitor at work, although nothing moves
+      const busy = dragging || play.isHeld();
+      if (busy) {
+        spin.touch(now);
+      }
+      const waits = spin.waits(now, settings);
+      if (waits > 0 || busy) {
+        cancelSpin = environment.after(Math.max(waits, 50), go);
+        return;
+      }
+      changeView(spin.at(now, view, clampView(viewOf(config.view), config.limits), settings));
+      cancelSpin = environment.nextFrame(go);
+    };
+    cancelSpin = environment.after(spin.waits(environment.now(), settings), go);
+  }
+
   function changeView(next: View): void {
     view = clampView(next, config.limits);
     requestDraw();
@@ -237,6 +293,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     }
     // keeps the view inside the new limits
     changeView(view);
+    touch();
   }
 
   // ---- taking floors off
@@ -266,6 +323,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       backend?.setLifts(restingLifts(scene.levels, peel));
       backend?.setBricks([]);
       requestDraw();
+      startSmoke();
       return;
     }
     flights.change(scene.levels, before, peel, environment.now());
@@ -289,11 +347,54 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     cancelLift = flights.moving() || slam.moving(now) ? environment.nextFrame(fly) : null;
   }
 
+  // ---- smoke of chimneys
+
+  /** goes on as long as there is smoke and somebody can see it. A roof which is off, or flies, does not smoke */
+  function smoulder(): void {
+    cancelSmoke?.();
+    cancelSmoke = null;
+    if (!backend || !visible) {
+      return;
+    }
+    const now = environment.now();
+    if (now - smokeDrawn >= SMOKE_FRAME_MS) {
+      const lifts = flights.at(scene.levels, peel, now, 1);
+      const chimneys = shown.filter((part) => part.smoke && !part.ghost);
+      smoke.set(
+        chimneys
+          .filter(({ level, roof }) => lifts.get(peelKey(level, roof === true)) === 0)
+          .map(({ label, smoke: mouths = [] }) => ({ key: label, mouths })),
+        now,
+      );
+      const puffs = smoke.at(now);
+      const was = smokeDrawn;
+      smokeDrawn = puffs.length > 0 || chimneys.length > 0 ? now : -Infinity;
+      if (smokeDrawn === -Infinity) {
+        if (was !== -Infinity) {
+          backend.setSmoke([]);
+          requestDraw();
+        }
+        return;
+      }
+      backend.setSmoke(puffs);
+      requestDraw();
+    }
+    // who asked for less movement sees smoke standing still
+    cancelSmoke = environment.reducedMotion() ? null : environment.nextFrame(smoulder);
+  }
+
+  /** something changed: at once, not with the next picture of the smoke */
+  function startSmoke(): void {
+    smokeDrawn = smokeDrawn === -Infinity ? smokeDrawn : 0;
+    smoulder();
+  }
+
   // ---- doors and windows
 
-  function toggleOpening(id: string): void {
-    const open = swings.toggle(id, environment.now(), !environment.reducedMotion() && visible);
-    base.emit("opening", { id, open });
+  /** key: of a door of the house, or of one door of a car */
+  function toggleOpening({ key, id }: { key: string; id: string }): void {
+    const open = swings.toggle(key, environment.now(), !environment.reducedMotion() && visible);
+    base.emit("opening", { id, open, ...(key === id ? {} : { piece: key }) });
     moveSwings();
   }
 
@@ -319,20 +420,117 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     turn();
   }
 
-  const canOpen = (spot: Spot): string | null => {
+  const canOpen = (spot: Spot): { key: string; id: string } | null => {
     const part = config.openings.click ? spot.hit?.part : undefined;
-    const opens = ({ swing, entityId }: Part) => swing?.kind === "opens" && entityId === part?.entityId;
-    return part && shown.some(opens) ? part.entityId : null;
+    const id = part?.entityId ?? "";
+    if (part?.swing?.kind === "opens") {
+      return { key: part.swing.key, id };
+    }
+    // the frame of a window belongs to it, the rest of a car does not belong to its door
+    const opens = ({ swing, entityId }: Part) => swing?.kind === "opens" && entityId === id;
+    return part?.kind === "opening" && shown.some(opens) ? { key: id, id } : null;
   };
+
+  // ---- things in the garden to play with. Only for visitors: in the editor the same hand arranges them
+
+  const canPlay = (): boolean => config.things.play && !options.tool;
+
+  function rayAt({ clientX, clientY }: { clientX: number; clientY: number }) {
+    const box = canvas.getBoundingClientRect();
+    return rayThrough(
+      currentCamera(),
+      ((clientX - box.left) / size.width) * 2 - 1,
+      1 - ((clientY - box.top) / size.height) * 2,
+    );
+  }
+
+  function toyAt(at: { clientX: number; clientY: number }, { hit }: Spot): Found | null {
+    if (!canPlay()) {
+      return null;
+    }
+    const ray = rayAt(at);
+    const camera = currentCamera();
+    const [dx, dy, dz] = ray.towards;
+    const limit = hit
+      ? hit.at.reduce((sum, value, axis) => sum + (value - ray.from[axis as 0]) * (ray.towards[axis] as number), 0) /
+        (dx * dx + dy * dy + dz * dz)
+      : Infinity;
+    const perPixel = (2 * Math.tan((camera.fovDeg * Math.PI) / 360)) / size.height;
+    const found = play.find(ray, perPixel * GRAB_REACH, limit);
+    if (found) {
+      return found;
+    }
+    return hit?.part.play?.kind === "bends"
+      ? { label: hit.part.label, kind: "bends", far: limit, index: 0, at: hit.at }
+      : null;
+  }
+
+  function pokeToy(found: Found, towards: Vec3): void {
+    play.poke(found, towards);
+    base.emit("poked", { id: shown.find(({ label }) => label === found.label)?.entityId, piece: found.label });
+    runPlay();
+  }
+
+  function drawToys(): void {
+    const states = play.states();
+    backend?.setToys(
+      new Map(
+        [...states].map(([label, { pose, bend, line }]): [string, DrawnToy] => {
+          const toy = line && shown.find((part) => part.label === label)?.play;
+          const runtime = toy?.kind === "hose" ? findRuntime(toy.type) : undefined;
+          return [
+            label,
+            {
+              ...(pose ? { pose } : {}),
+              ...(bend ? { bend } : {}),
+              ...(line && toy?.kind === "hose" && runtime?.kind === "hose"
+                ? { shape: joined(runtime.build(toy.params, line, toy.wall)) }
+                : {}),
+            },
+          ];
+        }),
+      ),
+    );
+  }
+
+  /** goes on until everything is still and the last leaf is gone */
+  function runPlay(): void {
+    cancelPlay?.();
+    const calm = environment.reducedMotion();
+    const go = () => {
+      const now = environment.now();
+      const was = play.moving();
+      if (calm && !play.isHeld()) {
+        play.settle();
+      } else {
+        play.advance(now);
+      }
+      for (const { label, strength } of play.takeShaken()) {
+        const tree = shown.find((part) => part.label === label);
+        const bend = play.states().get(label)?.bend;
+        if (tree && bend && !calm) {
+          const crown = crownOf(tree).map((place) => bentPoint(bend, place));
+          leaves.drop(crown, strength, yard.groundAt, now);
+        }
+      }
+      if (was) {
+        drawToys();
+      }
+      backend?.setLeaves(leaves.at(now));
+      requestDraw();
+      cancelPlay = play.moving() || leaves.moving(now) ? environment.nextFrame(go) : null;
+    };
+    go();
+  }
 
   const canRock = ({ hit }: Spot): boolean => hit?.part.swing?.kind === "rocks";
 
   function spotAt({ clientX, clientY }: { clientX: number; clientY: number }): Spot {
-    const box = canvas.getBoundingClientRect();
-    const [x, y] = [((clientX - box.left) / size.width) * 2 - 1, 1 - ((clientY - box.top) / size.height) * 2];
-    const ray = rayThrough(currentCamera(), x, y);
+    const ray = rayAt({ clientX, clientY });
+    // those which can be elsewhere by now are looked for by themselves
+    const still = canPlay() ? shown.filter(({ play: toy }) => !toy || toy.kind === "bends") : shown;
     return {
-      hit: pickPart(shown, ray, restingLifts(scene.levels, peel), swings.at(environment.now())),
+      hit: pickPart(still, ray, restingLifts(scene.levels, peel), swings.at(environment.now())),
       towards: ray.towards,
       on: (height) => onHeight(ray, height),
     };
@@ -398,8 +596,12 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       parts.push(buildBase(scene.siteBounds, margin, thickness));
     }
     shown = parts;
+    yard = yardOf(scene);
+    play.set(parts, yard);
     backend?.setParts(parts, scene.bounds);
+    drawToys();
     requestDraw();
+    startSmoke();
     void loadModels();
   }
 
@@ -486,6 +688,8 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     let pressed: { x: number; y: number } | null = null;
     /** the editor has it */
     let taken = false;
+    /** a visitor has it in the hand */
+    let toy: Found | null = null;
     let cancelHover: (() => void) | null = null;
     base.onDestroy(() => cancelHover?.());
     const hover = (event: PointerEvent) => {
@@ -496,7 +700,9 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
         cancelHover = null;
         if (size.width > 0 && pointers.size === 0) {
           const spot = spotAt(at);
-          canvas.style.cursor = options.tool?.hover(spot) ?? (canOpen(spot) || canRock(spot) ? "pointer" : "");
+          const found = toyAt(at, spot);
+          const grab = found && found.kind !== "falls" ? "grab" : found ? "pointer" : null;
+          canvas.style.cursor = options.tool?.hover(spot) ?? grab ?? (canOpen(spot) || canRock(spot) ? "pointer" : "");
         }
       });
     };
@@ -519,6 +725,12 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
           canvas.setPointerCapture?.(event.pointerId);
           pressed = pointers.size === 1 && !moving ? { x: event.clientX, y: event.clientY } : null;
           taken = pressed !== null && size.width > 0 && options.tool?.down(spotAt(event)) === true;
+          if (toy) {
+            // a second finger: it turns the house again
+            play.release();
+            toy = null;
+          }
+          toy = pressed !== null && size.width > 0 && !taken ? toyAt(event, spotAt(event)) : null;
         }
       },
       { signal },
@@ -537,6 +749,17 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
         if (taken) {
           if (!pressed) {
             options.tool?.move(spotAt(event));
+          }
+          return;
+        }
+        if (toy && toy.kind !== "falls") {
+          if (!pressed) {
+            if (!play.isHeld()) {
+              play.hold(toy);
+              canvas.style.cursor = "grabbing";
+            }
+            play.drag(rayAt(event));
+            runPlay();
           }
           return;
         }
@@ -574,21 +797,32 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
             if (clicked && spot.hit && canRock(spot)) {
               poke(spot.hit.part, spot.towards);
             }
+          } else if (play.isHeld()) {
+            play.release();
+            canvas.style.cursor = "";
+            runPlay();
+          } else if (clicked && toy) {
+            pokeToy(toy, rayAt(event).towards);
           } else if (clicked && size.width > 0) {
             const spot = spotAt(event);
-            const id = options.tool?.click(spot) ? null : canOpen(spot);
+            const door = options.tool?.click(spot) ? null : canOpen(spot);
             if (spot.hit && canRock(spot)) {
               poke(spot.hit.part, spot.towards);
-            } else if (id) {
-              toggleOpening(id);
+            } else if (door) {
+              toggleOpening(door);
             }
           }
+          toy = null;
           if (!dragging) {
             setQuality(decideTier(quality));
           }
         },
         { signal },
       );
+    }
+    // whatever a visitor does, also only moving the mouse over it
+    for (const type of ["pointermove", "pointerdown", "pointerup", "wheel", "keydown", "focusin"]) {
+      el.addEventListener(type, touch, { signal, passive: true, capture: true });
     }
     // right button moves the house, its menu would be in the way
     canvas.addEventListener("contextmenu", (event) => config.limits.pan && event.preventDefault(), { signal });
@@ -701,6 +935,8 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       environment.observeVisible(el, (next) => {
         visible = next;
         requestDraw();
+        startSmoke();
+        touch();
       }),
     );
   });
@@ -710,6 +946,9 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     cancelMeasuring?.();
     cancelLift?.();
     cancelSwing?.();
+    cancelSmoke?.();
+    cancelPlay?.();
+    cancelSpin?.();
     backend?.dispose();
     backend = null;
   });
@@ -737,6 +976,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     },
     getView: (): View => ({ ...view, targetOffset: [...view.targetOffset] }),
     setView(next: Partial<View>): void {
+      touch();
       changeView({ ...view, ...next });
     },
     getPeel: () => peel,

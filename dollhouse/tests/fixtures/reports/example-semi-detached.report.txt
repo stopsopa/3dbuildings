@@ -1,4 +1,4 @@
-TOTAL levels 2 | rooms 6 | parts 81 | triangles 11562 | draw groups 33 | area 2284.96 m2 | volume 180.17 m3
+TOTAL levels 2 | rooms 6 | parts 85 | triangles 13598 | draw groups 33 | area 2313.86 m2 | volume 178.00 m3
 wall room-1/v-1 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.15 0.00 -0.15 .. 0.15 2.70 4.50 | area 28.96 m2 | volume 3.65 m3 | triangles 12 | watertight yes | #14453fae
 wall room-1/v-3+room-3/v-9 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 5.35 0.00 0.00 .. 5.65 2.70 4.50 | area 28.10 m2 | volume 3.58 m3 | triangles 16 | watertight yes | #58e40960
 wall room-1/v-4 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.15 0.00 -0.15 .. 5.50 2.70 0.15 | area 29.45 m2 | volume 3.18 m3 | triangles 104 | watertight yes | #15537fd1
@@ -78,5 +78,9 @@ ground ground-1 | slots ground.grass | level site | box -3.00 0.00 -5.00 .. 5.50
 ground ground-2 | slots ground.concrete | level site | box -2.90 0.00 -5.00 .. -0.20 0.03 4.00 | area 49.30 m2 | volume 0.73 m3 | triangles 12 | watertight yes | #d48a561c
 ground ground-3 | slots ground.paving | level site | box 3.30 0.00 -5.00 .. 4.70 0.03 0.00 | area 14.38 m2 | volume 0.21 m3 | triangles 12 | watertight yes | #1c600539
 fence fence-1 | slots fence.primary fence.secondary | level site | box -2.97 0.00 4.43 .. 5.57 1.68 16.97 | area 128.86 m2 | volume 1.33 m3 | triangles 3696 | watertight yes | #f0862f39
-prop prop-1 | slots metal plastic rubber vehicle.body vehicle.glass vehicle.light vehicle.tail vehicle.trim | level site | box -2.43 0.03 -3.75 .. -0.57 1.50 0.55 | area 51.51 m2 | volume 7.77 m3 | triangles 1424 | watertight yes | #779756f2
-prop prop-2 | slots foliage.primary foliage.secondary trunk | level site | box -2.56 0.03 12.27 .. 0.69 5.43 15.48 | area 66.49 m2 | volume 18.49 m3 | triangles 1964 | watertight yes | #b4dad01a
+prop prop-1 | slots metal plastic rubber vehicle.body vehicle.glass vehicle.light vehicle.tail vehicle.trim | level site | box -2.42 0.03 -3.75 .. -0.58 1.50 0.55 | area 71.34 m2 | volume 5.30 m3 | triangles 2556 | watertight yes | #dd3344cc
+prop prop-1/door-1 | slots vehicle.body vehicle.glass vehicle.trim | level site | box -2.43 0.34 -2.08 .. -2.04 1.42 -0.84 | area 2.85 m2 | volume 0.10 m3 | triangles 172 | watertight yes | #689a319d
+prop prop-1/door-2 | slots vehicle.body vehicle.glass vehicle.trim | level site | box -0.96 0.34 -2.08 .. -0.57 1.42 -0.84 | area 2.85 m2 | volume 0.10 m3 | triangles 172 | watertight yes | #acde86ec
+prop prop-1/door-3 | slots vehicle.body vehicle.glass vehicle.trim | level site | box -2.39 0.34 -2.98 .. -2.04 1.42 -2.13 | area 1.68 m2 | volume 0.05 m3 | triangles 256 | watertight yes | #25c7f3b2
+prop prop-1/door-4 | slots vehicle.body vehicle.glass vehicle.trim | level site | box -0.96 0.34 -2.98 .. -0.61 1.42 -2.13 | area 1.68 m2 | volume 0.05 m3 | triangles 256 | watertight yes | #bf265e5f
+prop prop-2 | slots foliage.primary foliage.secondary trunk | level site | box -2.56 0.03 12.27 .. 0.69 5.43 15.48 | area 66.49 m2 | volume 18.49 m3 | triangles 2012 | watertight yes | #25c1f500

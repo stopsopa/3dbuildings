@@ -52,10 +52,13 @@ export type PlanHandlers = {
   nudge(by: Point): void;
   /** the key which switches snapping off is held, or not any more */
   free(held: boolean): void;
+  /** the key with which a corner moves alone */
+  alone(held: boolean): void;
 };
 
 /** Alt, called Option on a Mac */
 export const FREE_KEY = "Alt";
+export const ALONE_KEY = "Shift";
 
 const MIN_SCALE = 5;
 const MAX_SCALE = 400;
@@ -409,9 +412,17 @@ export function createPlanView(
       ...[...design.porches, ...design.conservatories]
         .filter(({ level }) => level === lowest?.id)
         .map(({ footprint }) => svg("polygon", { class: "dh-house dh-open", points: list(footprint) })),
+      ...site.fences.flatMap(({ fence: { id }, covers }) =>
+        covers.map(({ ring }) =>
+          svg("polygon", {
+            class: `dh-street${fence?.id === id ? " dh-selected" : ""}`,
+            points: list(ring),
+          }),
+        ),
+      ),
       ...design.site.fences.map(({ id, type, path, closed }) =>
         svg(closed ? "polygon" : "polyline", {
-          class: `dh-fence${type.startsWith("hose.") ? " dh-hose" : ""}${fence?.id === id ? " dh-selected" : ""}`,
+          class: `dh-fence${type.startsWith("hose.") ? " dh-hose" : type.startsWith("street.") ? " dh-middle" : ""}${fence?.id === id ? " dh-selected" : ""}`,
           points: list(path),
           "data-testid": `plan-fence:${id}`,
         }),
@@ -660,6 +671,16 @@ export function createPlanView(
       }
     }
   }
+  let alone = false;
+  function setAlone(next: boolean): void {
+    if (next !== alone) {
+      alone = next;
+      handlers.alone(alone);
+      if (last) {
+        handlers.move(last);
+      }
+    }
+  }
   for (const type of ["keydown", "keyup"] as const) {
     window.addEventListener(
       type,
@@ -670,13 +691,22 @@ export function createPlanView(
             event.preventDefault();
           }
           setFree(type === "keydown");
+        } else if (event.key === ALONE_KEY) {
+          setAlone(type === "keydown");
         }
       },
       { signal },
     );
   }
   // released in another window
-  window.addEventListener("blur", () => setFree(false), { signal });
+  window.addEventListener(
+    "blur",
+    () => {
+      setFree(false);
+      setAlone(false);
+    },
+    { signal },
+  );
   root.addEventListener("pointerleave", () => (last = null), { signal });
 
   let panning: { x: number; y: number } | null = null;
@@ -699,6 +729,7 @@ export function createPlanView(
       } else if (event.button === 0) {
         root.focus?.();
         setFree(event.altKey);
+        setAlone(event.shiftKey);
         const second =
           pressed !== null && !pressed.second && event.timeStamp - pressed.time < DOUBLE.ms && isNear(event, pressed);
         pressed = { x: event.clientX, y: event.clientY, time: event.timeStamp, second };
@@ -720,6 +751,7 @@ export function createPlanView(
       } else {
         last = null;
         setFree(event.altKey);
+        setAlone(event.shiftKey);
         last = toPlan(event);
         handlers.move(last);
       }

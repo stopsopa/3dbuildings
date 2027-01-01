@@ -6,8 +6,9 @@ import type { Environment, Size } from "../../src/component/environment.ts";
 import type { Bounds, Part } from "../../src/core/parts.ts";
 import type { Camera } from "../../src/viewer/camera.ts";
 import type { Look } from "../../src/viewer/dress/look.ts";
-import type { Lighting, RenderBackend } from "../../src/viewer/render-backend.ts";
+import type { DrawnToy, Lighting, RenderBackend } from "../../src/viewer/render-backend.ts";
 import type { Brick } from "../../src/viewer/slam.ts";
+import type { Puff } from "../../src/viewer/smoke.ts";
 
 export function createFakeEnvironment(size: Size = { width: 800, height: 600 }) {
   const sizes = new Set<(size: Size) => void>();
@@ -79,6 +80,9 @@ export function createNullBackend() {
     lifts: [] as Record<string, number | null>[],
     swings: [] as Record<string, number>[],
     bricks: [] as (readonly Brick[])[],
+    leaves: [] as (readonly Brick[])[],
+    toys: new Map() as ReadonlyMap<string, DrawnToy>,
+    smoke: [] as (readonly Puff[])[],
     looks: [] as Look[],
     lightings: [] as Lighting[],
   };
@@ -96,6 +100,11 @@ export function createNullBackend() {
         setLifts: (lifts) => log.lifts.push(Object.fromEntries(lifts)),
         setSwings: (swings) => log.swings.push(Object.fromEntries(swings)),
         setBricks: (bricks) => log.bricks.push(bricks),
+        setLeaves: (leaves) => log.leaves.push(leaves),
+        setToys: (toys) => {
+          log.toys = toys;
+        },
+        setSmoke: (puffs) => log.smoke.push(puffs),
         setSize: (...size) => log.sizes.push(size),
         render: (camera) => log.cameras.push(camera),
         dispose: () => {

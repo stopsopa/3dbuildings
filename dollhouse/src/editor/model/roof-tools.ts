@@ -36,7 +36,10 @@ import type { Selection } from "./selection.ts";
 import type { SnapOptions } from "./snap.ts";
 import { snapPoint, snapSideways } from "./snap.ts";
 
-export type Snapping = Omit<SnapOptions, "levelId" | "belowId" | "moving">;
+export type Snapping = Omit<SnapOptions, "levelId" | "belowId" | "moving"> & {
+  /** a corner moves alone, a rectangle does not stay one */
+  alone?: boolean;
+};
 type Found = { kind: "roof"; roofId: string; planeId: string };
 
 const inRegion = (point: Point, [outline = [], ...holes]: Point[][]) =>
@@ -241,7 +244,7 @@ export function dragRoof(
   if (!start || !end) {
     return nothing;
   }
-  const rectangle = isRectangle(outline);
+  const rectangle = isRectangle(outline) && !(options.alone && grip.part === "corner");
   if (grip.part === "corner") {
     const snapped = snapAt({ x: start.x + by.x, z: start.z + by.z }, [start]);
     const next = reshape(outline, grip, subtract(snapped.point, start), rectangle);

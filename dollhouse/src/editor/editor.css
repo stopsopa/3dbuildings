@@ -396,10 +396,27 @@
       }
     }
 
+    .dh-street {
+      fill: #c3c5c8;
+      stroke: #8d9196;
+      stroke-width: 1;
+
+      &.dh-selected {
+        fill: #d2e3fc;
+        stroke: #1a73e8;
+      }
+    }
+
     .dh-fence {
       fill: none;
       stroke: #7a5a3a;
       stroke-width: 4;
+
+      &.dh-middle {
+        stroke: #ffffff;
+        stroke-width: 2;
+        stroke-dasharray: 8 8;
+      }
 
       &.dh-hose {
         stroke: #2f8f4e;

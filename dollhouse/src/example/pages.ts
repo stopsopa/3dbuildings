@@ -226,6 +226,7 @@ export const TOUR: Record<string, TourPage> = {
       ["cover", "Choose Roof on the left and press Roof over rooms (A)."],
       ["type", "Click a roof and make it a Hip. Turn its ridge with T."],
       ["chimney", "Put a chimney (C) on a ridge, and drag the roof: it goes with it."],
+      ["smoke", "Click the chimney and switch on its smoke."],
       ["roof-window", "Put a roof window (Shift+W) into a slope."],
       ["glass", "Click one side of a roof and make it of glass."],
       ["pipe", "Drag a downpipe (white dot on a dark line) along its gutter, or add one with Downpipe (L)."],
@@ -250,6 +251,10 @@ export const TOUR: Record<string, TourPage> = {
         "Draw a path or a drive on the lawn: it cuts the lawn. Its shape and what it is made of are chosen on the left.",
       ],
       ["fence", "Draw a fence (F) from point to point, end it with Enter."],
+      [
+        "street",
+        "Take Street from the list of things, click along the front of the plot and press Enter: both ends fade away.",
+      ],
       ["tree", "Click Tree in the list of things and put a few down."],
       ["carry", "In the picture of the house take the tree with the mouse and put it somewhere else."],
       ["paint", "Put down a car, turn it with T and give it another paint."],
@@ -290,6 +295,10 @@ export const TOUR: Record<string, TourPage> = {
     tips: [
       ["start", "Turn and zoom the house, then press Use current view as start."],
       ["back", "Turn it away and press Go to start view (Home)."],
+      [
+        "spin",
+        "In Motion let the house turn by itself, then move the mouse over it: it stops, waits and starts again.",
+      ],
       ["limits", "In Limits set the closest zoom, then try to come nearer."],
     ],
     judge: "Is it clear what belongs to the house and what to its presentation? Are the numbers understandable?",

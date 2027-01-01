@@ -238,7 +238,7 @@ describe("viewer", () => {
     assert.ok(project(still, [min[0], min[1] + height, min[2]]).y > 1);
     fake.advance(1);
     fake.frame();
-    byTestId("peel-on", el).click();
+    byTestId("peel-back", el).click();
     fake.advance(FALL_MS);
     fake.frame();
     fake.frame();
@@ -264,6 +264,91 @@ describe("viewer", () => {
     viewer.setPeel(0);
     assert.strictEqual(backend.log.lifts.at(-1)?.["level-2"], 0);
     assert.ok(fake.frame() > 0);
+  });
+
+  it("garden to play with: a ball is kicked, a tree loses leaves. Not in the editor's hands, and not when switched off", async () => {
+    const thing = (id: string, type: string, x: number) => ({
+      id,
+      type,
+      x,
+      z: 9,
+      rotationDeg: 0,
+      pluginVersion: 1,
+      params: {},
+    });
+    const design = {
+      ...house,
+      site: { ...house.site, props: [thing("b", "prop.ball", 2), thing("t", "prop.tree", 6)] },
+    };
+    const { el, fake, backend, viewer } = mount({ design, config: { view: { azimuthDeg: 180, frame: "site" } } });
+    await viewer.ready;
+    fake.frame();
+    const canvas = byTestId("viewer-canvas", el);
+    const click = (at: Vec3) => {
+      const place = { ...pixelOf(backend.log.cameras.at(-1) as Camera, at), pointerId: 1, button: 0 };
+      for (const type of ["pointerdown", "pointerup"]) {
+        canvas.dispatchEvent(Object.assign(new Event(type), place));
+      }
+    };
+    const events = collect(el, "poked");
+    const view = viewer.getView();
+    click([2, 0.15, 9]);
+    for (let count = 0; count < 20; count += 1) {
+      fake.advance(16);
+      fake.frame();
+    }
+    assert.ok((backend.log.toys.get("b")?.pose?.at[2] as number) < 8.8);
+    click([6, 4, 9]);
+    for (let count = 0; count < 80; count += 1) {
+      fake.advance(16);
+      fake.frame();
+    }
+    assert.ok((backend.log.leaves.at(-1)?.length ?? 0) > 5);
+    assert.deepStrictEqual(
+      events.map(({ id }) => id),
+      ["b", "t"],
+    );
+    for (let count = 0; count < 2000 && fake.frame() > 0; count += 1) {
+      fake.advance(16);
+    }
+    assert.strictEqual(fake.frame(), 0);
+    assert.deepStrictEqual(backend.log.leaves.at(-1), []);
+    assert.deepStrictEqual(viewer.getView(), view);
+    viewer.setConfig({ view: { azimuthDeg: 180, frame: "site" }, things: { play: false } });
+    click([6, 4, 9]);
+    assert.strictEqual(events.length, 2);
+  });
+
+  it("turns by itself after a while, stands still as soon as the mouse moves, then waits again", async () => {
+    const autoRotate = { enabled: true, delaySec: 3, speedDegPerSec: 10, direction: "ccw" as const };
+    const { el, fake, viewer } = mount({ config: { motion: { autoRotate } } });
+    await viewer.ready;
+    const pass = (ms: number) => {
+      for (let time = 0; time < ms; time += 50) {
+        fake.advance(50);
+        fake.frame();
+      }
+    };
+    const azimuth = () => viewer.getView().azimuthDeg;
+    pass(2900);
+    assert.strictEqual(azimuth(), 145);
+    pass(5000);
+    assert.ok(azimuth() > 170);
+    byTestId("viewer-canvas", el).dispatchEvent(
+      Object.assign(new Event("pointermove", { bubbles: true }), { clientX: 5, clientY: 5, pointerId: 1 }),
+    );
+    const stopped = azimuth();
+    pass(2900);
+    assert.strictEqual(azimuth(), stopped);
+    // back to the start view first
+    pass(1000);
+    assert.ok(azimuth() < stopped);
+    fake.setVisible(false);
+    const hidden = azimuth();
+    pass(5000);
+    assert.strictEqual(azimuth(), hidden);
+    viewer.destroy();
+    assert.strictEqual(fake.alive(), 0);
   });
 
   it("theme: loaded after the house is visible, unknown one falls back with a warning", async () => {
@@ -1178,6 +1263,23 @@ describe("tuner", () => {
     await tuner.flush();
     assert.deepStrictEqual((await createClient(server.settings).readConfig(key))?.data.interior, {
       peel: { start: 2, control: "none" },
+    });
+  });
+
+  it("motion: the house turns in the preview as it was set, saved", async () => {
+    const key = await newProject();
+    const el = mountPoint();
+    const fake = createFakeEnvironment();
+    const options = { environment: fake.environment, createBackend: createNullBackend().create };
+    const tuner = keep(createDollhouseTuner(el, { projectKey: key, settings: server.settings, ...options }));
+    await tuner.ready;
+    byTestId("tuner-spin", el).click();
+    type(byTestId<HTMLInputElement>("tuner-spin-delay", el), "2");
+    type(byTestId<HTMLInputElement>("tuner-spin-speed", el), "12");
+    byTestId("tuner-spin-direction:cw", el).click();
+    await tuner.flush();
+    assert.deepStrictEqual((await createClient(server.settings).readConfig(key))?.data.motion, {
+      autoRotate: { enabled: true, delaySec: 2, speedDegPerSec: 12, direction: "cw" },
     });
   });
 

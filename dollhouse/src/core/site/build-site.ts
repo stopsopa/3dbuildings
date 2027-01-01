@@ -12,11 +12,12 @@ import { grow, level } from "../geometry/convex.ts";
 import type { Region } from "../geometry/regions.ts";
 import { cutOut } from "../geometry/regions.ts";
 import { directionOf, distance } from "../geometry/plane.ts";
-import type { Bounds, Copies, Part, Place, Shape } from "../parts.ts";
+import type { Bounds, Copies, Part, Place, Shape, Vec3 } from "../parts.ts";
 import { assemble, box, copied, joined, placing, prism } from "../parts.ts";
 import type { Point } from "../schema/types.ts";
 import type { PlacedFence, PlacedGround, PlacedProp, PlacedSite } from "./place.ts";
 import { GROUND_TOP, groundAt, groundTop, propRuntime } from "./place.ts";
+import { buildStreet } from "./street.ts";
 
 export const SITE = "site";
 
@@ -103,15 +104,30 @@ function lineOf(from: Point, to: Point): Shape {
   return assemble({ entityId: "", kind: "", level: "", label: "" }, [bar], placing(place));
 }
 
-function buildFence({ fence, sections, wall }: PlacedFence, patches: readonly PlacedGround[]): Part {
+function buildFence({ fence, sections, wall, house }: PlacedFence, patches: readonly PlacedGround[]): Part {
   const found = findRuntime(fence.type);
   if (found?.kind === "hose") {
     const own = completeParams(found, fence.params, fence.pluginVersion);
     const rings = patches.map(({ ground }) => ({ ring: ground.outline, top: groundTop(ground.type) }));
-    const shape = attempt(`${fence.id} ${JSON.stringify([fence, wall, rings])}`, () =>
-      found.build(own, fence.path, wall, (x, z) => groundAt({ x, z }, rings)),
-    );
+    let line: Vec3[] = [];
+    try {
+      line = found.line(own, fence.path, wall, (x, z) => groundAt({ x, z }, rings));
+    } catch {
+      // shown as a line, see below
+    }
+    const shape = attempt(`${fence.id} ${JSON.stringify([fence, wall, rings])}`, () => found.build(own, line, wall));
     const info = { entityId: fence.id, kind: "fence", level: SITE, label: fence.id };
+    return shape
+      ? {
+          ...info,
+          ...shape,
+          ...(line.length > 2 ? { play: { kind: "hose", type: fence.type, params: own, line, wall } } : {}),
+        }
+      : { ...info, ...joined(sections.map(([from, to]) => lineOf(from, to))) };
+  }
+  if (found?.kind === "street") {
+    const info = { entityId: fence.id, kind: "fence", level: SITE, label: fence.id };
+    const shape = buildStreet(found, completeParams(found, fence.params, fence.pluginVersion), fence.path, house);
     return { ...info, ...(shape ?? joined(sections.map(([from, to]) => lineOf(from, to)))) };
   }
   const runtime = found?.kind === "fence" ? found : null;
@@ -154,7 +170,7 @@ function buildProp(placed: PlacedProp): Part[] {
   const params = runtime ? completeParams(runtime, prop.params, prop.pluginVersion) : {};
   const place = placing({ at: [prop.x, height, prop.z], turnDeg: prop.rotationDeg, scale: [1, 1, 1] });
   return [
-    still,
+    { ...still, ...playOf(placed, params) },
     ...(runtime?.hanging?.(params) ?? []).map(({ shapes, at, axis, degrees }, index): Part => {
       const label = `${prop.id}/hanging-${index + 1}`;
       return {
@@ -169,6 +185,25 @@ function buildProp(placed: PlacedProp): Part[] {
       };
     }),
   ];
+}
+
+/** what a visitor of the viewer can do with it */
+function playOf({ prop, size, height }: PlacedProp, params: Params): Pick<Part, "play"> {
+  const at: Vec3 = [prop.x, height, prop.z];
+  switch (propRuntime(prop.type)?.plays) {
+    case "rolls":
+      return { play: { kind: "rolls", at: [at[0], height + size.height / 2, at[2]], radius: size.height / 2 } };
+    case "bends":
+      return { play: { kind: "bends", at, height: size.height } };
+    case "falls": {
+      const { lean } = params;
+      const axis = placing({ at, turnDeg: prop.rotationDeg, scale: [1, 1, 1] }).direction([0, 0, -1]);
+      const blocked = lean === "right" ? { blocked: 1 as const } : lean === "left" ? { blocked: -1 as const } : {};
+      return { play: { kind: "falls", at, axis, ...blocked } };
+    }
+    default:
+      return {};
+  }
 }
 
 function buildStill({ prop, size, height }: PlacedProp): Part {

@@ -1,4 +1,4 @@
-TOTAL levels 1 | rooms 2 | parts 51 | triangles 13592 | draw groups 25 | area 1250.39 m2 | volume 90.80 m3
+TOTAL levels 1 | rooms 2 | parts 51 | triangles 13688 | draw groups 25 | area 1250.39 m2 | volume 90.80 m3
 wall room-1/v-1 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.15 0.00 -0.15 .. 0.15 2.70 4.65 | area 26.77 m2 | volume 3.00 m3 | triangles 64 | watertight yes | #d107d8aa
 wall room-1/v-2 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.15 0.00 4.35 .. 5.00 2.70 4.65 | area 28.20 m2 | volume 3.12 m3 | triangles 104 | watertight yes | #fbc61308
 wall room-1/v-3+room-2/v-5 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 4.95 0.00 0.00 .. 5.05 2.70 4.50 | area 21.48 m2 | volume 0.96 m3 | triangles 56 | watertight yes | #8cc07a4e
@@ -48,5 +48,5 @@ roof roof/porch-1/v-14 | slots roof.covering.primary roof.fascia roof.soffit | l
 ground ground-1 | slots ground.grass | level site | box -4.00 0.00 -4.00 .. 12.00 0.03 10.00 | area 361.60 m2 | volume 5.38 m3 | triangles 60 | watertight yes | #c0f533fd
 ground ground-2 | slots ground.gravel | level site | box 1.80 0.00 6.00 .. 3.20 0.03 10.00 | area 11.52 m2 | volume 0.17 m3 | triangles 12 | watertight yes | #d912277f
 fence fence-1 | slots fence.primary fence.secondary | level site | box -3.97 0.00 -3.97 .. 11.97 0.98 9.97 | area 151.57 m2 | volume 1.56 m3 | triangles 7152 | watertight yes | #3d268939
-prop prop-1 | slots foliage.primary foliage.secondary trunk | level site | box -3.30 0.03 5.82 .. -0.12 5.44 8.94 | area 62.21 m2 | volume 16.95 m3 | triangles 1964 | watertight yes | #ee77060a
-prop prop-2 | slots foliage.primary foliage.secondary trunk | level site | box 8.27 0.03 -3.52 .. 11.87 6.41 0.04 | area 83.24 m2 | volume 25.86 m3 | triangles 1964 | watertight yes | #16e149e4
+prop prop-1 | slots foliage.primary foliage.secondary trunk | level site | box -3.30 0.03 5.82 .. -0.12 5.44 8.94 | area 62.20 m2 | volume 16.95 m3 | triangles 2012 | watertight yes | #c58fe416
+prop prop-2 | slots foliage.primary foliage.secondary trunk | level site | box 8.27 0.03 -3.52 .. 11.87 6.41 0.04 | area 83.24 m2 | volume 25.86 m3 | triangles 2012 | watertight yes | #2aa27eb8

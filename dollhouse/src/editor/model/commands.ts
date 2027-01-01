@@ -4,7 +4,18 @@
  *
  * References stay valid by themselves: an edge keeps the id of the corner it starts at, whatever happens around it.
  */
-import { crossesItself, distance, nearestOnSegment, outlineArea, signedOutline } from "../../core/geometry/plane.ts";
+import {
+  cross,
+  crossesItself,
+  directionOf,
+  distance,
+  dot,
+  nearestOnSegment,
+  outlineArea,
+  rightOf,
+  signedOutline,
+  subtract,
+} from "../../core/geometry/plane.ts";
 import type { IdGenerator } from "../../core/ids.ts";
 import { DEFAULT_SLAB } from "../../core/schema/schemas.ts";
 import type {
@@ -19,7 +30,7 @@ import type {
   WallHost,
   WallSettings,
 } from "../../core/schema/types.ts";
-import { MIN_AREA, MIN_EDGE, samePoint, snap } from "../../core/tolerances.ts";
+import { GRID, MIN_AREA, MIN_EDGE, samePoint, snap } from "../../core/tolerances.ts";
 import { keepRoofsOn } from "./roof-commands.ts";
 
 const snapped = ({ x, z }: Point): Point => ({ x: snap(x), z: snap(z) });
@@ -86,6 +97,109 @@ export function moveCorners(design: Design, levelId: string, places: readonly Po
       moves(corner) ? { ...corner, ...snapped({ x: corner.x + by.x, z: corner.z + by.z }) } : corner,
     );
     refused ||= signedOutline(footprint) >= 0;
+    return { ...room, footprint };
+  });
+  return refused ? design : { ...design, rooms };
+}
+
+/** sine of the angle between two walls which still count as one line */
+const STRAIGHT = 1e-3;
+
+/**
+ * Moves one corner and keeps the angles of all walls: both walls which meet there are shifted sideways, each along its
+ * whole line, also where other rooms stand on it. All other lines stay, corners are where lines meet.
+ * Refused when a wall would turn over or disappear.
+ */
+export function moveCornerKeepingAngles(design: Design, levelId: string, place: Point, by: Point): Design {
+  if (by.x === 0 && by.z === 0) {
+    return design;
+  }
+  type Side = { from: Point; to: Point; line: number };
+  const sides = design.rooms
+    .filter(({ level }) => level === levelId)
+    .flatMap(({ footprint }) =>
+      footprint.map((from, index): Side => ({
+        from,
+        to: footprint[(index + 1) % footprint.length] as Point,
+        line: -1,
+      })),
+    );
+  const isOnLine = (a: Side, b: Side) => {
+    const along = directionOf(a.from, a.to);
+    const beside = (point: Point) => Math.abs(cross(along, subtract(point, a.from)));
+    if (
+      Math.abs(cross(along, directionOf(b.from, b.to))) > STRAIGHT ||
+      beside(b.from) > GRID * 2 ||
+      beside(b.to) > GRID * 2
+    ) {
+      return false;
+    }
+    const at = (point: Point) => dot(along, subtract(point, a.from));
+    const [low, high] = [Math.min(at(b.from), at(b.to)), Math.max(at(b.from), at(b.to))];
+    return high >= -GRID && low <= at(a.to) + GRID;
+  };
+  let lines = 0;
+  for (const side of sides) {
+    if (side.line !== -1) {
+      continue;
+    }
+    side.line = lines;
+    const waiting = [side];
+    for (let next = waiting.pop(); next; next = waiting.pop()) {
+      for (const other of sides) {
+        if (other.line === -1 && isOnLine(next, other)) {
+          other.line = lines;
+          waiting.push(other);
+        }
+      }
+    }
+    lines += 1;
+  }
+  const touches = (point: Point, { from, to }: Side) => samePoint(point, from) || samePoint(point, to);
+  const moving = new Set(sides.filter((side) => touches(place, side)).map(({ line }) => line));
+  const shiftOf = (corner: Point): Point => {
+    if (samePoint(corner, place)) {
+      return by;
+    }
+    const own = new Map(
+      sides
+        .filter((side) => touches(corner, side))
+        .map(({ from, to, line }) => {
+          const out = rightOf(directionOf(from, to));
+          return [line, { out, far: moving.has(line) ? dot(by, out) : 0 }] as const;
+        }),
+    );
+    // where more than two lines meet, those which move count
+    const [a, ...rest] = [...own]
+      .sort(([p], [q]) => Number(moving.has(q)) - Number(moving.has(p)))
+      .map(([, line]) => line);
+    const b = a && rest.find(({ out }) => Math.abs(cross(a.out, out)) > STRAIGHT);
+    if (!a || !b) {
+      return a ? { x: a.out.x * a.far, z: a.out.z * a.far } : { x: 0, z: 0 };
+    }
+    const turn = cross(a.out, b.out);
+    return { x: (a.far * b.out.z - b.far * a.out.z) / turn, z: (b.far * a.out.x - a.far * b.out.x) / turn };
+  };
+  let refused = false;
+  const rooms = design.rooms.map((room) => {
+    if (room.level !== levelId) {
+      return room;
+    }
+    const shifts = room.footprint.map(shiftOf);
+    if (shifts.every(({ x, z }) => x === 0 && z === 0)) {
+      return room;
+    }
+    const footprint = room.footprint.map((corner, index) => {
+      const shift = shifts[index] as Point;
+      return { ...corner, ...snapped({ x: corner.x + shift.x, z: corner.z + shift.z }) };
+    });
+    refused ||=
+      signedOutline(footprint) >= 0 ||
+      footprint.some((corner, index) => {
+        const after = (index + 1) % footprint.length;
+        const before = subtract(room.footprint[after] as Point, room.footprint[index] as Point);
+        return dot(subtract(footprint[after] as Point, corner), before) <= 0;
+      });
     return { ...room, footprint };
   });
   return refused ? design : { ...design, rooms };

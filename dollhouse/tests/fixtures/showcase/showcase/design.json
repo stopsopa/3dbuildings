@@ -900,7 +900,8 @@
       "width": 0.7,
       "depth": 0.45,
       "height": 0.6,
-      "cap": "pots"
+      "cap": "pots",
+      "smoke": true
     },
     {
       "id": "chimney-2",
@@ -1047,22 +1048,22 @@
       "level": "level-1",
       "footprint": [
         {
-          "id": "v-130",
+          "id": "v-133",
           "x": -0.5,
           "z": 8
         },
         {
-          "id": "v-131",
+          "id": "v-134",
           "x": -0.5,
           "z": 11
         },
         {
-          "id": "v-132",
+          "id": "v-135",
           "x": 3.5,
           "z": 11
         },
         {
-          "id": "v-133",
+          "id": "v-136",
           "x": 3.5,
           "z": 8
         }
@@ -1074,7 +1075,7 @@
       "roof": {
         "type": "hip",
         "pitchDeg": 20,
-        "highEdgeId": "v-133",
+        "highEdgeId": "v-136",
         "overhang": {
           "eaves": 0.2,
           "gables": 0.15
@@ -1373,6 +1374,30 @@
           "height": 0.6,
           "ownColor": true
         }
+      },
+      {
+        "id": "fence-4",
+        "type": "street.road",
+        "path": [
+          {
+            "id": "v-130",
+            "x": -18,
+            "z": 18
+          },
+          {
+            "id": "v-131",
+            "x": 18,
+            "z": 18
+          },
+          {
+            "id": "v-132",
+            "x": 24,
+            "z": -6
+          }
+        ],
+        "closed": false,
+        "pluginVersion": 1,
+        "params": {}
       }
     ],
     "props": [

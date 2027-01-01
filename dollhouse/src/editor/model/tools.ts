@@ -20,6 +20,7 @@ import {
   updateStairs,
   addRoom,
   levelBelow,
+  moveCornerKeepingAngles,
   moveCorners,
   moveRoom,
   isIn,
@@ -36,7 +37,7 @@ import { addAnnex, addChimney, addPlane, addRoof } from "./roof-commands.ts";
 import type { Snapping } from "./roof-tools.ts";
 import { dragRoof, pickRoof, planeAt, snapRoof, snapToRidge, spotOnPlane } from "./roof-tools.ts";
 import { addFence, addGround, addPointAt, addProp, previewProp } from "./site-commands.ts";
-import { dragSite, HOSE, pickSite, snapSite } from "./site-tools.ts";
+import { dragSite, HOSE, pickSite, snapSite, STREET } from "./site-tools.ts";
 import { addPipe, gutterAt, snapPipe } from "./pipe-commands.ts";
 import type { Snapped } from "./snap.ts";
 import { snapOffset, snapPoint, snapSideways, snapToWalls, toGrid } from "./snap.ts";
@@ -62,7 +63,8 @@ export type ToolName =
   | "fence"
   | "prop"
   /** taken from the list of things */
-  | "hose";
+  | "hose"
+  | "street";
 
 /** which plan is shown: a floor, all roofs, or what is around the house */
 export type Layer = "floor" | "roof" | "garden";
@@ -83,7 +85,7 @@ const FLOOR_TOOLS: ToolName[] = [
 export const TOOLS_OF: Record<Layer, readonly ToolName[]> = {
   floor: FLOOR_TOOLS,
   roof: ["select", "roof", "plane", "chimney", "roof-window", "pipe"],
-  garden: ["select", "ground", "ground-shape", "fence", "prop", "hose"],
+  garden: ["select", "ground", "ground-shape", "fence", "prop", "hose", "street"],
 };
 
 export type ToolContext = {
@@ -104,6 +106,8 @@ export type ToolContext = {
   grid(): boolean;
   /** modifier key held: no snapping at all */
   free(): boolean;
+  /** another modifier key: a corner moves alone, angles of walls change */
+  alone(): boolean;
   /** tells what the last point clicked to, null = nothing is being placed any more */
   snapped(snapped: Snapped | null): void;
   selection(): Selection | null;
@@ -149,6 +153,7 @@ const snappingOf = (context: ToolContext): Snapping => ({
   reach: context.attraction(),
   grid: context.grid(),
   free: context.free(),
+  alone: context.alone(),
 });
 
 function snapTo(
@@ -253,17 +258,20 @@ function finishFence(context: ToolContext, points: readonly Point[], closed: boo
   return true;
 }
 
-const finishHose = (context: ToolContext, points: readonly Point[]): boolean => {
-  const added = addFence(context.design(), context.ids, points, false, HOSE);
-  if (!added) {
-    return false;
-  }
-  context.snapped(null);
-  context.apply(added.design);
-  context.select({ kind: "fence", roomId: null, fenceId: added.fenceId });
-  context.done();
-  return true;
-};
+/** hose, street */
+const finishLine =
+  (type: string) =>
+  (context: ToolContext, points: readonly Point[]): boolean => {
+    const added = addFence(context.design(), context.ids, points, false, type);
+    if (!added) {
+      return false;
+    }
+    context.snapped(null);
+    context.apply(added.design);
+    context.select({ kind: "fence", roomId: null, fenceId: added.fenceId });
+    context.done();
+    return true;
+  };
 
 /** tree, car: its outline follows the pointer, a click puts it there */
 function createPropTool(context: ToolContext): Tool {
@@ -836,7 +844,10 @@ function createSelectTool(context: ToolContext): Tool {
     const [start, end] = endsOf(room, selection.edgeId) as [Point, Point];
     if (selection.kind === "corner") {
       const target = snapTo(context, { x: start.x + by.x, z: start.z + by.z }, [start], design);
-      return moveCorners(design, room.level, [start], subtract(target, start));
+      const shift = subtract(target, start);
+      return context.alone()
+        ? moveCorners(design, room.level, [start], shift)
+        : moveCornerKeepingAngles(design, room.level, start, shift);
     }
     const sideways = rightOf(directionOf(start, end));
     const offsets = design.rooms
@@ -958,7 +969,9 @@ export function createTool(name: ToolName, context: ToolContext): Tool {
     case "fence":
       return createPathTool(context, true, finishFence);
     case "hose":
-      return createPathTool(context, false, finishHose);
+      return createPathTool(context, false, finishLine(HOSE));
+    case "street":
+      return createPathTool(context, false, finishLine(STREET));
     case "prop":
       return createPropTool(context);
     case "plane":

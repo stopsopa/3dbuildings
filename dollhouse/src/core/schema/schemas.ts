@@ -226,6 +226,8 @@ export const designSchema = v.strictObject({
       /** above the highest point of the roof */
       height: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(5)), 0.6),
       cap: v.optional(v.picklist(CHIMNEY_CAPS), "slab"),
+      /** missing = no */
+      smoke: v.optional(v.boolean()),
     }),
   ),
   porches: v.array(
@@ -261,7 +263,7 @@ export const designSchema = v.strictObject({
       northDeg: v.optional(finite, 0),
       /** where two patches lie on each other the smaller one is seen */
       ground: v.optional(v.array(v.strictObject({ id, type: pluginId, outline })), []),
-      /** and everything else which runs along a line on the ground, as a garden hose */
+      /** and everything else which runs along a line on the ground, as a garden hose or a street */
       fences: v.optional(
         v.array(
           v.strictObject({
@@ -339,6 +341,22 @@ const layerEntries = {
   ),
   /** doors and windows open when they are clicked */
   openings: v.optional(v.strictObject({ click: v.optional(v.boolean()) })),
+  /** balls, bicycles, trees, a hose and the like can be played with */
+  things: v.optional(v.strictObject({ play: v.optional(v.boolean()) })),
+  motion: v.optional(
+    v.strictObject({
+      /** the house turns by itself when nobody did anything for a while */
+      autoRotate: v.optional(
+        v.strictObject({
+          enabled: v.optional(v.boolean()),
+          delaySec: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(600))),
+          speedDegPerSec: v.optional(v.pipe(finite, v.minValue(0.5), v.maxValue(90))),
+          /** of the house, seen from above */
+          direction: v.optional(v.picklist(["cw", "ccw"])),
+        }),
+      ),
+    }),
+  ),
   theme: v.optional(v.strictObject({ id: v.optional(id) })),
   lighting: v.optional(
     v.strictObject({

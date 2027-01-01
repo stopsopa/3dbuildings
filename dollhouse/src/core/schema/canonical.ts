@@ -172,6 +172,7 @@ export function canonicalizeDesign(design: Design): Design {
       depth: snap(chimney.depth),
       height: snap(chimney.height),
       cap: chimney.cap,
+      ...(chimney.smoke ? { smoke: true } : {}),
     })),
     porches: [...design.porches].sort(byId).map((porch) => ({
       id: porch.id,

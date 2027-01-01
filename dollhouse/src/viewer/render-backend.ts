@@ -2,11 +2,13 @@
  * The thin line between viewer logic and drawing. three.js stands behind it in browsers, in node tests a null backend
  * which only records what it was asked for.
  */
-import type { Bounds, Part, Vec3 } from "../core/parts.ts";
+import type { Bounds, Part, Shape, Vec3 } from "../core/parts.ts";
 import type { ResolvedConfig } from "../core/schema/types.ts";
 import type { Camera } from "./camera.ts";
 import type { Look } from "./dress/look.ts";
+import type { Bend, Pose } from "./play.ts";
 import type { Brick } from "./slam.ts";
+import type { Puff } from "./smoke.ts";
 
 export type Lighting = {
   /** towards the sun */
@@ -30,11 +32,20 @@ export interface RenderBackend {
   setSwings(swings: ReadonlyMap<string, number>): void;
   /** bricks flying around after a floor fell back. Empty = none */
   setBricks(bricks: readonly Brick[]): void;
+  /** leaves of shaken trees */
+  setLeaves(leaves: readonly Brick[]): void;
+  /** what a visitor played with, by label of its part. Everything else is where it was built */
+  setToys(toys: ReadonlyMap<string, DrawnToy>): void;
+  /** smoke of chimneys. Empty = none */
+  setSmoke(puffs: readonly Puff[]): void;
   setSize(width: number, height: number, pixelRatio: number): void;
   render(camera: Camera): void;
   /** frees GPU memory and the 3D context */
   dispose(): void;
 }
+
+/** shape: it is built again, and replaces the one of the part */
+export type DrawnToy = { pose?: Pose; bend?: Bend; shape?: Shape };
 
 export type BackendEvents = {
   /** a texture arrived, the picture has to be drawn again */
