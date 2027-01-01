@@ -10,8 +10,9 @@ noted. Replace a file to update it, then run `pnpm run verify` and the e2e suite
 | `alert-box/alert-box.js` | `https://stopsopa.github.io/alert-webcomponent/alert-box.js` (skill `alert-webcomponent`) | 2027-01-01 |
 | `gcp-css/` | skill `gcp-css`, `gcp-css-number.js` from `https://stopsopa.github.io/gcp-css/gcp-css/` | 2027-01-01 |
 | `keys/` | `https://stopsopa.github.io/keys/opus/keys/` (skill `keys-opus56`) | 2027-01-01 |
+| `vanilla-tabs/` | skill `vanilla-tabs`, script from `https://stopsopa.github.io/tabs/skills/vanilla-tabs/` | 2027-01-01 |
 | `popover/popover.*`, `modal.*`, `toast.*` | skill `popover` (also covers tooltip, popconfirm, combobox) | 2027-01-01 |
 
 - No version number in the source: date of the copy instead.
-- `*.d.ts` in `ace/` and `alert-box/` are ours: empty types, the files are imported only for what they register.
+- `*.d.ts` in `ace/`, `alert-box/`, `vanilla-tabs/` and `gcp-css-number.d.ts` are ours: only what is used here.
 - The `interestfor` polyfill is left out on purpose: supported browsers have it natively (Chromium 142+).

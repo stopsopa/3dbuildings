@@ -6,7 +6,7 @@
  * 3. design is built once (core), handed to the render backend, drawn only when something changed
  * 4. pointer, wheel and keys change the view through the pure functions of camera.ts
  */
-import { createClient, loadSettings } from "../client/client.ts";
+import { createClient, loadSettings, loadThemeIndex } from "../client/client.ts";
 import { createBase, startComponent } from "../component/base.ts";
 import type { EventListenerFn } from "../component/base.ts";
 import { defineElement } from "../component/element.ts";
@@ -23,8 +23,10 @@ import type { Config, ConfigLayer, ResolvedConfig } from "../core/schema/types.t
 import { validateConfig, validateConfigLayer } from "../core/schema/validate.ts";
 import type { DollhouseSettings } from "../settings/settings.ts";
 import { validateSettings } from "../settings/settings.ts";
+import type { Theme } from "../theme-api/theme.ts";
 import type { View } from "./camera.ts";
-import { cameraFor, clampView, dragView, keyView, wheelZoomFactor, zoomView } from "./camera.ts";
+import { lookOf } from "./dress/look.ts";
+import { sunDirection, cameraFor, clampView, dragView, keyView, wheelZoomFactor, zoomView } from "./camera.ts";
 import type { Quality, QualityState } from "./quality.ts";
 import { addFrame, decideTier, PIXEL_RATIO_CAP, startQuality } from "./quality.ts";
 import type { CreateBackend } from "./render-backend.ts";
@@ -32,6 +34,8 @@ import { injectViewerStyles } from "./styles.ts";
 import { createThreeBackend } from "./three-backend.ts";
 
 export { DOLLHOUSE_VERSION } from "../version.ts";
+
+const FALLBACK_THEME = "generic";
 
 export type ViewerOptions = MountOptions & {
   /** last config layer */
@@ -76,6 +80,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   let quality: QualityState = startQuality("auto", environment.deviceHints());
   let cancelMeasuring: (() => void) | null = null;
   let dragging = false;
+  let shownTheme: string | null = null;
 
   function draw(): void {
     cancelFrame = null;
@@ -104,6 +109,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     quality = next;
     if (changed) {
       applySize();
+      applyLighting();
       base.emit("quality", getQuality());
     }
   }
@@ -135,8 +141,56 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       quality = startQuality(config.quality.tier, environment.deviceHints());
       applySize();
     }
+    applyLighting();
+    if (config.theme.id !== shownTheme) {
+      void showTheme(config.theme.id);
+    }
     // keeps the view inside the new limits
     changeView(view);
+  }
+
+  function applyLighting(): void {
+    const { sun, ambient } = config.lighting;
+    // weak devices get glass without the angle trick
+    const mode = config.glass.mode === "shine" && quality.tier === "low" ? "simple" : config.glass.mode;
+    backend?.setLighting({
+      sun: sunDirection(sun.azimuthDeg, sun.elevationDeg, scene.northDeg),
+      sunIntensity: sun.intensity,
+      ambientIntensity: ambient.intensity,
+      glass: { ...config.glass, mode },
+    });
+  }
+
+  /** house is visible in plain colours already, a theme which cannot be loaded leaves it so */
+  async function showTheme(id: string): Promise<void> {
+    shownTheme = id;
+    const themes = settings.assets?.themesBaseUrl;
+    if (!themes) {
+      return;
+    }
+    try {
+      const index = await loadThemeIndex(themes, base.signal);
+      const known = index[id] ? id : FALLBACK_THEME;
+      const entry = index[known];
+      if (known !== id) {
+        base.emit("warning", { code: "unknown-theme", message: `theme "${id}" is not installed, "${known}" is shown` });
+      }
+      if (!entry) {
+        throw new Error(`theme "${known}" is not installed`);
+      }
+      const module = (await environment.importModule(new URL(themes + entry.script, document.baseURI).href)) as {
+        default: Theme;
+      };
+      // another one may have been chosen meanwhile
+      if (!base.destroyed() && shownTheme === id) {
+        backend?.setLook(lookOf(module.default, entry.textures, themes));
+        requestDraw();
+      }
+    } catch (error) {
+      if (!base.destroyed()) {
+        base.emit("warning", { code: "no-theme", message: `plain colours are shown: ${(error as Error).message}` });
+      }
+    }
   }
 
   function showScene(design: unknown): void {
@@ -279,7 +333,10 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     if (base.destroyed()) {
       return;
     }
-    backend = (options.createBackend ?? createThreeBackend)(canvas);
+    backend = (options.createBackend ?? createThreeBackend)(canvas, {
+      changed: requestDraw,
+      problem: (code, message) => base.emit("warning", { code, message }),
+    });
     el.prepend(canvas);
     bindPointer();
     showScene(design);

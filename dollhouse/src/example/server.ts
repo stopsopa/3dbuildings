@@ -19,7 +19,7 @@ import { createProjectService } from "../server/project-service.ts";
 import { dollhouseStatic } from "../server/static.ts";
 import { CLIENT_HEADER } from "../settings/endpoints.ts";
 import { defaultSettings } from "../settings/settings.ts";
-import { copyExample, restoreExamples, seedWhenEmpty } from "./examples.ts";
+import { restoreDefaults, seedWhenEmpty } from "./examples.ts";
 import type { PageFiles } from "./pages.ts";
 import { API_BASE, projectsPage, SETTINGS_URL, STATIC_BASE, toolPage, TOUR, tourPage } from "./pages.ts";
 
@@ -74,16 +74,16 @@ export async function startExampleApp({
     }
   });
   app.post("/example/reset/:key", async (req, res) => {
-    const tour = Object.values(TOUR).find(({ project }) => project?.key === req.params.key);
+    const tour = Object.values(TOUR).find(({ project }) => project === req.params.key);
     if (!tour?.project) {
       res.status(404).end();
       return;
     }
-    await copyExample(service, tour.project.from, tour.project.key, `Tour: ${tour.heading}`);
+    await restoreDefaults(service, tour.project);
     res.status(204).end();
   });
   app.post("/example/restore", async (_req, res) => {
-    res.json({ restored: await restoreExamples(service) });
+    res.json({ restored: await restoreDefaults(service) });
   });
   app.use("/example", express.static(EXAMPLE_DIR, { index: false }));
   app.get("/", async (_req, res) => {
@@ -109,8 +109,8 @@ export async function startExampleApp({
     }
     const project = TOUR[req.params.id]?.project;
     const existing = await storage.listKeys();
-    if (project && !existing.includes(project.key)) {
-      await copyExample(service, project.from, project.key, `Tour: ${TOUR[req.params.id]?.heading}`);
+    if (project && !existing.includes(project)) {
+      await restoreDefaults(service, project);
     }
     res.send(html);
   });

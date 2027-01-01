@@ -5,6 +5,7 @@
 import type { IdGenerator } from "./ids.ts";
 import { signedOutline } from "./geometry/plane.ts";
 import { migrateDesign } from "./schema/migrate.ts";
+import { snap } from "./tolerances.ts";
 import type { Point } from "./schema/types.ts";
 
 type Document = Record<string, unknown>;
@@ -32,6 +33,7 @@ export function repairDesign(
 
   const holders: [Document, string][] = [
     ...levels.map((level): [Document, string] => [level, "level"]),
+    ...listOf(design["openings"]).map((opening): [Document, string] => [opening, "opening"]),
     ...rooms.flatMap((room): [Document, string][] => [
       [room, "room"],
       ...listOf(room["footprint"]).map((corner): [Document, string] => [corner, "v"]),
@@ -48,6 +50,7 @@ export function repairDesign(
     seen.add(holder["id"]);
   }
 
+  const openings = listOf(design["openings"]);
   for (const room of rooms) {
     const corners = listOf(room["footprint"]);
     const points = corners as unknown as Point[];
@@ -61,6 +64,17 @@ export function repairDesign(
           return wall === undefined ? [] : [[next["id"], wall]];
         }),
       );
+      for (const opening of openings) {
+        const host = isDocument(opening["host"]) ? opening["host"] : {};
+        const index = corners.findIndex(({ id }) => id === host["edgeId"]);
+        const [from, to] = [points[index], points[(index + 1) % points.length]];
+        if (host["roomId"] === room["id"] && from && to) {
+          // measured from the other end now
+          const length = Math.hypot(to.x - from.x, to.z - from.z);
+          host["edgeId"] = corners[(index + 1) % corners.length]?.["id"];
+          opening["offset"] = snap(length - Number(opening["offset"]) - Number(opening["width"]));
+        }
+      }
       room["footprint"] = [...corners].reverse();
       changes.push(`outline of "${String(room["id"])}" was listed clockwise, turned`);
     }
@@ -73,6 +87,15 @@ export function repairDesign(
         }
       }
     }
+  }
+  const kept = openings.filter(({ host }) => {
+    const { roomId, edgeId } = isDocument(host) ? host : {};
+    const room = rooms.find(({ id }) => id === roomId);
+    return listOf(room?.["footprint"]).some(({ id }) => id === edgeId);
+  });
+  if (kept.length < openings.length) {
+    design["openings"] = kept;
+    changes.push(`${openings.length - kept.length} doors or windows of walls which do not exist were dropped`);
   }
   return { design, changes };
 }

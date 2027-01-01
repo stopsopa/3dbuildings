@@ -463,7 +463,7 @@ Run directly, `dollhouseMiddleware.ts` is a small but complete working applicati
 
 Needs from settings: `listProjects`, `createProject`, `updateProject`, `deleteProject`, `duplicateProject` — the last one is therefore **required** for `<dollhouse-projects>` and for the editor's picker (no longer optional there); `exportProject` / `importProject` stay optional.
 
-**Decent examples from the first start.** When `DOLLHOUSE_PROJECTS_DIR` is empty the example app seeds it from `tests/fixtures/examples/`, so nobody starts with a blank list:
+**Decent examples from the first start.** When `DOLLHOUSE_PROJECTS_DIR` is empty the example app seeds it from `dollhouse/defaults/`, so nobody starts with a blank list:
 
 | key | what it is | shows off |
 | --- | --- | --- |
@@ -474,6 +474,7 @@ Needs from settings: `listProjects`, `createProject`, `updateProject`, `deletePr
 
 - Each comes with a tuned `config.json` (start view, slow spin, pleasant light) and a `preview.png`, so list, tuner and viewer look finished at once.
 - Examples grow with the build stages (in stage 0 they are plain boxes; each stage upgrades them to use what it adds) and double as fixtures for tests and as the subjects of the tour.
+- The snapshot of all default houses (examples and one house per tour page) is `dollhouse/defaults/`; `xx defaults:restore [key]` brings them back any time, own projects are never touched.
 - "Restore examples" on the Projects page re-creates missing or changed examples under their keys (popconfirm); the user's own projects are never touched.
 
 Checked by tests: node (`happy-dom`) — project component lists, creates, duplicates (copy is equal by `assertSameShape`, assets included, history empty), renames, and deletes only after both confirmations with the key typed; page bar keeps project across tool tabs and keeps tool across project switch; navigation waits for a pending save. Playwright — the full loop on real pages: list → copy example → editor → viewer → back → tuner → viewer → switch project in each tool → delete the copy.
@@ -605,7 +606,7 @@ Units meters, Y up, right-handed. Every entity has stable `id`. Top level:
   - Per-edge `kind`: `full` (default), `low` (wall only up to `height` — counter, balustrade wall, balcony edge), `none` (no wall at all: open-plan rooms stay two rooms for floor finish and furniture, but nothing stands between them).
   - Interior finish of a wall side = pastel colour or wallpaper, see "Interior".
   - `ghost: true` = neighbour house part (semi-detached/terraced), rendered faded. Ghost is inherited: openings of a ghost room are ghost; a roof covering only ghost rooms is ghost (a roof may set its own `ghost` for mixed cases); chimneys follow their roof.
-- **openings** — `{id, host: {roomId, edgeId} | {roofId, planeId}, type: pluginId, offset (metres from start vertex of edge), sill, width, height, params}`. Covers doors, windows, roof windows, and plain gaps: plugin `opening.passage` = opening with finished edges and no frame or leaf (archway, wide passage between rooms). `joinGroup` id merges adjacent windows into one frame with mullions.
+- **openings** — `{id, host: {roomId, edgeId} | {roofId, planeId}, type: pluginId, offset (metres from start vertex of edge), sill, width, height, params}`. Covers doors, windows, roof windows, and plain gaps: plugin `opening.passage` = opening with finished edges and no frame or leaf (archway, wide passage between rooms). Windows which touch share one post between them; this follows from where they stand, nothing is stored for it.
 - **conservatories** — footprint polygon + `frame: {type, color, profile}` + glazing grid + own glass roof params.
 - **roofs** — `{id, group?, coversLevel, ghost?, type: flat|mono|gable|hip|custom, footprint: {id, x, z}[], baseElevation, pitchDeg, hipPitchDeg?, ridge?: "long"|"short", highEdgeId? (mono), overhang: {eaves, gables}, thickness, texture, planes: keyed by plane id {[planeId]: {glass?: bool, texture?}}, customPlanes?: […]}`.
   - `flat` — footprint any simple polygon. `mono`, `gable`, `hip` — footprint must be a **rectangle** (4 corners, any rotation; validated), one `pitchDeg` for the roof (`hip` may give different `hipPitchDeg` for its two end planes).

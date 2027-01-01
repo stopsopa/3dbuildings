@@ -6,8 +6,8 @@ import polygonClipping from "polygon-clipping";
 
 import { signedOutline } from "../src/core/geometry/plane.ts";
 import { createSequentialIds } from "../src/core/ids.ts";
-import type { Design, Point, Room, WallSettings } from "../src/core/schema/index.ts";
-import { DEFAULT_WALLS, DESIGN_VERSION, WALL_KINDS } from "../src/core/schema/index.ts";
+import type { Design, Opening, Point, Room, WallSettings } from "../src/core/schema/index.ts";
+import { DEFAULT_FRAME, DEFAULT_WALLS, DESIGN_VERSION, WALL_KINDS } from "../src/core/schema/index.ts";
 
 /** mulberry32: small, good enough, same numbers everywhere */
 export function createRandom(seed: number): () => number {
@@ -34,7 +34,7 @@ function outlineOf(cells: [number, number][][]): Point[] {
  * T-junctions and L shapes. Walls get random kinds, heights and thicknesses. The whole house is turned by any angle.
  *
  * nearTolerance: corners are also moved by about 1 mm, just below and just above "the same point". Such a house may have
- * building problems, without it there must be none.
+ * building problems, without it there must be none except of openings.
  */
 export function randomHouse(seed: number, nearTolerance = false): Design {
   const random = createRandom(seed);
@@ -115,5 +115,29 @@ export function randomHouse(seed: number, nearTolerance = false): Design {
     }
   }
   const site = { northDeg: Math.floor(between(0, 360)) };
-  return { schemaVersion: DESIGN_VERSION, meta: {}, walls: { ...DEFAULT_WALLS }, levels, rooms, site };
+  // not all of them fit, which is fine: those are named and left out
+  const openings = rooms.flatMap((room): Opening[] =>
+    room.footprint.flatMap((corner) => {
+      if (random() > 0.5) {
+        return [];
+      }
+      const door = random() < 0.4;
+      const types = door ? ["door.panel", "opening.passage"] : ["window.casement", "window.not-installed"];
+      return [
+        {
+          id: ids("opening"),
+          host: { roomId: room.id, edgeId: corner.id },
+          offset: between(0, 3),
+          sill: door ? 0 : between(0, 1.2),
+          width: between(0.3, 1.6),
+          height: door ? 2 : between(0.3, 1.5),
+          type: types[random() < 0.8 ? 0 : 1] as string,
+          frame: DEFAULT_FRAME,
+          pluginVersion: 1,
+          params: {},
+        },
+      ];
+    }),
+  );
+  return { schemaVersion: DESIGN_VERSION, meta: {}, walls: { ...DEFAULT_WALLS }, levels, rooms, openings, site };
 }

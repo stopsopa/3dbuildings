@@ -194,11 +194,16 @@ function joinAtNode(node: Point, spokes: Spoke[], ends: Map<Ready, Ends>[], clas
   ends.push(result);
 }
 
-/** drops corners which lie on the line between their neighbours, together with the name of the side */
+/** drops points in the middle of an end which lie on the line between their neighbours */
 function tidy(outline: Point[], sides: Side[]): { outline: Point[]; sides: Side[] } {
   const keep = outline.map((point, index) => {
     const before = outline[(index + outline.length - 1) % outline.length] as Point;
     const after = outline[(index + 1) % outline.length] as Point;
+    // both ends of the long sides always stay: openings are measured along them
+    const ofSide = sides[index] !== "end" || sides[(index + outline.length - 1) % outline.length] !== "end";
+    if (ofSide) {
+      return true;
+    }
     return distance(before, after) > GRID && distance(nearestOnSegment(point, before, after).point, point) > GRID;
   });
   return { outline: outline.filter((_, index) => keep[index]), sides: sides.filter((_, index) => keep[index]) };

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 2,
+  "meta": {},
+  "walls": {
+    "exteriorThickness": 0.3,
+    "partitionThickness": 0.1
+  },
+  "levels": [
+    {
+      "id": "level-ground",
+      "name": "Ground floor",
+      "elevation": 0,
+      "height": 2.7
+    }
+  ],
+  "rooms": [],
+  "openings": [],
+  "site": {
+    "northDeg": 0
+  }
+}

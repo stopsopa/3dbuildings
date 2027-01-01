@@ -1,9 +1,10 @@
 /*
  * <dollhouse-tuner> / createDollhouseTuner(): how the house is presented, saved as config.json.
  *
- * Walking skeleton: one value, the start view. The canvas is the real viewer, so what is seen here is what a visitor
+ * So far start view and limits. The canvas is the real viewer, so what is seen here is what a visitor
  * gets. config.json stays sparse: only fields changed here are written.
  */
+import { vanillaTabs } from "../../vendor/vanilla-tabs/vanilla-tabs.esm.js";
 import { createClient, loadSettings } from "../client/client.ts";
 import { createBase, startComponent } from "../component/base.ts";
 import { defineElement } from "../component/element.ts";
@@ -13,7 +14,7 @@ import { browserEnvironment } from "../component/environment.ts";
 import { CONFIG_VERSION } from "../core/schema/schemas.ts";
 import { resolveConfig } from "../core/schema/config-layers.ts";
 import { ANGLE_GRID, snap } from "../core/tolerances.ts";
-import type { Config, ConfigLayer } from "../core/schema/types.ts";
+import type { Config, ConfigLayer, ResolvedConfig } from "../core/schema/types.ts";
 import { createDollhouseProjects } from "../projects/projects.ts";
 import type { DollhouseSettings } from "../settings/settings.ts";
 import { validateSettings } from "../settings/settings.ts";
@@ -46,6 +47,7 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
   el.append(workspace);
   const ui = createUi(el, TUNER_HELP);
   base.onDestroy(useKeys());
+  base.onDestroy(vanillaTabs.bind());
   let saver: Saver<Config> | null = null;
 
   async function openProject(settings: DollhouseSettings, key: string): Promise<void> {
@@ -79,60 +81,162 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
     });
     saver = session.saver;
 
-    const { limits } = resolveConfig(settings.defaults, config);
-    const fields = {
-      azimuthDeg: ui.field({
-        testId: "tuner-azimuth",
-        label: "Direction (°)",
-        type: "number",
-        min: 0,
-        max: 360,
-        step: 1,
-      }),
-      elevationDeg: ui.field({
-        testId: "tuner-elevation",
-        label: "Height of the eye (°)",
-        type: "number",
-        min: limits.elevationDeg.min,
-        max: limits.elevationDeg.max,
-        step: 1,
-      }),
-      distance: ui.field({
-        testId: "tuner-distance",
-        label: "Distance (1 = fits)",
-        type: "number",
-        min: limits.zoom.min,
-        max: limits.zoom.max,
-        step: 0.05,
-      }),
-    } satisfies Record<keyof View, unknown>;
-    const names = Object.keys(fields) as (keyof View)[];
-
-    const showStart = () => {
-      const { view } = resolveConfig(settings.defaults, config);
-      for (const name of names) {
-        fields[name].input.value = String(view[name]);
-        fields[name].setError(null);
-      }
-    };
-    const changeStart = (view: Partial<View>) => {
-      config = { ...config, view: { ...config.view, ...view } };
+    const merged = () => resolveConfig(settings.defaults, config);
+    const fills: (() => void)[] = [];
+    const showValues = () => fills.forEach((fill) => fill());
+    const change = (next: Config) => {
+      config = next;
       viewer.setConfig(layerOf(config));
       session.saver.edit(config);
     };
-    for (const name of names) {
-      const { input, setError } = fields[name];
+
+    /** number of the config: read from the merged layers, written into this project */
+    function numberField(
+      testId: string,
+      label: string,
+      range: () => { min: number; max: number },
+      step: number,
+      read: (config: ResolvedConfig) => number,
+      write: (value: number) => Config,
+    ): HTMLElement {
+      const { min, max } = range();
+      const { element, input, setError } = ui.field({ testId, label, type: "number", min, max, step });
       // "input" comes all the time while the number is dragged, so the house follows
       input.addEventListener("input", () => {
+        const { min, max } = range();
         const value = input.valueAsNumber;
-        const inRange = value >= Number(input.min) && value <= Number(input.max);
-        setError(inRange ? null : `${input.min} to ${input.max}`);
+        const inRange = value >= min && value <= max;
+        setError(inRange ? null : `${min} to ${max}`);
         if (inRange) {
-          changeStart({ [name]: value });
-          viewer.setView(resolveConfig(settings.defaults, config).view);
+          change(write(value));
+          showValues();
+          viewer.setView(merged().view);
         }
       });
+      fills.push(() => {
+        const limits = range();
+        input.min = String(limits.min);
+        input.max = String(limits.max);
+        if (document.activeElement !== input) {
+          input.value = String(read(merged()));
+          setError(null);
+        }
+      });
+      return element;
     }
+
+    const changeStart = (view: Partial<View>): Config => ({ ...config, view: { ...config.view, ...view } });
+    const changeZoom = (zoom: { min?: number; max?: number }): Config => ({
+      ...config,
+      limits: { ...config.limits, zoom: { ...config.limits?.zoom, ...zoom } },
+    });
+    const changeHeight = (elevationDeg: { min?: number; max?: number }): Config => ({
+      ...config,
+      limits: { ...config.limits, elevationDeg: { ...config.limits?.elevationDeg, ...elevationDeg } },
+    });
+    const action = (testId: string, label: string, onClick: () => void, secondary = true) =>
+      ui.button({ testId, label, secondary, tip: "left", onClick });
+    const here = (value: number) => snap(value, ANGLE_GRID);
+
+    const viewTab = [
+      h(
+        "div",
+        { class: "dh-panel-actions" },
+        action(
+          "tuner-use-view",
+          "Use current view as start",
+          () => {
+            const { azimuthDeg, elevationDeg, distance } = viewer.getView();
+            change(
+              changeStart({
+                azimuthDeg: here(azimuthDeg),
+                elevationDeg: here(elevationDeg),
+                distance: here(distance),
+              }),
+            );
+            showValues();
+          },
+          false,
+        ),
+        action("tuner-start-view", "Go to start view", () => viewer.setView(merged().view)),
+      ),
+      numberField(
+        "tuner-azimuth",
+        "Direction (°)",
+        () => ({ min: 0, max: 360 }),
+        1,
+        ({ view }) => view.azimuthDeg,
+        (azimuthDeg) => changeStart({ azimuthDeg }),
+      ),
+      numberField(
+        "tuner-elevation",
+        "Height of the eye (°)",
+        () => merged().limits.elevationDeg,
+        1,
+        ({ view }) => view.elevationDeg,
+        (elevationDeg) => changeStart({ elevationDeg }),
+      ),
+      numberField(
+        "tuner-distance",
+        "Distance (1 = fits)",
+        () => merged().limits.zoom,
+        0.05,
+        ({ view }) => view.distance,
+        (distance) => changeStart({ distance }),
+      ),
+    ];
+    const SMALLEST_ZOOM = 0.1;
+    const limitsTab = [
+      h(
+        "div",
+        { class: "dh-panel-actions" },
+        action("tuner-closest", "Set closest zoom here", () => {
+          change(changeZoom({ min: here(viewer.getView().distance) }));
+          showValues();
+        }),
+        action("tuner-farthest", "Set farthest zoom here", () => {
+          change(changeZoom({ max: here(viewer.getView().distance) }));
+          showValues();
+        }),
+      ),
+      numberField(
+        "tuner-zoom-min",
+        "Closest distance",
+        () => ({ min: SMALLEST_ZOOM, max: merged().limits.zoom.max }),
+        0.05,
+        ({ limits }) => limits.zoom.min,
+        (min) => changeZoom({ min }),
+      ),
+      numberField(
+        "tuner-zoom-max",
+        "Farthest distance",
+        () => ({ min: merged().limits.zoom.min, max: 20 }),
+        0.05,
+        ({ limits }) => limits.zoom.max,
+        (max) => changeZoom({ max }),
+      ),
+      numberField(
+        "tuner-low",
+        "Lowest eye (°)",
+        () => ({ min: 0, max: merged().limits.elevationDeg.max }),
+        1,
+        ({ limits }) => limits.elevationDeg.min,
+        (min) => changeHeight({ min }),
+      ),
+      numberField(
+        "tuner-high",
+        "Highest eye (°)",
+        () => ({ min: merged().limits.elevationDeg.min, max: 90 }),
+        1,
+        ({ limits }) => limits.elevationDeg.max,
+        (max) => changeHeight({ max }),
+      ),
+      action("tuner-limits-reset", "Back to inherited limits", () => {
+        const { limits: _own, ...rest } = config;
+        change(rest);
+        showValues();
+      }),
+    ];
 
     const preview = h("div", { "data-testid": "tuner-preview" });
     workspace.replaceChildren(
@@ -157,36 +261,25 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
         h(
           "div",
           { class: "dh-panel" },
-          h("h2", {}, "Start view"),
           h(
             "div",
-            { class: "dh-panel-actions" },
-            ui.button({
-              testId: "tuner-use-view",
-              label: "Use current view as start",
-              tip: "left",
-              onClick: () => {
-                const { azimuthDeg, elevationDeg, distance } = viewer.getView();
-                changeStart({
-                  azimuthDeg: snap(azimuthDeg, ANGLE_GRID),
-                  elevationDeg: snap(elevationDeg, ANGLE_GRID),
-                  distance: snap(distance, ANGLE_GRID),
-                });
-                showStart();
-              },
-            }),
-            ui.button({
-              testId: "tuner-start-view",
-              label: "Go to start view",
-              tip: "left",
-              secondary: true,
-              onClick: () => viewer.setView(resolveConfig(settings.defaults, config).view),
-            }),
+            { "data-vanilla-tabs": true },
+            h(
+              "div",
+              { "data-buttons": true },
+              ...[
+                ["tuner-tab-view", "Start view"],
+                ["tuner-tab-limits", "Limits"],
+              ].map(([testId, label]) =>
+                h("button", { type: "button", class: "dh-tab", "data-testid": testId as string }, label as string),
+              ),
+            ),
+            h("div", { "data-tabs": true }, h("div", {}, ...viewTab), h("div", {}, ...limitsTab)),
           ),
-          ...names.map((name) => fields[name].element),
         ),
       ),
     );
+    vanillaTabs.active({ root: workspace });
 
     const viewer = createDollhouseViewer(preview, {
       settings,
@@ -201,7 +294,7 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
       viewer.destroy();
       await openProject(settings, key);
     };
-    showStart();
+    showValues();
     await viewer.ready;
   }
 

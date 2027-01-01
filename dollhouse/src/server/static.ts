@@ -7,7 +7,7 @@ import express from "express";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const HASHED = /\.[A-Z0-9]{8}\.(?:js|css)$/;
+const HASHED = /\.[A-Z0-9]{8}\.(?:js|css|webp)$/;
 
 /** package root is two levels up both from src/server/static.ts and from dist/lib/middleware.js */
 const DEFAULT_DIRECTORY = fileURLToPath(new URL("../../dist/public/", import.meta.url));

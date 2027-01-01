@@ -4,7 +4,7 @@ import { get } from "node:http";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 
-import { readDesign } from "../../tests/helpers/fixtures.ts";
+import { readDefault } from "../../tests/helpers/fixtures.ts";
 import type { TestServer } from "../../tests/helpers/server.ts";
 import { startServer, withTempDir } from "../../tests/helpers/server.ts";
 import { storageContract } from "../../tests/storage.contract.ts";
@@ -35,7 +35,7 @@ describe("start checks", () => {
 
 describe("client - middleware - storage", () => {
   let server: TestServer;
-  const house = readDesign("examples/example-family-house/design.json");
+  const house = readDefault("example-family-house");
 
   before(async () => {
     server = await startServer();

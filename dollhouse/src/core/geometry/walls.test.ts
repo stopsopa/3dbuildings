@@ -8,7 +8,8 @@ import { checkScene } from "../../../tools/check-scene.ts";
 import { trianglesOf, volumeOf } from "../../../tools/mesh.ts";
 import type { SceneDescription } from "../build.ts";
 import { buildScene } from "../build.ts";
-import type { Design, Room, WallSettings } from "../schema/index.ts";
+import type { Design, Opening, Room, WallSettings } from "../schema/index.ts";
+import { emptyDesign } from "../schema/index.ts";
 
 const HEIGHT = 2.5;
 
@@ -32,13 +33,16 @@ const box = (id: string, x: number, z: number, w: number, d: number, walls?: Rec
   );
 
 function build(...rooms: Room[]): SceneDescription {
+  return buildWith(rooms, []);
+}
+
+function buildWith(rooms: Room[], openings: Opening[]): SceneDescription {
   const design: Design = {
-    schemaVersion: 1,
-    meta: {},
+    ...emptyDesign(),
     walls: { exteriorThickness: 0.3, partitionThickness: 0.1 },
     levels: [{ id: "l", name: "Ground", elevation: 0, height: HEIGHT }],
     rooms,
-    site: { northDeg: 0 },
+    openings,
   };
   const scene = buildScene(design);
   assert.deepStrictEqual(scene.problems, []);
@@ -129,7 +133,7 @@ describe("walls", () => {
       const index = part?.indices.findIndex((vertex, position) => {
         const [px, py] = part.positions.slice(vertex * 3, vertex * 3 + 2) as [number, number];
         const facing = part.normals[vertex * 3] as number;
-        return position % 3 === 0 && facing * (x - 4) > 0.5 * Math.abs(x - 4) && Math.abs(px - x) < 1e-6 && py >= above;
+        return position % 3 === 0 && facing === Math.sign(x - 4) && Math.abs(px - x) < 1e-6 && py >= above;
       }) as number;
       return part?.groups.find(({ start, count }) => index >= start && index < start + count)?.slot;
     };
@@ -146,5 +150,93 @@ describe("walls", () => {
   it("four rooms around one corner", () => {
     const scene = build(box("a", 0, 0, 3, 3), box("b", 3, 0, 3, 3), box("c", 0, 3, 3, 3), box("d", 3, 3, 3, 3));
     near(volume(scene), (6.3 * 6.3 - 4 * 2.8 * 2.8) * HEIGHT);
+  });
+});
+
+function opening(id: string, host: [string, string], values: Partial<Opening>): Opening {
+  return {
+    id,
+    host: { roomId: host[0], edgeId: host[1] },
+    offset: 1,
+    sill: 0.9,
+    width: 1,
+    height: 1.2,
+    type: "opening.passage",
+    frame: "frame.upvc-white",
+    pluginVersion: 1,
+    params: {},
+    ...values,
+  };
+}
+
+describe("openings", () => {
+  const wallVolume = (scene: SceneDescription) =>
+    scene.parts.filter(({ kind }) => kind === "wall").reduce((sum, part) => sum + volumeOf(trianglesOf(part)), 0);
+  const room = box("a", 0, 0, 4, 5);
+  const full = volume(build(room));
+
+  it("a window takes exactly width x height x thickness out of the wall", () => {
+    near(wallVolume(buildWith([room], [opening("w", ["a", "a1"], {})])), full - 1 * 1.2 * 0.3);
+  });
+
+  it("a door goes down to the floor, two openings in one wall, one of them up to the top", () => {
+    const scene = buildWith(
+      [room],
+      [opening("d", ["a", "a1"], { sill: 0, height: 2.1 }), opening("w", ["a", "a1"], { offset: 2.5, height: 1.6 })],
+    );
+    near(wallVolume(scene), full - 2.1 * 0.3 - 1.6 * 0.3);
+  });
+
+  it("shared wall: one hole seen from both rooms, whichever of them it was written down in", () => {
+    const rooms = [room, box("b", 4, 0, 3, 5)];
+    const walls = volume(build(...rooms));
+    for (const host of [
+      ["a", "a2"],
+      ["b", "b0"],
+    ] as [string, string][]) {
+      near(wallVolume(buildWith(rooms, [opening("o", host, { sill: 0, height: 2 })])), walls - 2 * 0.1);
+    }
+    // measured from different ends: 1 m from the lower corner, 1 m from the upper one
+    const fromA = buildWith(rooms, [opening("o", ["a", "a2"], {})]).openings[0]?.placed;
+    const fromB = buildWith(rooms, [opening("o", ["b", "b0"], {})]).openings[0]?.placed;
+    near((fromA?.start ?? 0) + (fromB?.end ?? 0), 5);
+  });
+
+  it("touching windows share a post, others need wall between them", () => {
+    const pair = (offset: number) => [
+      opening("w1", ["a", "a1"], { offset: 0.5, type: "window.casement" }),
+      opening("w2", ["a", "a1"], { offset, type: "window.casement" }),
+    ];
+    const scene = buildWith([room], pair(1.5));
+    assert.deepStrictEqual(
+      scene.openings.map(({ placed }) => placed.joined),
+      [
+        { left: false, right: true },
+        { left: true, right: false },
+      ],
+    );
+    near(wallVolume(scene), full - 2 * 1.2 * 0.3);
+    const close = buildScene({
+      ...emptyDesign(),
+      levels: [{ id: "l", name: "", elevation: 0, height: 2.5 }],
+      rooms: [room],
+      openings: pair(1.52),
+    });
+    assert.deepStrictEqual(
+      close.problems.map(({ code, entityId }) => [code, entityId]),
+      [["openings-overlap", "w2"]],
+    );
+  });
+
+  it("outside is outside, on every wall", () => {
+    for (const edge of ["a0", "a1", "a2", "a3"]) {
+      const scene = buildWith([room], [opening("w", ["a", edge], { type: "window.casement" })]);
+      const part = scene.parts.find(({ kind }) => kind === "opening");
+      const { min, max } = scene.bounds ?? { min: [0, 0, 0], max: [0, 0, 0] };
+      // only the sill sticks out of the house
+      const out = [min[0] + 0.15, min[2] + 0.15, 4.15 - max[0], 5.15 - max[2]].filter((far) => far < -0.001);
+      assert.strictEqual(out.length, 1, edge);
+      assert.ok(part);
+    }
   });
 });

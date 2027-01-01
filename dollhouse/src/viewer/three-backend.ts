@@ -1,24 +1,41 @@
 /*
  * Drawing with three.js: the only file of the viewer which imports it.
- * All parts sharing a slot become one mesh, so a house is a few draw calls.
+ *
+ * - all parts sharing a surface become one mesh, so a house is a few draw calls. Glass is cut further, see dress/glass.ts
+ * - a surface has its plain colour until its textures arrive, a missing texture leaves it so
+ * - glass and metal reflect a small sky calculated from the sun, nothing is downloaded for it
  */
+import type { Material, Texture } from "three";
 import {
+  ACESFilmicToneMapping,
   BufferAttribute,
   BufferGeometry,
+  Color,
+  DataTexture,
   DirectionalLight,
-  HemisphereLight,
+  EquirectangularReflectionMapping,
+  FloatType,
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
+  PMREMGenerator,
+  RepeatWrapping,
   Scene,
+  SRGBColorSpace,
+  TextureLoader,
   WebGLRenderer,
 } from "three";
 
 import type { Part } from "../core/parts.ts";
 import type { SlotName } from "../theme-api/slots.ts";
 import { SLOTS } from "../theme-api/slots.ts";
-import type { RenderBackend } from "./render-backend.ts";
+import { GLASS_ORDER, groupGlass, withShine } from "./dress/glass.ts";
+import type { SurfaceLook } from "./dress/look.ts";
+import { plainLook } from "./dress/look.ts";
+import type { BackendEvents, Lighting, RenderBackend } from "./render-backend.ts";
 import { UnsupportedBrowserError } from "./render-backend.ts";
+
+const ANISOTROPY = 4;
 
 function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
   try {
@@ -28,15 +45,29 @@ function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
   }
 }
 
-/** triangles of all parts which show the same surface */
-function mergeSlot(parts: readonly Part[], slot: SlotName): BufferGeometry {
+function geometryOf(positions: number[], normals: number[], uvs?: number[], indices?: number[]): BufferGeometry {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute("normal", new BufferAttribute(new Float32Array(normals), 3));
+  if (uvs) {
+    geometry.setAttribute("uv", new BufferAttribute(new Float32Array(uvs), 2));
+  }
+  if (indices) {
+    geometry.setIndex(indices);
+  }
+  return geometry;
+}
+
+/** triangles of all parts which show the same surface in the same colour */
+function mergeSurface(parts: readonly Part[], slot: SlotName, color: string | undefined): BufferGeometry {
   const positions: number[] = [];
   const normals: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
   for (const part of parts) {
     // only used vertices are taken, a part usually shows several surfaces
     const placed = new Map<number, number>();
-    for (const group of part.groups.filter((candidate) => candidate.slot === slot)) {
+    for (const group of part.groups.filter((candidate) => candidate.slot === slot && candidate.color === color)) {
       for (const index of part.indices.slice(group.start, group.start + group.count)) {
         let vertex = placed.get(index);
         if (vertex === undefined) {
@@ -44,46 +75,216 @@ function mergeSlot(parts: readonly Part[], slot: SlotName): BufferGeometry {
           placed.set(index, vertex);
           positions.push(...part.positions.slice(index * 3, index * 3 + 3));
           normals.push(...part.normals.slice(index * 3, index * 3 + 3));
+          uvs.push(...part.uvs.slice(index * 2, index * 2 + 2));
         }
         indices.push(vertex);
       }
     }
   }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("normal", new BufferAttribute(new Float32Array(normals), 3));
-  geometry.setIndex(indices);
-  return geometry;
+  return geometryOf(positions, normals, uvs, indices);
 }
 
-export function createThreeBackend(canvas: HTMLCanvasElement): RenderBackend {
+/** blue above, pale at the horizon, grey ground, bright spot where the sun is */
+function paintSky([sunX, sunY, sunZ]: Lighting["sun"]): DataTexture {
+  const [WIDTH, HEIGHT] = [64, 32];
+  const data = new Float32Array(WIDTH * HEIGHT * 4);
+  for (let row = 0; row < HEIGHT; row += 1) {
+    for (let column = 0; column < WIDTH; column += 1) {
+      const up = Math.sin(((row + 0.5) / HEIGHT - 0.5) * Math.PI);
+      const around = ((column + 0.5) / WIDTH - 0.5) * 2 * Math.PI;
+      const flat = Math.sqrt(1 - up * up);
+      const facing = Math.cos(around) * flat * sunX + up * sunY + Math.sin(around) * flat * sunZ;
+      const glow = Math.max(0, facing) ** 60 * 12;
+      const sky = up > 0 ? [0.85 - 0.55 * up, 0.92 - 0.35 * up, 1] : [0.42, 0.41, 0.39];
+      data.set([...sky.map((value) => value + glow), 1], (row * WIDTH + column) * 4);
+    }
+  }
+  const texture = new DataTexture(data, WIDTH, HEIGHT, undefined, FloatType);
+  texture.mapping = EquirectangularReflectionMapping;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEvents): RenderBackend {
   const renderer = createRenderer(canvas);
+  renderer.toneMapping = ACESFilmicToneMapping;
   const scene = new Scene();
   const camera = new PerspectiveCamera();
-  const sun = new DirectionalLight(0xffffff, 2.2);
-  sun.position.set(-4, 8, 6);
-  scene.add(new HemisphereLight(0xffffff, 0x8a8f98, 1.6), sun);
-  let meshes: Mesh<BufferGeometry, MeshStandardMaterial>[] = [];
+  const light = new DirectionalLight(0xffffff);
+  scene.add(light);
+  const skies = new PMREMGenerator(renderer);
+  const loader = new TextureLoader();
 
-  function clear(): void {
+  let parts: readonly Part[] = [];
+  let look = plainLook();
+  let lighting: Lighting | null = null;
+  let meshes: Mesh[] = [];
+  let disposed = false;
+  /** by address: shared by all surfaces which use them */
+  const textures = new Map<string, Promise<Texture | null>>();
+  const materials = new Map<string, MeshStandardMaterial>();
+
+  function loadTexture(url: string, repeatMeters: number, isColor: boolean): Promise<Texture | null> {
+    const key = `${url} ${repeatMeters}`;
+    const known = textures.get(key);
+    if (known) {
+      return known;
+    }
+    const loading = loader.loadAsync(url).then(
+      (texture) => {
+        texture.wrapS = RepeatWrapping;
+        texture.wrapT = RepeatWrapping;
+        texture.repeat.setScalar(1 / repeatMeters);
+        texture.anisotropy = ANISOTROPY;
+        if (isColor) {
+          texture.colorSpace = SRGBColorSpace;
+        }
+        return texture;
+      },
+      () => {
+        events.problem("missing-texture", `texture ${url} could not be loaded, its surface stays plain`);
+        return null;
+      },
+    );
+    textures.set(key, loading);
+    return loading;
+  }
+
+  async function addTextures(material: MeshStandardMaterial, surface: SurfaceLook, color: string): Promise<void> {
+    if (!surface.texture) {
+      return;
+    }
+    const { files, repeatMeters } = surface.texture;
+    const [albedo, normal, roughness] = await Promise.all([
+      loadTexture(files.albedo, repeatMeters, true),
+      loadTexture(files.normal, repeatMeters, false),
+      loadTexture(files.roughness, repeatMeters, false),
+    ]);
+    if (disposed || !albedo) {
+      return;
+    }
+    material.map = albedo;
+    material.normalMap = normal;
+    material.roughnessMap = roughness;
+    material.color.set(color);
+    material.needsUpdate = true;
+    events.changed();
+  }
+
+  function materialOf(slot: SlotName, color: string | undefined): MeshStandardMaterial {
+    const key = `${slot} ${color ?? ""}`;
+    const known = materials.get(key);
+    if (known) {
+      return known;
+    }
+    const surface = look[slot];
+    const final = color ?? surface.color;
+    // colour of a textured surface means nothing before its texture is there
+    const first = surface.texture && !color ? SLOTS[slot] : final;
+    const material = new MeshStandardMaterial({
+      color: first,
+      roughness: surface.roughness,
+      metalness: surface.metalness,
+    });
+    materials.set(key, material);
+    void addTextures(material, surface, final);
+    return material;
+  }
+
+  function glassMaterial(): MeshStandardMaterial {
+    const known = materials.get("glass");
+    if (known) {
+      return known;
+    }
+    const { mode, reflectivity, tint, opacity } = (lighting as Lighting).glass;
+    const solid = mode === "opaque";
+    const material = new MeshStandardMaterial({
+      color: tint,
+      roughness: look.glass.roughness,
+      metalness: 0,
+      transparent: !solid,
+      opacity: solid ? 1 : opacity,
+      depthWrite: solid,
+      envMapIntensity: mode === "shine" ? 1 + reflectivity : 0.5,
+    });
+    if (mode === "shine") {
+      material.onBeforeCompile = (shader) => {
+        const changed = withShine(shader.fragmentShader);
+        if (changed) {
+          shader.uniforms["dhReflectivity"] = { value: reflectivity };
+          shader.fragmentShader = changed;
+        } else {
+          events.problem("plain-glass", "glass cannot shine with this version of three.js, it is only see-through");
+        }
+      };
+    }
+    materials.set("glass", material);
+    return material;
+  }
+
+  function clearMeshes(): void {
     for (const mesh of meshes) {
       scene.remove(mesh);
       mesh.geometry.dispose();
-      mesh.material.dispose();
     }
     meshes = [];
   }
 
-  return {
-    setParts(parts) {
-      clear();
-      const slots = new Set(parts.flatMap(({ groups }) => groups.map(({ slot }) => slot)));
-      meshes = Array.from(slots, (slot: SlotName) => {
-        return new Mesh(mergeSlot(parts, slot), new MeshStandardMaterial({ color: SLOTS[slot], roughness: 0.9 }));
-      });
-      for (const mesh of meshes) {
-        scene.add(mesh);
+  function clearMaterials(): void {
+    for (const material of materials.values()) {
+      (material as Material).dispose();
+    }
+    materials.clear();
+  }
+
+  function buildMeshes(): void {
+    clearMeshes();
+    if (!lighting) {
+      return;
+    }
+    const surfaces = new Map(
+      parts.flatMap(({ groups }) =>
+        groups.map(({ slot, color }) => [`${slot} ${color ?? ""}`, { slot, color }] as const),
+      ),
+    );
+    for (const { slot, color } of surfaces.values()) {
+      if (slot !== "glass") {
+        meshes.push(new Mesh(mergeSurface(parts, slot, color), materialOf(slot, color)));
       }
+    }
+    for (const { positions, normals } of groupGlass(parts)) {
+      const pane = new Mesh(geometryOf(positions, normals), glassMaterial());
+      pane.renderOrder = GLASS_ORDER;
+      meshes.push(pane);
+    }
+    for (const mesh of meshes) {
+      scene.add(mesh);
+    }
+  }
+
+  return {
+    setParts(next) {
+      parts = next;
+      buildMeshes();
+    },
+    setLook(next) {
+      look = next;
+      clearMaterials();
+      buildMeshes();
+    },
+    setLighting(next) {
+      lighting = next;
+      light.position.set(...next.sun);
+      light.intensity = next.sunIntensity;
+      light.color = new Color("#fff4e2");
+      const sky = paintSky(next.sun);
+      scene.environment?.dispose();
+      scene.environment = skies.fromEquirectangular(sky).texture;
+      sky.dispose();
+      scene.environmentIntensity = next.ambientIntensity;
+      materials.get("glass")?.dispose();
+      materials.delete("glass");
+      buildMeshes();
     },
     setSize(width, height, pixelRatio) {
       renderer.setPixelRatio(pixelRatio);
@@ -101,7 +302,14 @@ export function createThreeBackend(canvas: HTMLCanvasElement): RenderBackend {
       renderer.render(scene, camera);
     },
     dispose() {
-      clear();
+      disposed = true;
+      clearMeshes();
+      clearMaterials();
+      for (const loading of textures.values()) {
+        void loading.then((texture) => texture?.dispose());
+      }
+      scene.environment?.dispose();
+      skies.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     },

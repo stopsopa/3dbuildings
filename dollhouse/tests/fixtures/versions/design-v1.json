@@ -1,0 +1,330 @@
+{
+  "schemaVersion": 1,
+  "meta": {},
+  "walls": {
+    "exteriorThickness": 0.3,
+    "partitionThickness": 0.1
+  },
+  "levels": [
+    {
+      "id": "level-1",
+      "name": "Ground floor",
+      "elevation": 0,
+      "height": 2.7
+    },
+    {
+      "id": "level-2",
+      "name": "First floor",
+      "elevation": 2.7,
+      "height": 2.7
+    },
+    {
+      "id": "level-3",
+      "name": "Second floor",
+      "elevation": 5.4,
+      "height": 2.7
+    }
+  ],
+  "rooms": [
+    {
+      "id": "room-1",
+      "level": "level-1",
+      "name": "L-shaped",
+      "footprint": [
+        {
+          "id": "v-1",
+          "x": 0,
+          "z": 0
+        },
+        {
+          "id": "v-2",
+          "x": 0,
+          "z": 6
+        },
+        {
+          "id": "v-3",
+          "x": 3,
+          "z": 6
+        },
+        {
+          "id": "v-4",
+          "x": 3,
+          "z": 3.5
+        },
+        {
+          "id": "v-5",
+          "x": 7,
+          "z": 3.5
+        },
+        {
+          "id": "v-6",
+          "x": 7,
+          "z": 0
+        }
+      ],
+      "walls": {
+        "v-1": {
+          "kind": "full",
+          "thickness": 0.45
+        }
+      }
+    },
+    {
+      "id": "room-2",
+      "level": "level-1",
+      "name": "Fills the corner",
+      "footprint": [
+        {
+          "id": "v-7",
+          "x": 3,
+          "z": 3.5
+        },
+        {
+          "id": "v-8",
+          "x": 3,
+          "z": 6
+        },
+        {
+          "id": "v-9",
+          "x": 7,
+          "z": 6
+        },
+        {
+          "id": "v-10",
+          "x": 7,
+          "z": 3.5
+        }
+      ],
+      "walls": {
+        "v-8": {
+          "kind": "low",
+          "height": 0.9
+        }
+      }
+    },
+    {
+      "id": "room-3",
+      "level": "level-1",
+      "name": "Lower, partly shared wall",
+      "height": 2.2,
+      "footprint": [
+        {
+          "id": "v-11",
+          "x": 7,
+          "z": 1
+        },
+        {
+          "id": "v-12",
+          "x": 7,
+          "z": 4
+        },
+        {
+          "id": "v-13",
+          "x": 9.5,
+          "z": 4
+        },
+        {
+          "id": "v-14",
+          "x": 9.5,
+          "z": 1
+        }
+      ],
+      "walls": {}
+    },
+    {
+      "id": "room-4",
+      "level": "level-1",
+      "name": "Open plan",
+      "footprint": [
+        {
+          "id": "v-15",
+          "x": 0,
+          "z": 6
+        },
+        {
+          "id": "v-16",
+          "x": 0,
+          "z": 8
+        },
+        {
+          "id": "v-17",
+          "x": 5,
+          "z": 8
+        },
+        {
+          "id": "v-18",
+          "x": 5,
+          "z": 6
+        }
+      ],
+      "walls": {
+        "v-18": {
+          "kind": "none"
+        }
+      }
+    },
+    {
+      "id": "room-5",
+      "level": "level-1",
+      "name": "Carport",
+      "footprint": [
+        {
+          "id": "v-19",
+          "x": 5,
+          "z": 6
+        },
+        {
+          "id": "v-20",
+          "x": 5,
+          "z": 9
+        },
+        {
+          "id": "v-21",
+          "x": 9,
+          "z": 9
+        },
+        {
+          "id": "v-22",
+          "x": 9,
+          "z": 6
+        }
+      ],
+      "walls": {
+        "v-20": {
+          "kind": "none"
+        },
+        "v-21": {
+          "kind": "none"
+        }
+      }
+    },
+    {
+      "id": "room-6",
+      "level": "level-1",
+      "name": "Slanted",
+      "footprint": [
+        {
+          "id": "v-23",
+          "x": -4,
+          "z": 1
+        },
+        {
+          "id": "v-24",
+          "x": -3,
+          "z": 5
+        },
+        {
+          "id": "v-25",
+          "x": 0,
+          "z": 6
+        },
+        {
+          "id": "v-26",
+          "x": 0,
+          "z": 0
+        }
+      ],
+      "walls": {}
+    },
+    {
+      "id": "room-7",
+      "level": "level-2",
+      "name": "Upstairs",
+      "footprint": [
+        {
+          "id": "v-27",
+          "x": 0,
+          "z": 0
+        },
+        {
+          "id": "v-28",
+          "x": 0,
+          "z": 3.5
+        },
+        {
+          "id": "v-29",
+          "x": 5,
+          "z": 3.5
+        },
+        {
+          "id": "v-30",
+          "x": 5,
+          "z": 0
+        }
+      ],
+      "walls": {}
+    },
+    {
+      "id": "room-8",
+      "level": "level-2",
+      "name": "Balcony",
+      "footprint": [
+        {
+          "id": "v-31",
+          "x": 0,
+          "z": 3.5
+        },
+        {
+          "id": "v-32",
+          "x": 0,
+          "z": 6
+        },
+        {
+          "id": "v-33",
+          "x": 3,
+          "z": 6
+        },
+        {
+          "id": "v-34",
+          "x": 3,
+          "z": 3.5
+        }
+      ],
+      "walls": {
+        "v-31": {
+          "kind": "low",
+          "height": 0.9
+        },
+        "v-32": {
+          "kind": "low",
+          "height": 0.9
+        },
+        "v-33": {
+          "kind": "low",
+          "height": 0.9
+        }
+      }
+    },
+    {
+      "id": "room-9",
+      "level": "level-3",
+      "name": "Tower",
+      "footprint": [
+        {
+          "id": "v-35",
+          "x": 1,
+          "z": 0.5
+        },
+        {
+          "id": "v-36",
+          "x": 1,
+          "z": 2.5
+        },
+        {
+          "id": "v-37",
+          "x": 3,
+          "z": 2.5
+        },
+        {
+          "id": "v-38",
+          "x": 3,
+          "z": 0.5
+        }
+      ],
+      "walls": {}
+    }
+  ],
+  "site": {
+    "northDeg": 0
+  }
+}

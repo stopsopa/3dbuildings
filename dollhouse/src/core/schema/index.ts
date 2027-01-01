@@ -7,7 +7,7 @@ import type { Design } from "./types.ts";
 export * from "./canonical.ts";
 export * from "./config-layers.ts";
 export { migrateDesign } from "./migrate.ts";
-export { CONFIG_VERSION, DEFAULT_WALLS, DESIGN_VERSION, WALL_KINDS } from "./schemas.ts";
+export { CONFIG_VERSION, DEFAULT_FRAME, DEFAULT_WALLS, DESIGN_VERSION, WALL_KINDS, WALL_TEXTURES } from "./schemas.ts";
 export type * from "./types.ts";
 export { DESIGN_CODES } from "./codes.ts";
 export * from "./validate.ts";
@@ -20,6 +20,7 @@ export function emptyDesign(): Design {
     walls: { ...DEFAULT_WALLS },
     levels: [{ id: "level-ground", name: "Ground floor", elevation: 0, height: 2.7 }],
     rooms: [],
+    openings: [],
     site: { northDeg: 0 },
   };
 }

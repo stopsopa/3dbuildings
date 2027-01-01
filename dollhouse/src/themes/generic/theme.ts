@@ -1,0 +1,22 @@
+/*
+ * Neutral reference theme: plain, believable materials. What the editor shows and what every other theme starts from.
+ */
+import { defineTheme } from "../../theme-api/index.ts";
+
+export default defineTheme({
+  id: "generic",
+  label: "Generic",
+  apiVersion: 1,
+  slots: {
+    "wall.exterior.primary": { color: "#efdcb8", texture: "plaster", repeatMeters: 2, roughness: 0.95 },
+    "wall.exterior.secondary": { color: "#ffffff", texture: "brick", repeatMeters: 1.8, roughness: 0.9 },
+    "wall.exterior.accent": { color: "#8fa39b", texture: "plaster", repeatMeters: 2, roughness: 0.95 },
+    "wall.cut": { color: "#b9ae9d", roughness: 1 },
+    "frame.primary": { color: "#f7f7f5", roughness: 0.35 },
+    "door.leaf.primary": { color: "#35505c", roughness: 0.5 },
+    sill: { color: "#d4d0c8", roughness: 0.8 },
+    // tint, clearness and shine of glass belong to the presentation, not to the theme
+    glass: { color: "#ffffff", roughness: 0.03 },
+    metal: { color: "#c3c6ca", roughness: 0.3, metalness: 1 },
+  },
+});

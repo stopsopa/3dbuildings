@@ -34,7 +34,9 @@ const SEEDS = Number(process.env["DOLLHOUSE_FUZZ_SEEDS"] ?? 25);
 function createSession(start: Design = emptyDesign(), levelId = LEVEL) {
   const undo = createUndo(start);
   const ids = createSequentialIds(
-    [...start.levels, ...start.rooms, ...start.rooms.flatMap(({ footprint }) => footprint)].map(({ id }) => id),
+    [...start.levels, ...start.rooms, ...start.openings, ...start.rooms.flatMap(({ footprint }) => footprint)].map(
+      ({ id }) => id,
+    ),
   );
   let selection: Selection | null = null;
   let free = false;
@@ -276,6 +278,45 @@ describe("changing", () => {
     assert.deepStrictEqual(updateRoom(high, "room-1", { height: undefined }), design());
   });
 
+  it("openings: placed with a click, drag along the wall, two windows click together", () => {
+    const session = two();
+    session.use("window");
+    // bottom wall of the first room is 4 m, a window 1.2 m: near the middle it clicks there
+    session.click([1.9, 3.05]);
+    const offsets = () => session.design().openings.map(({ offset }) => offset);
+    assert.deepStrictEqual(offsets(), [1.4]);
+    assert.strictEqual(session.selection()?.kind, "opening");
+    session.drag([2, 3], [0.9, 3.3]);
+    assert.deepStrictEqual(offsets(), [0.3]);
+    session.use("window");
+    session.click([2.2, 3]);
+    assert.deepStrictEqual(offsets(), [0.3, 1.5]);
+    const scene = buildScene(session.design());
+    assert.deepStrictEqual(scene.problems, []);
+    assert.ok(scene.openings.every(({ placed: { joined } }) => joined.left !== joined.right));
+  });
+
+  it("openings stay where they are when a wall is split and joined, and go with their room", () => {
+    const session = two();
+    session.use("window");
+    session.click([2.9, 3]);
+    const before = session.design();
+    const edge = before.rooms[0]?.footprint[1]?.id as string;
+    const place = (design: Design) =>
+      buildScene(design)
+        .parts.filter(({ kind }) => kind === "opening")
+        .map(({ positions }) => positions);
+    const split = splitEdge(before, session.ids, "room-1", edge, { x: 1, z: 3 });
+    assert.notStrictEqual(split.openings[0]?.host.edgeId, edge);
+    assert.deepStrictEqual(place(split), place(before));
+    const joined = removeCorner(split, "room-1", split.openings[0]?.host.edgeId ?? "");
+    assert.deepStrictEqual(joined, before);
+    assert.strictEqual(deleteRoom(before, "room-1").openings.length, 0);
+    const copy = duplicateRoom(before, session.ids, "room-1").design;
+    assert.strictEqual(copy.openings.length, 2);
+    assert.deepStrictEqual(validateDesign(copy).findings, []);
+  });
+
   it("floors: stacked on each other, always", () => {
     const { design, ids } = two();
     const first = addLevel(design(), ids);
@@ -368,6 +409,7 @@ describe(`random sessions (${SEEDS})`, () => {
           () => (session.use("polygon"), session.click(point(), point(), point(), point()), session.tool().finish()),
           () => (session.use("select"), session.drag(corner ? [corner.x, corner.z] : point(), point(), point())),
           () => (session.use("select"), session.drag(point(), point())),
+          () => (session.use(any(["door", "window", "passage"] as const)), session.click(point())),
         ];
         if (room && corner) {
           actions.push(

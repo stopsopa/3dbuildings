@@ -11,10 +11,17 @@ import { finding } from "../schema/codes.ts";
 import type { Design, Finding, Level, Point, Room } from "../schema/types.ts";
 import { MIN_AREA, MIN_EDGE, samePoint } from "../tolerances.ts";
 import { commonArea, crossesItself, distance } from "./plane.ts";
+import type { PlacedOpening } from "./openings.ts";
+import { placeOpenings } from "./openings.ts";
 import type { PlannedWall } from "./walls.ts";
 import { planWalls } from "./walls.ts";
 
-export type Inspection = { problems: Finding[]; walls: PlannedWall[]; builtRooms: Room[] };
+export type Inspection = {
+  problems: Finding[];
+  walls: PlannedWall[];
+  builtRooms: Room[];
+  openings: Map<PlannedWall, PlacedOpening[]>;
+};
 
 /** people know rooms by name, ids are for files */
 const nameOf = ({ id, name }: Room) => `"${name || id}"`;
@@ -33,10 +40,12 @@ function ownProblem(room: Room): { code: DesignCode; message: string } | null {
   return null;
 }
 
-function inspectLevel(design: Design, level: Level, pathOf: (room: Room) => string): Inspection {
+function inspectLevel(design: Design, level: Level, pathOf: (room: Room) => string): Omit<Inspection, "openings"> {
   const problems: Finding[] = [];
   const leaveOut = (room: Room, code: DesignCode, message: string) => {
-    problems.push(finding(code, pathOf(room), `${message}, room is left out`, room.id));
+    const inside = design.openings.filter(({ host }) => host.roomId === room.id).length;
+    const also = inside > 0 ? ` with its ${inside} ${inside === 1 ? "opening" : "openings"}` : "";
+    problems.push(finding(code, pathOf(room), `${message}, room is left out${also}`, room.id));
   };
   let rooms: Room[] = [];
   for (const room of design.rooms.filter((candidate) => candidate.level === level.id).sort(byId)) {
@@ -82,9 +91,8 @@ export function inspectBuilding(design: Design): Inspection {
       problems.push(finding("levels-overlap", path, message, level.id));
     }
   });
-  return {
-    problems,
-    walls: inspected.flatMap(({ walls }) => walls),
-    builtRooms: inspected.flatMap(({ builtRooms }) => builtRooms),
-  };
+  const walls = inspected.flatMap((level) => level.walls);
+  const builtRooms = inspected.flatMap((level) => level.builtRooms);
+  const { placed, problems: misplaced } = placeOpenings(design, walls, new Set(builtRooms.map(({ id }) => id)));
+  return { problems: [...problems, ...misplaced], walls, builtRooms, openings: placed };
 }

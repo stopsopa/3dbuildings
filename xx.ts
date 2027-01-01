@@ -269,6 +269,15 @@ pnpm run golden:update
       description: `approve scene reports and rendered pictures again`,
       confirm: true,
     },
+    [`defaults:restore`]: {
+      command: `
+set -e
+cd "${ctx.configDir}"
+export NODE_OPTIONS=""
+pnpm run defaults:restore "\${@}"
+`,
+      description: `bring example and tour houses back to how they came, own projects stay. Argument: key of one, like tour-05`,
+    },
     [`examples:update`]: {
       command: `
 set -e
@@ -276,7 +285,7 @@ cd "${ctx.configDir}"
 export NODE_OPTIONS=""
 pnpm run examples:update
 `,
-      description: `write example projects again from scripts/examples.ts`,
+      description: `write the snapshot of default houses again from scripts/examples.ts`,
       confirm: true,
     },
     [`style:check`]: {

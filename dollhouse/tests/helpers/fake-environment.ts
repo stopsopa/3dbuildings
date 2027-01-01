@@ -5,7 +5,8 @@
 import type { Environment, Size } from "../../src/component/environment.ts";
 import type { Part } from "../../src/core/parts.ts";
 import type { Camera } from "../../src/viewer/camera.ts";
-import type { RenderBackend } from "../../src/viewer/render-backend.ts";
+import type { Look } from "../../src/viewer/dress/look.ts";
+import type { Lighting, RenderBackend } from "../../src/viewer/render-backend.ts";
 
 export function createFakeEnvironment(size: Size = { width: 800, height: 600 }) {
   const sizes = new Set<(size: Size) => void>();
@@ -40,6 +41,7 @@ export function createFakeEnvironment(size: Size = { width: 800, height: 600 }) 
     },
     pixelRatio: () => 1,
     now: () => time,
+    importModule: async () => import("../../src/themes/generic/theme.ts"),
     deviceHints: () => ({ pixels: 2_000_000, touch: false, memoryGb: 8, cores: 8, saveData: false }),
   };
 
@@ -66,7 +68,14 @@ export function createFakeEnvironment(size: Size = { width: 800, height: 600 }) 
 
 /** null render backend: remembers what it was asked to draw, draws nothing */
 export function createNullBackend() {
-  const log = { parts: [] as readonly Part[], cameras: [] as Camera[], sizes: [] as number[][], live: 0 };
+  const log = {
+    parts: [] as readonly Part[],
+    cameras: [] as Camera[],
+    sizes: [] as number[][],
+    live: 0,
+    looks: [] as Look[],
+    lightings: [] as Lighting[],
+  };
   return {
     log,
     create(): RenderBackend {
@@ -75,6 +84,8 @@ export function createNullBackend() {
         setParts: (parts) => {
           log.parts = parts;
         },
+        setLook: (look) => log.looks.push(look),
+        setLighting: (lighting) => log.lightings.push(lighting),
         setSize: (...size) => log.sizes.push(size),
         render: (camera) => log.cameras.push(camera),
         dispose: () => {

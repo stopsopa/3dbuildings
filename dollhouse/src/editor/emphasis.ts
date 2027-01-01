@@ -3,7 +3,7 @@
  *   - floors above the edited one are taken off, so its rooms are seen from above
  *   - floors below it are pale
  *   - every room of the edited floor has a tinted ground, the selected one a strong one
- *   - the selected wall, or all walls of the selected room, are coloured
+ *   - walls of the selected room are coloured. A selected wall is coloured inside and on top, outside it shows its material
  * Only surfaces are renamed and markers added, geometry stays what the core made.
  */
 import type { SceneDescription } from "../core/build.ts";
@@ -34,20 +34,28 @@ export function emphasize(
     return scene.parts;
   }
   const elevations = new Map(design.levels.map(({ id, elevation }) => [id, elevation]));
-  // parts and walls come in the same order
+  // walls are the first parts, in the same order as in the list of walls
   const walls = scene.parts.flatMap((part, index) => {
     const edges = scene.walls[index]?.edges ?? [];
+    const chosen = selection?.kind === "opening" && part.entityId === selection.openingId;
     const elevation = elevations.get(part.level) ?? 0;
     const above = elevation > edited.elevation;
     if (above && !wholeHouse) {
       return [];
+    }
+    if (chosen) {
+      return [withSlot(part, "selection")];
     }
     const ofRoom = edges.some(({ roomId }) => roomId === selection?.roomId);
     const ofWall =
       selection?.kind === "wall" &&
       edges.some(({ roomId, edgeId }) => roomId === selection.roomId && edgeId === selection.edgeId);
     if (ofWall) {
-      return [withSlot(part, "selection")];
+      // outside keeps its material, otherwise nobody sees what choosing another one does
+      const groups = part.groups.map((group) =>
+        group.slot.startsWith("wall.exterior.") ? group : { ...group, slot: "selection" as const },
+      );
+      return [{ ...part, groups }];
     }
     if (ofRoom) {
       return [withSlot(part, "selection.soft")];

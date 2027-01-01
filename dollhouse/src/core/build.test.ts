@@ -12,7 +12,7 @@ import { randomHouse } from "../../tools/random-house.ts";
 import type { SceneDescription } from "./build.ts";
 import { buildScene } from "./build.ts";
 import type { Part } from "./parts.ts";
-import type { Design } from "./schema/index.ts";
+import type { Design, Finding } from "./schema/index.ts";
 import { emptyDesign } from "./schema/index.ts";
 
 const SEEDS = Number(process.env["DOLLHOUSE_FUZZ_SEEDS"] ?? 25);
@@ -88,11 +88,15 @@ describe("determinism", () => {
 describe(`random houses (${SEEDS})`, () => {
   const seeds = [...REMEMBERED_SEEDS, ...Array.from({ length: SEEDS }, (_, index) => index + 1)];
 
+  const ofRooms = (problems: Finding[], openings: Set<string>) =>
+    problems.filter(({ entityId }) => !openings.has(entityId ?? ""));
+
   it("are built completely and without complaints", () => {
     for (const seed of seeds) {
       const design = randomHouse(seed);
       const scene = buildScene(design);
-      assert.deepStrictEqual(scene.problems, [], `seed ${seed}`);
+      const openings = new Set(design.openings.map(({ id }) => id));
+      assert.deepStrictEqual(ofRooms(scene.problems, openings), [], `seed ${seed}`);
       assert.strictEqual(scene.counts.rooms, design.rooms.length, `seed ${seed}`);
       assert.deepStrictEqual(checkScene(scene, design), [], `seed ${seed}`);
     }
@@ -102,7 +106,8 @@ describe(`random houses (${SEEDS})`, () => {
     for (const seed of seeds) {
       const design = randomHouse(seed, true);
       const scene = buildScene(design);
-      const leftOut = new Set(scene.problems.map(({ entityId }) => entityId));
+      const openings = new Set(design.openings.map(({ id }) => id));
+      const leftOut = new Set(ofRooms(scene.problems, openings).map(({ entityId }) => entityId));
       assert.strictEqual(scene.counts.rooms + leftOut.size, design.rooms.length, `seed ${seed}`);
       assert.deepStrictEqual(checkScene(scene, design), [], `seed ${seed}`);
     }

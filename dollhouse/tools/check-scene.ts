@@ -14,8 +14,12 @@ export const MAX_TRIANGLES = 150_000;
 
 export function checkScene(scene: SceneDescription, design: Design): string[] {
   const complaints: string[] = [];
-  const entities = new Set(design.rooms.map(({ id }) => id));
+  const entities = new Set([...design.rooms, ...design.openings].map(({ id }) => id));
   const levels = new Set(design.levels.map(({ id }) => id));
+
+  const standIns = new Set(
+    scene.problems.filter(({ code }) => code === "unknown-plugin").map(({ entityId }) => entityId),
+  );
 
   for (const part of scene.parts) {
     const say = (message: string) => complaints.push(`${part.kind} "${part.label}": ${message}`);
@@ -38,7 +42,7 @@ export function checkScene(scene: SceneDescription, design: Design): string[] {
       say("names an entity or level missing in the design");
     }
     for (const { slot } of part.groups) {
-      if (!isSlot(slot) || slot === "missing") {
+      if (!isSlot(slot) || (slot === "missing" && !standIns.has(part.entityId))) {
         say(`has no known slot: "${slot}"`);
       }
     }
@@ -84,7 +88,8 @@ export function checkScene(scene: SceneDescription, design: Design): string[] {
 function overlaps(scene: SceneDescription, design: Design): string[] {
   return design.levels.flatMap(({ id }) => {
     const solids = scene.parts
-      .filter(({ level }) => level === id)
+      // elements stand inside of holes in walls, seen from above they would always overlap
+      .filter(({ level, kind }) => level === id && kind === "wall")
       .map((part) => ({
         label: part.label,
         floor: trianglesOf(part)

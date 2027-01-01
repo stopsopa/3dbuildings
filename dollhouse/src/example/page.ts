@@ -132,6 +132,14 @@ async function watchViewer(): Promise<void> {
   }).observe(tool);
 }
 
+/** items fulfilled by pressing a button */
+const PRESSED: Record<string, string> = {
+  "project-export": "export",
+  "tuner-use-view": "start",
+  "tuner-start-view": "back",
+  "tuner-closest": "limits",
+};
+
 function watchEvents(): void {
   const area = document.querySelector(".example") as HTMLElement;
   area.addEventListener("dollhouse:changed", (event) => {
@@ -148,8 +156,10 @@ function watchEvents(): void {
     area.addEventListener(`dollhouse:${name}`, () => tick(item));
   }
   area.addEventListener("click", (event) => {
-    if ((event.target as Element).closest("[data-testid^='project-export']")) {
-      tick("export");
+    const pressed = (event.target as Element).closest<HTMLElement>("[data-testid]")?.dataset["testid"] ?? "";
+    const item = PRESSED[pressed.split(":")[0] as string];
+    if (item) {
+      tick(item);
     }
   });
   new MutationObserver(() => {

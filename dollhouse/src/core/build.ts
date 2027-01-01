@@ -8,7 +8,8 @@
  * 3. parts are emitted in a fixed order, never in the order of the file
  */
 import { inspectBuilding } from "./geometry/inspect.ts";
-import { buildWall, wallLabel } from "./geometry/wall-parts.ts";
+import type { PlacedOpening } from "./geometry/openings.ts";
+import { buildOpening, buildWall, wallLabel } from "./geometry/wall-parts.ts";
 import type { PlannedWall } from "./geometry/walls.ts";
 import { roomHeight } from "./geometry/walls.ts";
 import type { Bounds, Part } from "./parts.ts";
@@ -26,6 +27,8 @@ export type SceneDescription = {
   counts: { levels: number; rooms: number };
   /** the same walls seen from above, for the plan of the editor */
   walls: PlannedWall[];
+  /** openings which are really there, each with its wall */
+  openings: { wall: PlannedWall; placed: PlacedOpening }[];
 };
 
 export class InvalidDesignError extends Error {
@@ -54,20 +57,36 @@ export function buildScene(input: unknown): SceneDescription {
     throw new InvalidDesignError(parsed.findings);
   }
   const design = parsed.value;
-  const { problems, walls: planned, builtRooms } = inspectBuilding(design);
+  const { problems, walls: planned, builtRooms, openings } = inspectBuilding(design);
+  const rooms = new Map(design.rooms.map((room) => [room.id, room]));
   const levels = new Map(design.levels.map((level) => [level.id, level]));
   const heights = new Map(builtRooms.map((room) => [room.id, roomHeight(room, levels.get(room.level) as Level)]));
 
   const walls = [...planned].sort(order);
   const used = new Map<string, number>();
-  const parts = walls.map((wall) => {
+  const wallParts = walls.map((wall) => {
     // an edge cut by other rooms gives several walls
     const base = wallLabel(wall);
     const count = (used.get(base) ?? 0) + 1;
     used.set(base, count);
     const label = count === 1 ? base : `${base}#${count}`;
-    return buildWall(wall, label, levels.get(wall.level) as Level, (id) => heights.get(id) as number);
+    // of a shared wall only what rises above the lower room is outside, it looks like the wall of the first owner
+    const [first] = wall.edges;
+    const texture = rooms.get(first?.roomId ?? "")?.walls[first?.edgeId ?? ""]?.texture ?? "primary";
+    return buildWall(
+      wall,
+      openings.get(wall) ?? [],
+      label,
+      levels.get(wall.level) as Level,
+      (id) => heights.get(id) as number,
+      `wall.exterior.${texture}`,
+    );
   });
+  const inPlace = walls.flatMap((wall) => (openings.get(wall) ?? []).map((placed) => ({ wall, placed })));
+  const openingParts = inPlace
+    .flatMap(({ wall, placed }) => buildOpening(placed, wall, levels.get(wall.level) as Level) ?? [])
+    .sort((a, b) => (a.label < b.label ? -1 : 1));
+  const parts = [...wallParts, ...openingParts];
   return {
     parts,
     bounds: boundsOf(parts),
@@ -75,5 +94,6 @@ export function buildScene(input: unknown): SceneDescription {
     problems,
     counts: { levels: new Set(builtRooms.map(({ level }) => level)).size, rooms: builtRooms.length },
     walls,
+    openings: inPlace,
   };
 }

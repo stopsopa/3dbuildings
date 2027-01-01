@@ -73,6 +73,17 @@ function checkReferences(design: Design): Finding[] {
       findings.push(finding("clockwise-outline", path, message, room.id));
     }
   });
+  design.openings.forEach(({ id, host }, index) => {
+    unique(id, `openings[${index}].id`);
+    const room = design.rooms.find((candidate) => candidate.id === host.roomId);
+    if (!room) {
+      const message = `room "${host.roomId}" not found`;
+      findings.push(finding("unknown-reference", `openings[${index}].host.roomId`, message, id));
+    } else if (!room.footprint.some((corner) => corner.id === host.edgeId)) {
+      const message = `edge "${host.edgeId}" not found in room "${host.roomId}"`;
+      findings.push(finding("unknown-reference", `openings[${index}].host.edgeId`, message, id));
+    }
+  });
   return findings;
 }
 

@@ -1,5 +1,6 @@
 /* Tuner: real viewer with a panel beside it. */
 @import "../ui/ui.css";
+@import "../../vendor/vanilla-tabs/vanilla-tabs.css";
 
 .dh-tuner {
   & > .dh-workspace {

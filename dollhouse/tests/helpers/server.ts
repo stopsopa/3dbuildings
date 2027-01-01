@@ -29,6 +29,10 @@ export async function startServer(options: { readOnly?: boolean } = {}): Promise
   const { directory, remove } = await withTempDir();
   const storage = new FsStorage(directory);
   const app = express();
+  app.get("/static/themes/index.json", (_req, res) => {
+    const files = { albedo: "a.webp", normal: "n.webp", roughness: "r.webp" };
+    res.json({ generic: { label: "Generic", script: "generic/theme.js", textures: { plaster: files, brick: files } } });
+  });
   app.use("/api", dollhouseMiddleware({ storage, ...options }));
   const server = app.listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", () => resolve()));
@@ -37,7 +41,7 @@ export async function startServer(options: { readOnly?: boolean } = {}): Promise
     url,
     directory,
     storage,
-    settings: defaultSettings({ staticBase: "/static", apiBase: url }),
+    settings: defaultSettings({ staticBase: url.replace(/\/api$/, "/static"), apiBase: url }),
     async close() {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));

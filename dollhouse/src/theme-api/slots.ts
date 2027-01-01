@@ -5,6 +5,13 @@
  */
 export const SLOTS = {
   "wall.exterior.primary": "#e8dfd0",
+  "wall.exterior.secondary": "#b0715a",
+  "wall.exterior.accent": "#7d8f88",
+  "frame.primary": "#f4f4f2",
+  "door.leaf.primary": "#3f5b66",
+  sill: "#d9d6d0",
+  glass: "#a9c4cf",
+  metal: "#9aa0a6",
   /** top of walls when nothing stands on them */
   "wall.cut": "#a79c8c",
   /** engine-owned: interior has one fixed style, finishes come in stage 6 */
@@ -22,3 +29,6 @@ export type SlotName = keyof typeof SLOTS;
 export function isSlot(name: string): name is SlotName {
   return Object.hasOwn(SLOTS, name);
 }
+
+/** never styled by a theme: interior has one fixed style, the rest is for tools */
+export const ENGINE_SLOTS = ["interior.wall", "selection", "selection.soft", "faded", "missing"] as const;

@@ -13,3 +13,4 @@ yarn.lock
 /tests/fixtures/
 /tests/e2e/.artifacts/
 *.md
+/defaults/

@@ -17,6 +17,9 @@ export const DESIGN_CODES = {
   "rooms-overlap": "problem",
   "walls-clash": "problem",
   "levels-overlap": "problem",
+  "opening-does-not-fit": "problem",
+  "openings-overlap": "problem",
+  "unknown-plugin": "problem",
 } as const satisfies Record<string, Finding["level"]>;
 
 export type DesignCode = keyof typeof DESIGN_CODES;

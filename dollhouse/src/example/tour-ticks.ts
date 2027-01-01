@@ -15,7 +15,10 @@ function cameBack(action: string, design: Design): boolean {
 }
 
 export function tickChange(action: string, design: Design): string[] {
-  const { walls, problems } = buildScene(design);
+  const { walls, problems, openings } = buildScene(design);
+  const placed = (type: string) => openings.some(({ placed: { opening } }) => opening.type.startsWith(type));
+  const shared = (type: string) =>
+    openings.some(({ wall, placed: { opening } }) => wall.edges.length > 1 && opening.type.startsWith(type));
   const kinds = new Set(design.rooms.flatMap((room) => Object.values(room.walls).map(({ kind }) => kind)));
   return [
     ...(walls.some(({ edges }) => edges.length > 1) ? ["draw"] : []),
@@ -24,6 +27,16 @@ export function tickChange(action: string, design: Design): string[] {
     ...(action === "undo" ? ["undo"] : []),
     ...(kinds.has("low") && kinds.has("none") ? ["kinds"] : []),
     ...(new Set(design.rooms.map(({ level }) => level)).size > 1 ? ["floor"] : []),
+    ...(placed("door.") ? ["door"] : []),
+    ...(placed("window.") ? ["window"] : []),
+    ...(shared("opening.") ? ["passage"] : []),
+    ...(openings.some(({ placed: { joined } }) => joined.left || joined.right) ? ["joined"] : []),
+    ...(design.openings.some(({ params }) => params["ownColor"] === true || Number(params["panels"] ?? 3) !== 3)
+      ? ["params"]
+      : []),
+    ...(design.rooms.some((room) => Object.values(room.walls).some(({ texture }) => texture !== undefined))
+      ? ["texture"]
+      : []),
     ...(problems.length > 0 ? ["problem"] : []),
   ];
 }

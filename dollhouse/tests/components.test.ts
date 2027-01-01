@@ -8,7 +8,7 @@ import { after, afterEach, before, describe, it } from "node:test";
 
 import { byTestId, mountPoint, settle, type, until } from "./helpers/dom.ts";
 import { createFakeEnvironment, createNullBackend } from "./helpers/fake-environment.ts";
-import { FIXTURES, readDesign } from "./helpers/fixtures.ts";
+import { FIXTURES, readDefault, readDesign } from "./helpers/fixtures.ts";
 import type { TestServer } from "./helpers/server.ts";
 import { startServer } from "./helpers/server.ts";
 import { createClient } from "../src/client/client.ts";
@@ -22,7 +22,7 @@ const { createDollhouseEditor } = await import("../src/editor/editor.ts");
 const { createDollhouseTuner } = await import("../src/tuner/tuner.ts");
 const { createDollhouseProjects } = await import("../src/projects/projects.ts");
 
-const house = readDesign("examples/example-family-house/design.json");
+const house = readDefault("example-family-house");
 const WALLS = buildScene(house).parts.length;
 
 let server: TestServer;
@@ -129,6 +129,38 @@ describe("viewer", () => {
     assert.ok(viewer.getView().distance < turned.distance);
     canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "Home" }));
     assert.deepStrictEqual(viewer.getView(), start);
+  });
+
+  it("theme: loaded after the house is visible, unknown one falls back with a warning", async () => {
+    const key = await newProject();
+    const own = mount({ design: undefined, projectKey: key, settings: server.settings });
+    await own.viewer.ready;
+    await until(() => own.backend.log.looks.length === 1, "look");
+    assert.ok(own.backend.log.looks[0]?.["wall.exterior.primary"].texture);
+    const other = mount({
+      design: undefined,
+      projectKey: key,
+      settings: server.settings,
+      config: { theme: { id: "nope" } },
+    });
+    await until(() => other.backend.log.looks.length === 1, "fallback");
+    assert.deepStrictEqual(
+      other.warnings.map(({ code }) => code),
+      ["unknown-theme"],
+    );
+    const bare = mount();
+    await bare.viewer.ready;
+    await settle();
+    assert.deepStrictEqual([bare.backend.log.looks.length, bare.warnings.length], [0, 0]);
+  });
+
+  it("light and glass follow the config", async () => {
+    const { backend, viewer } = mount({ config: { glass: { mode: "opaque" } } });
+    await viewer.ready;
+    assert.strictEqual(backend.log.lightings.at(-1)?.glass.mode, "opaque");
+    viewer.setConfig({ lighting: { sun: { azimuthDeg: 90, elevationDeg: 0 } } });
+    const [x, y, z] = backend.log.lightings.at(-1)?.sun ?? [0, 0, 0];
+    assert.ok(Math.abs(x - 1) < 1e-9 && Math.abs(y) < 1e-9 && Math.abs(z) < 1e-9);
   });
 
   it("quality: a slow drag lowers it after the drag, not during it", async () => {
@@ -238,7 +270,8 @@ describe("viewer", () => {
 /** walls the editor shows: of the edited floor and below */
 const shownWalls = (backend: ReturnType<typeof createNullBackend>) =>
   backend.log.parts.filter(({ kind }) => kind === "wall").length;
-const groundWalls = (design: unknown) => buildScene(design).parts.filter(({ level }) => level === "level-1").length;
+const groundWalls = (design: unknown) =>
+  buildScene(design).parts.filter(({ level, kind }) => level === "level-1" && kind === "wall").length;
 
 describe("editor", () => {
   async function mount(projectKey?: string, raw = true) {
@@ -278,7 +311,12 @@ describe("editor", () => {
     }
     return { el, fake, backend, box, editor };
   }
-  const withoutRoom = () => JSON.stringify({ ...house, rooms: house.rooms.slice(1) });
+  const withoutRoom = () =>
+    JSON.stringify({
+      ...house,
+      rooms: house.rooms.slice(1),
+      openings: house.openings.filter(({ host }) => host.roomId !== house.rooms[0]?.id),
+    });
   const state = (el: HTMLElement) => byTestId("editor-status", el).dataset["state"];
 
   it("change is shown at once, saved after a pause, and seen by a fresh editor", async () => {
@@ -324,7 +362,7 @@ describe("editor", () => {
     assert.strictEqual((await client.readDesign(key)).data.rooms.length, house.rooms.length - 1);
 
     await client.writeDesign(key, { ...house, meta: { note: "theirs again" } });
-    box.edit(JSON.stringify({ ...house, rooms: [] }));
+    box.edit(JSON.stringify({ ...house, rooms: [], openings: [] }));
     assert.strictEqual(await editor.flush(), false);
     byTestId("conflict-reload", el).click();
     await until(() => el.querySelector("[data-testid=editor-status][data-state=saved]"), "reload");
@@ -450,7 +488,7 @@ describe("editor", () => {
       assert.deepStrictEqual(slots("marker"), ["selection"]);
       assert.deepStrictEqual(new Set(slots("wall")), new Set(["selection.soft"]));
       drag([4, 1.5], [4, 1.5]);
-      assert.strictEqual(slots("wall").filter((slot) => slot === "selection").length, 1);
+      assert.strictEqual(slots("wall").filter((slot) => /(?:^|,)selection(?:,|$)/.test(slot)).length, 1);
       assert.strictEqual(byTestId("house-caption", el).textContent, "Ground floor – Room 1, one wall");
 
       press("level-add");
@@ -472,6 +510,37 @@ describe("editor", () => {
       assert.strictEqual(shownWalls(backend), 4);
       press("house-whole");
       assert.strictEqual(shownWalls(backend), 8);
+    });
+
+    it("door and window: placed, form made from the element, saved", async () => {
+      const { el, fake, backend, editor, key, drag, press } = await empty();
+      press("tool-rectangle");
+      drag([0, 0], [4, 3]);
+      press("tool-door");
+      drag([1, 3], [1, 3]);
+      assert.strictEqual(byTestId("house-caption", el).textContent, "Ground floor – Room 1, panel door");
+      assert.ok(byTestId("plan", el).querySelector("[data-testid^='plan-opening:']"));
+      const own = byTestId<HTMLInputElement>("param-ownColor", el);
+      own.checked = true;
+      own.dispatchEvent(new Event("input"));
+      const color = byTestId<HTMLInputElement>("param-color", el);
+      color.value = "#112233";
+      color.dispatchEvent(new Event("input"));
+      type(byTestId<HTMLInputElement>("opening-width", el), "1.2");
+      fake.frame();
+      press("tool-select");
+      drag([2, 1.5], [2, 1.5]);
+      const colors = backend.log.parts.flatMap(({ groups }) => groups.flatMap((group) => group.color ?? []));
+      assert.deepStrictEqual([...new Set(colors)], ["#112233"]);
+      assert.strictEqual(await editor.flush(), true);
+      const { data } = await createClient(server.settings).readDesign(key);
+      assert.strictEqual(data.openings[0]?.width, 1.2);
+      assert.deepStrictEqual(buildScene(data).problems, []);
+      // deleted after a question
+      drag([1, 3], [1, 3]);
+      press("selected-delete");
+      press("confirm-yes");
+      assert.strictEqual(byTestId("plan", el).querySelector("[data-testid^='plan-opening:']"), null);
     });
 
     it("removing a floor asks first, takes its rooms, the last one stays, undo brings it back", async () => {
@@ -527,7 +596,7 @@ describe("editor", () => {
     fake.advance(30_000);
     await settle();
     assert.strictEqual(byTestId("changed-elsewhere", el).childElementCount, 0);
-    await createClient(server.settings).writeDesign(key, { ...house, rooms: [] });
+    await createClient(server.settings).writeDesign(key, { ...house, rooms: [], openings: [] });
     fake.advance(30_000);
     await until(() => el.querySelector("[data-testid=notice-reload]"), "bar");
     byTestId("notice-reload", el).click();
@@ -567,6 +636,27 @@ describe("tuner", () => {
     const viewer = keep(createDollhouseViewer(mountPoint(), { projectKey: key, ...options }));
     await viewer.ready;
     assert.strictEqual(viewer.getView().azimuthDeg, 155);
+  });
+
+  it("limits: taken from the camera, felt at once, dropped again", async () => {
+    const key = await newProject();
+    const el = mountPoint();
+    const options = { environment: createFakeEnvironment().environment, createBackend: createNullBackend().create };
+    const tuner = keep(createDollhouseTuner(el, { projectKey: key, settings: server.settings, ...options }));
+    await tuner.ready;
+    const zoomIn = () => byTestId("viewer-canvas", el).dispatchEvent(new KeyboardEvent("keydown", { key: "+" }));
+    zoomIn();
+    byTestId("tuner-closest", el).click();
+    zoomIn();
+    byTestId("tuner-use-view", el).click();
+    assert.strictEqual(await tuner.flush(), true);
+    const client = createClient(server.settings);
+    const saved = (await client.readConfig(key))?.data;
+    assert.strictEqual(saved?.limits?.zoom?.min, 0.87);
+    assert.strictEqual(saved?.view?.distance, 0.87);
+    byTestId("tuner-limits-reset", el).click();
+    await tuner.flush();
+    assert.strictEqual((await client.readConfig(key))?.data.limits, undefined);
   });
 
   it("number out of range is refused next to the field", async () => {

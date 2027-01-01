@@ -52,7 +52,10 @@ test("full loop: copy an example, edit, view, tune, switch, delete", async ({ pa
   await expect(json.locator(".ace_line").first()).toBeInViewport();
   await json.evaluate((element: HTMLElement & { value: string }) => {
     const design = JSON.parse(element.value);
-    design.rooms = design.rooms.slice(1);
+    const [gone] = design.rooms.splice(0, 1);
+    design.openings = design.openings.filter(
+      (opening: { host: { roomId: string } }) => opening.host.roomId !== gone.id,
+    );
     element.value = JSON.stringify(design, null, 2);
   });
   await json.click();
@@ -180,8 +183,10 @@ test("tour-05: two rooms drawn with a real mouse, everything to try ticks", asyn
   await done("undo");
 
   await page.mouse.click(box.x + 0.2 * box.width, box.y + 0.45 * box.height);
+  await expect(page.getByTestId("wall-kind")).toHaveValue("full");
   await page.getByTestId("wall-kind").selectOption("low");
   await page.mouse.click(box.x + 0.8 * box.width, box.y + 0.45 * box.height);
+  await expect(page.getByTestId("wall-kind")).toHaveValue("full");
   await page.getByTestId("wall-kind").selectOption("none");
   await done("kinds");
 
@@ -241,6 +246,68 @@ test("pages use the whole width of the window", async ({ page }) => {
   }
 });
 
+test("tour-06: door, windows, passage, brick", async ({ page }, info) => {
+  await page.goto("/tour/06");
+  await expectHouse(page);
+  const plan = page.getByTestId("plan");
+  const box = await plan.boundingBox();
+  const wall = async (room: string, side: "bottom" | "left" | "right", at: number) => {
+    const area = await page.locator(`[data-testid="plan-room:${room}"]`).boundingBox();
+    if (!area || !box) {
+      throw new Error("no such room");
+    }
+    return side === "bottom"
+      ? { x: area.x + at * area.width, y: area.y + area.height }
+      : { x: area.x + (side === "left" ? 0 : area.width), y: area.y + at * area.height };
+  };
+  const clickAt = async ({ x, y }: { x: number; y: number }) => {
+    await page.mouse.move(x, y);
+    await page.mouse.click(x, y);
+  };
+  const done = (name: string) => expect(page.getByTestId(`try-${name}`)).toHaveClass("done");
+  await plan.focus();
+
+  await page.keyboard.press("d");
+  await clickAt(await wall("room-1", "bottom", 0.5));
+  await done("door");
+  await page.getByTestId("param-ownColor").check();
+  await done("params");
+
+  await page.keyboard.press("w");
+  await clickAt(await wall("room-1", "left", 0.3));
+  await done("window");
+  await page.keyboard.press("w");
+  // 1.2 m further on a wall of 4.5 m, roughly
+  await clickAt(await wall("room-1", "left", 0.3 + 1.25 / 4.5));
+  await done("joined");
+
+  await page.keyboard.press("Shift+D");
+  await clickAt(await wall("room-1", "right", 0.5));
+  await done("passage");
+
+  await clickAt(await wall("room-2", "bottom", 0.8));
+  await page.getByTestId("wall-texture").selectOption("secondary");
+  await done("texture");
+  await page.getByTestId("view-house").click();
+  await page.waitForLoadState("networkidle");
+  await page.screenshot({ path: info.outputPath("doors-and-windows.png") });
+});
+
+test("textures and theme arrive, glass shines without complaints", async ({ page }) => {
+  const loaded: string[] = [];
+  page.on("response", (response) => {
+    if (response.url().includes("/themes/")) {
+      loaded.push(`${response.status()} ${response.url().split("/themes/")[1]}`);
+    }
+  });
+  await page.goto("/viewer?project=example-family-house");
+  await expectHouse(page);
+  await page.waitForLoadState("networkidle");
+  expect(loaded.every((entry) => entry.startsWith("200"))).toBe(true);
+  expect(loaded.filter((entry) => entry.includes(".webp")).length).toBe(6);
+  await expect(page.getByTestId("event-log").locator("li")).toHaveCount(0);
+});
+
 /** not compared with anything: pictures of whole pages in the report, for looking */
 for (const [name, url] of [
   ["projects", "/"],
@@ -258,8 +325,12 @@ for (const [name, url] of [
       await expect(page.getByTestId("project:example-cottage")).toBeVisible();
       const loaded = (list: Element[]) => list.every((picture) => (picture as HTMLImageElement).naturalWidth > 0);
       await expect.poll(() => pictures.evaluateAll(loaded)).toBe(true);
+    } else if (name === "tour-05") {
+      // an empty plot: there is nothing to see in the house
+      await expect(page.getByTestId("plan")).toBeVisible();
     } else {
       await expectHouse(page);
+      await page.waitForLoadState("networkidle");
     }
     const path = info.outputPath(`${name}.png`);
     await page.screenshot({ path, fullPage: true });

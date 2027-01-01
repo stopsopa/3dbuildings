@@ -34,7 +34,7 @@ export function volumeOf(triangles: readonly Triangle[]): number {
   }, 0);
 }
 
-/** every edge is used by exactly two triangles, in opposite directions */
+/** every edge is used as often in one direction as in the other. More than once where two bodies touch along an edge */
 export function isWatertight(triangles: readonly Triangle[]): boolean {
   const edges = new Map<string, number>();
   for (const triangle of triangles) {
@@ -44,5 +44,5 @@ export function isWatertight(triangles: readonly Triangle[]): boolean {
       edges.set(`${from}|${to}`, (edges.get(`${from}|${to}`) ?? 0) + 1);
     });
   }
-  return [...edges].every(([edge, count]) => count === 1 && edges.get(edge.split("|").reverse().join("|")) === 1);
+  return [...edges].every(([edge, count]) => edges.get(edge.split("|").reverse().join("|")) === count);
 }

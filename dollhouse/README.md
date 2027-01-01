@@ -1,13 +1,14 @@
 # dollhouse
 
 Interactive 3D house as web components: viewer for public pages, editor and tuner for an admin panel, express middleware
-for storage. Plan and decisions: [PLAN.md](PLAN.md). State: stage 1 (rooms and walls).
+for storage. Plan and decisions: [PLAN.md](PLAN.md). State: stage 2 (openings and looks).
 
 ```sh
 asdf install        # node and pnpm from .tool-versions
 pnpm install
 pnpm run dev        # example app, prints its addresses
 pnpm run verify     # types, format, tests, build
+pnpm run defaults:restore  # example and tour houses as they came
 pnpm run e2e        # real browser, in Docker. Without Docker: pnpm run e2e --native
 ```
 
@@ -38,3 +39,7 @@ The same commands, and more, are in the `xx` menu of the repository.
 | error | `unexpected` | anything else |
 | warning | `building-problems` | affected parts of the house are left out |
 | warning | `bad-config` | `config.json` is not valid, defaults are used |
+| warning | `unknown-theme` | theme is not installed, `generic` is shown |
+| warning | `no-theme` | theme could not be loaded, plain colours are shown |
+| warning | `missing-texture` | a texture could not be loaded, its surface stays plain |
+| warning | `plain-glass` | glass is only see-through, see `TUNE.md` |

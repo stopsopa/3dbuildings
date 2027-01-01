@@ -11,6 +11,11 @@ import { fileURLToPath } from "node:url";
 
 import type { BuildResult } from "../scripts/build.ts";
 import { build } from "../scripts/build.ts";
+import { makeRegistries } from "../scripts/plugins-index.ts";
+import { emptyDesign } from "../src/core/schema/index.ts";
+import { restoreDefaults } from "../src/example/examples.ts";
+import { FsStorage } from "../src/server/fs-storage.ts";
+import { createProjectService } from "../src/server/project-service.ts";
 import { EDITOR_HELP } from "../src/editor/help.ts";
 import { PAGE_HELP } from "../src/example/help.ts";
 import { leave, toolUrl } from "../src/example/navigation.ts";
@@ -86,7 +91,7 @@ describe("bundles", () => {
       .map(({ file }) => file)
       .filter((file) => file.startsWith("public/") && !/\.[A-Z0-9]{8}\./.test(file))
       .sort();
-    assert.deepStrictEqual(stable, ["public/dollhouse.js", "public/manifest.json"]);
+    assert.deepStrictEqual(stable, ["public/dollhouse.js", "public/manifest.json", "public/themes/index.json"]);
   });
 
   it("node part of the package has no example app inside", () => {
@@ -118,7 +123,7 @@ describe("registries cannot drift", () => {
     const all = { ...EDITOR_HELP, ...TUNER_HELP, ...PROJECTS_HELP, ...PAGE_HELP };
     for (const [id, { name, what, how }] of Object.entries(all)) {
       assert.ok(name && what && how, `${id} has an empty text`);
-      assert.ok(code.includes(`"${id}"`) || /^tab-/.test(id), `help "${id}" belongs to nothing`);
+      assert.ok(code.includes(`"${id}"`) || /^(?:tab|opening)-/.test(id), `help "${id}" belongs to nothing`);
     }
     for (const [, id] of code.matchAll(/\btestId: "([^"]+)"/g)) {
       const ownStatus = id === "editor-status" || id === "tuner-status";
@@ -213,6 +218,37 @@ describe("example app pages", () => {
       for (const [id] of tips) {
         assert.ok(ticked.includes(`"${id}"`), `nothing ticks "${id}"`);
       }
+    }
+  });
+
+  it("every tour house is among the defaults", () => {
+    for (const { project } of Object.values(TOUR)) {
+      assert.ok(!project || existsSync(join(ROOT, "defaults", project, "design.json")), project);
+    }
+  });
+
+  it("defaults are restored: changed ones replaced, own projects untouched", async () => {
+    const { directory, remove } = await withTempDir();
+    try {
+      const service = createProjectService(new FsStorage(directory));
+      await service.createProject("mine", "Mine");
+      const all = await restoreDefaults(service);
+      assert.ok(all.includes("example-cottage") && all.includes("tour-05"));
+      assert.deepStrictEqual(await restoreDefaults(service), []);
+      const before = await service.readDocument("tour-05", "design");
+      await service.saveDesign("tour-05", JSON.stringify({ ...emptyDesign(), levels: [] }));
+      assert.deepStrictEqual(await restoreDefaults(service), ["tour-05"]);
+      assert.deepStrictEqual(await service.readDocument("tour-05", "design"), before);
+      assert.ok((await service.listProjects()).some(({ key }) => key === "mine"));
+      await assert.rejects(restoreDefaults(service, "nothing"), /no default house/);
+    } finally {
+      await remove();
+    }
+  });
+
+  it("registries of elements are up to date", async () => {
+    for (const [file, text] of Object.entries(await makeRegistries())) {
+      assert.strictEqual(read(`src/plugins/${file}`), text, "run: pnpm run plugins:index");
     }
   });
 

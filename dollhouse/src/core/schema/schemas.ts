@@ -4,7 +4,7 @@
  */
 import * as v from "valibot";
 
-export const DESIGN_VERSION = 1;
+export const DESIGN_VERSION = 2;
 export const CONFIG_VERSION = 0;
 
 /** coordinates beyond this are a mistake, not a house */
@@ -18,6 +18,11 @@ const thickness = v.pipe(finite, v.minValue(0.05), v.maxValue(1));
 export const DEFAULT_WALLS = { exteriorThickness: 0.3, partitionThickness: 0.1 };
 const name = v.pipe(v.string(), v.maxLength(200));
 
+const openingSize = v.pipe(finite, v.minValue(0.1), v.maxValue(20));
+const pluginId = v.pipe(v.string(), v.regex(/^[a-z]+\.[a-z0-9-]+$/, "expected a name like door.panel"));
+export const DEFAULT_FRAME = "frame.upvc-white";
+
+export const WALL_TEXTURES = ["primary", "secondary", "accent"] as const;
 /** low = counter or balustrade, none = nothing stands there (open plan) */
 export const WALL_KINDS = ["full", "low", "none"] as const;
 
@@ -61,10 +66,27 @@ export const designSchema = v.strictObject({
             /** top of a low wall */
             height: v.optional(v.pipe(finite, v.minValue(0.1), v.maxValue(20))),
             thickness: v.optional(thickness),
+            /** which of the materials of the theme is outside */
+            texture: v.optional(v.picklist(WALL_TEXTURES)),
           }),
         ),
         {},
       ),
+    }),
+  ),
+  openings: v.array(
+    v.strictObject({
+      id,
+      /** wall it sits in, measured from the corner the wall starts at */
+      host: v.strictObject({ roomId: id, edgeId: id }),
+      offset: coordinate,
+      sill: v.pipe(finite, v.minValue(0), v.maxValue(20)),
+      width: openingSize,
+      height: openingSize,
+      type: pluginId,
+      frame: v.optional(pluginId, DEFAULT_FRAME),
+      pluginVersion: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 1),
+      params: v.optional(v.record(v.string(), v.union([finite, v.string(), v.boolean()])), {}),
     }),
   ),
   site: v.optional(v.strictObject({ northDeg: v.optional(finite, 0) }), {}),
@@ -73,6 +95,7 @@ export const designSchema = v.strictObject({
 const elevation = v.pipe(finite, v.minValue(0), v.maxValue(90));
 /** free margin around the house, share of the picture */
 const padding = v.pipe(finite, v.minValue(0), v.maxValue(0.5));
+const percent = v.pipe(finite, v.minValue(0), v.maxValue(1));
 const zoom = v.pipe(finite, v.minValue(0.1), v.maxValue(20));
 
 /** fields of one config layer: everything optional */
@@ -91,6 +114,27 @@ const layerEntries = {
     v.strictObject({
       tier: v.optional(v.picklist(["auto", "low", "medium", "high"])),
       maxPixelRatio: v.optional(v.pipe(finite, v.minValue(0.5), v.maxValue(4))),
+    }),
+  ),
+  theme: v.optional(v.strictObject({ id: v.optional(id) })),
+  lighting: v.optional(
+    v.strictObject({
+      sun: v.optional(
+        v.strictObject({
+          azimuthDeg: v.optional(finite),
+          elevationDeg: v.optional(elevation),
+          intensity: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(10))),
+        }),
+      ),
+      ambient: v.optional(v.strictObject({ intensity: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(5))) })),
+    }),
+  ),
+  glass: v.optional(
+    v.strictObject({
+      mode: v.optional(v.picklist(["shine", "simple", "opaque"])),
+      reflectivity: v.optional(percent),
+      tint: v.optional(v.pipe(v.string(), v.regex(/^#[0-9a-f]{6}$/i))),
+      opacity: v.optional(percent),
     }),
   ),
   limits: v.optional(

@@ -3,10 +3,13 @@
  * Fields are made again only when the selection changes, otherwise just filled, so typing is never interrupted.
  */
 import type { PlannedWall } from "../core/geometry/walls.ts";
-import type { Design, Room, WallKind } from "../core/schema/types.ts";
+import type { Design, Room, WallKind, WallSettings } from "../core/schema/types.ts";
 import type { Field, Ui } from "../ui/controls.ts";
 import { h } from "../ui/dom.ts";
-import { setWall, updateHouse, updateLevel, updateRoom } from "./model/commands.ts";
+import { formOf } from "../plugin-api/editor.ts";
+import { findEditor } from "../plugins/editor-registry.ts";
+import { findRuntime } from "../plugins/registry.ts";
+import { setWall, updateHouse, updateLevel, updateOpening, updateRoom } from "./model/commands.ts";
 import type { Selection } from "./model/selection.ts";
 
 type Inspected = { design: Design; levelId: string; selection: Selection | null; walls: readonly PlannedWall[] };
@@ -143,6 +146,16 @@ export function createInspector(
       actions.apply(setWall(actions.current(), roomId, edgeId, { kind: kind.value as WallKind }), "wall-kind");
     });
     const settings = ({ design }: Inspected) => roomOf(design, roomId)?.walls[edgeId];
+    const look = ui.select("wall-texture", "Outside look", [
+      { value: "primary", label: "Main" },
+      { value: "secondary", label: "Second" },
+      { value: "accent", label: "Accent" },
+    ]);
+    look.addEventListener("change", () => {
+      const texture = look.value as NonNullable<WallSettings["texture"]>;
+      actions.apply(setWall(actions.current(), roomId, edgeId, { texture }), "wall-texture");
+    });
+    const lookField = ui.selectField(look, "Outside look");
     const height = numberField({
       testId: "wall-height",
       label: "Height of low wall (m)",
@@ -157,10 +170,12 @@ export function createInspector(
     fillers.push((inspected) => {
       kind.value = settings(inspected)?.kind ?? "full";
       height.hidden = kind.value !== "low";
+      look.value = settings(inspected)?.texture ?? "primary";
       const other = inspected.walls
         .filter(({ edges }) => edges.some((edge) => edge.roomId === roomId && edge.edgeId === edgeId))
         .flatMap(({ edges }) => edges.filter((edge) => edge.roomId !== roomId))
         .map((edge) => roomOf(inspected.design, edge.roomId)?.name ?? edge.roomId);
+      lookField.hidden = other.length > 0;
       shared.textContent = other.length > 0 ? `Shared with: ${[...new Set(other)].join(", ")}` : "Outside wall";
     });
     return [
@@ -168,6 +183,7 @@ export function createInspector(
       shared,
       ui.selectField(kind, "Kind of wall"),
       height,
+      lookField,
       numberField({
         testId: "wall-thickness",
         label: "Own thickness (m)",
@@ -182,6 +198,90 @@ export function createInspector(
     ];
   }
 
+  function openingFields(openingId: string): HTMLElement[] {
+    const openingOf = ({ design }: Inspected) => design.openings.find(({ id }) => id === openingId);
+    const first = openingOf({ design: actions.current(), levelId: "", selection: null, walls: [] });
+    const plugin = first ? findEditor(first.type) : undefined;
+    if (!first || !plugin?.size) {
+      return [
+        h("h2", {}, "Opening"),
+        h("p", {}, `"${first?.type ?? ""}" is not installed. It can be kept or deleted.`),
+      ];
+    }
+    const { size } = plugin;
+    const sizes = (["width", "height", "sill"] as const).map((name) =>
+      numberField({
+        testId: `opening-${name}`,
+        label: { width: "Width (m)", height: "Height (m)", sill: "Above floor (m)" }[name],
+        ...size[name],
+        step: 0.05,
+        read: (inspected) => openingOf(inspected)?.[name],
+        write: (design, value) => updateOpening(design, openingId, { [name]: value as number }),
+      }),
+    );
+    const setParam = (name: string, value: number | string | boolean) => {
+      const { params } = actions.current().openings.find(({ id }) => id === openingId) ?? { params: {} };
+      actions.apply(
+        updateOpening(actions.current(), openingId, { params: { ...params, [name]: value } }),
+        `opening-param-${name}`,
+      );
+    };
+    const read = (inspected: Inspected, name: string) =>
+      openingOf(inspected)?.params[name] ?? findRuntime(first.type)?.defaults[name];
+    const params = formOf(plugin.params).map((field) => {
+      const { name } = field;
+      const help = plugin.help[name] ?? { label: name, what: "", how: "" };
+      const testId = ui.addHelp(`param-${name}`, { name: help.label, what: help.what, how: help.how });
+      if (field.type === "number") {
+        return numberField({
+          testId,
+          label: help.label,
+          min: field.min,
+          max: field.max,
+          step: field.step,
+          read: (inspected) => read(inspected, name) as number,
+          write: (design, value) => {
+            const opening = design.openings.find(({ id }) => id === openingId);
+            return updateOpening(design, openingId, { params: { ...opening?.params, [name]: value as number } });
+          },
+        });
+      }
+      if (field.type === "choice") {
+        const select = ui.select(
+          testId,
+          help.label,
+          field.options.map((value) => ({ value, label: value })),
+        );
+        select.addEventListener("change", () => setParam(name, select.value));
+        fillers.push((inspected) => (select.value = String(read(inspected, name))));
+        return ui.selectField(select, help.label);
+      }
+      const box = ui.toggle(testId, help.label, field.type === "color" ? "color" : "checkbox");
+      box.input.addEventListener("input", () =>
+        setParam(name, field.type === "color" ? box.input.value : box.input.checked),
+      );
+      fillers.push((inspected) => {
+        const value = read(inspected, name);
+        if (field.type === "color") {
+          box.input.value = String(value);
+        } else {
+          box.input.checked = value === true;
+        }
+      });
+      return box.element;
+    });
+    const place = numberField({
+      testId: "opening-offset",
+      label: "From the corner (m)",
+      min: 0,
+      max: 1000,
+      step: 0.05,
+      read: (inspected) => openingOf(inspected)?.offset,
+      write: (design, value) => updateOpening(design, openingId, { offset: value as number }),
+    });
+    return [h("h2", {}, plugin.label), ...sizes, place, ...params];
+  }
+
   return {
     element,
     show(inspected: Inspected): void {
@@ -193,9 +293,11 @@ export function createInspector(
         element.replaceChildren(
           ...(selection === null
             ? [...floor(inspected.levelId), ...house()]
-            : selection.kind === "wall"
-              ? [...wallFields(selection.roomId, selection.edgeId), ...roomFields(selection.roomId)]
-              : roomFields(selection.roomId)),
+            : selection.kind === "opening"
+              ? openingFields(selection.openingId)
+              : selection.kind === "wall"
+                ? [...wallFields(selection.roomId, selection.edgeId), ...roomFields(selection.roomId)]
+                : roomFields(selection.roomId)),
         );
       }
       fillers.forEach((fillIn) => fillIn(inspected));

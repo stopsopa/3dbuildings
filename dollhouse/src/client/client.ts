@@ -5,6 +5,7 @@
 import type { Manifest } from "../core/manifest.ts";
 import type { Config, Design, Finding } from "../core/schema/types.ts";
 import { stringifyDocument } from "../core/schema/canonical.ts";
+import type { ThemeIndex } from "../theme-api/theme.ts";
 import type { EndpointName } from "../settings/endpoints.ts";
 import { CLIENT_HEADER, ENDPOINTS } from "../settings/endpoints.ts";
 import type { DollhouseSettings } from "../settings/settings.ts";
@@ -187,4 +188,13 @@ export async function loadSettings(source: string | DollhouseSettings | undefine
     throw new DollhouseApiError(response.status, "no-settings", `settings ${source} answered ${response.status}`);
   }
   return response.json();
+}
+
+/** list of themes which come with this installation, and where their files are */
+export async function loadThemeIndex(base: string, signal: AbortSignal): Promise<ThemeIndex> {
+  const response = await fetch(`${base}index.json`, { signal });
+  if (!response.ok) {
+    throw new DollhouseApiError(response.status, "no-themes", `themes ${base}index.json answered ${response.status}`);
+  }
+  return (await response.json()) as ThemeIndex;
 }

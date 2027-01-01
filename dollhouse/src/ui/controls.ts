@@ -63,6 +63,7 @@ export type Ui = ReturnType<typeof createUi>;
 export function createUi(root: HTMLElement, help: HelpRegistry) {
   // one element per tooltip text, shared by all rows which use it
   const tips = new Map<string, string>();
+  const added = new Map<string, Help>();
   const toaster = document.createElement("popover-toaster") as ToasterElement;
   root.append(toaster);
 
@@ -72,7 +73,7 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
     if (known) {
       return known;
     }
-    const entry = help[testId];
+    const entry = added.get(testId) ?? help[testId];
     if (!entry) {
       throw new Error(`no help entry for data-testid "${testId}"`);
     }
@@ -177,6 +178,41 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
     );
   }
 
+  /** help which is not known beforehand: params of elements bring their own. Returns the id */
+  function addHelp(testId: string, entry: Help): string {
+    const known = added.get(testId);
+    added.set(testId, entry);
+    // the same name may mean something else in another element
+    const old = tips.get(testId);
+    if (old && JSON.stringify(known) !== JSON.stringify(entry)) {
+      document.getElementById(old)?.remove();
+      tips.delete(testId);
+    }
+    return testId;
+  }
+
+  /** checkbox or colour with its label beside it */
+  function toggle(
+    testId: string,
+    label: string,
+    type: "checkbox" | "color",
+  ): { element: HTMLElement; input: HTMLInputElement } {
+    const id = uniqueId("field");
+    const input = h("input", { id, type, "data-testid": testId });
+    const element = h(
+      "div",
+      {
+        class: "option-row",
+        popovertarget: tooltip(testId, "left"),
+        popovertargetaction: "hide",
+        "data-popover-hover": "600:200",
+      },
+      h("div", {}, input),
+      h("div", {}, h("label", { for: id }, label)),
+    );
+    return { element, input };
+  }
+
   /** wraps a select created above into the look of other fields */
   function selectField(el: HTMLSelectElement, label: string): HTMLElement {
     const testId = el.dataset["testid"] as string;
@@ -250,6 +286,8 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
     field,
     select,
     selectField,
+    toggle,
+    addHelp,
     withKeybinding,
     tooltip,
     confirm,

@@ -212,6 +212,37 @@
       }
     }
 
+    .dh-opening {
+      polygon {
+        fill: #fff;
+        stroke: #5f6368;
+      }
+
+      line,
+      path {
+        fill: none;
+        stroke: #1967d2;
+        stroke-width: 1.5;
+      }
+
+      &.dh-selected polygon {
+        fill: #d2e3fc;
+        stroke: var(--gcp-css-primary);
+        stroke-width: 2;
+      }
+    }
+
+    .dh-draft-opening,
+    .dh-misplaced {
+      stroke: var(--gcp-css-primary);
+      stroke-width: 7;
+    }
+
+    .dh-misplaced {
+      stroke: #f9ab00;
+      stroke-dasharray: 6 4;
+    }
+
     .dh-edge {
       stroke: var(--gcp-css-primary);
       stroke-width: 4;

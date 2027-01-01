@@ -1,0 +1,60 @@
+{
+  "code": "opening-does-not-fit",
+  "level": "problem",
+  "skipped": [],
+  "skippedOpenings": 1,
+  "design": {
+    "schemaVersion": 2,
+    "levels": [
+      {
+        "id": "l1",
+        "name": "Ground",
+        "elevation": 0,
+        "height": 2.5
+      }
+    ],
+    "rooms": [
+      {
+        "id": "good",
+        "level": "l1",
+        "footprint": [
+          {
+            "id": "a1",
+            "x": 0,
+            "z": 0
+          },
+          {
+            "id": "a2",
+            "x": 0,
+            "z": 3
+          },
+          {
+            "id": "a3",
+            "x": 4,
+            "z": 3
+          },
+          {
+            "id": "a4",
+            "x": 4,
+            "z": 0
+          }
+        ],
+        "walls": {}
+      }
+    ],
+    "openings": [
+      {
+        "id": "w",
+        "host": {
+          "roomId": "good",
+          "edgeId": "a1"
+        },
+        "offset": 2.5,
+        "sill": 0.9,
+        "width": 1,
+        "height": 1.2,
+        "type": "window.casement"
+      }
+    ]
+  }
+}

@@ -34,6 +34,13 @@ export function clampView(view: View, limits: Limits): View {
   };
 }
 
+/** towards the sun. Compass angle like the one of the camera */
+export function sunDirection(azimuthDeg: number, elevationDeg: number, northDeg: number): Vec3 {
+  const [azimuth, elevation] = [radians(azimuthDeg + northDeg), radians(elevationDeg)];
+  const flat = Math.cos(elevation);
+  return [Math.sin(azimuth) * flat, Math.sin(elevation), -Math.cos(azimuth) * flat];
+}
+
 /**
  * The house is framed by the sphere around it: whatever side is seen it stays inside the picture, and the distance does
  * not change while the camera goes round.

@@ -2,18 +2,37 @@
  * The thin line between viewer logic and drawing. three.js stands behind it in browsers, in node tests a null backend
  * which only records what it was asked for.
  */
-import type { Part } from "../core/parts.ts";
+import type { Part, Vec3 } from "../core/parts.ts";
+import type { ResolvedConfig } from "../core/schema/types.ts";
 import type { Camera } from "./camera.ts";
+import type { Look } from "./dress/look.ts";
+
+export type Lighting = {
+  /** towards the sun */
+  sun: Vec3;
+  sunIntensity: number;
+  ambientIntensity: number;
+  glass: ResolvedConfig["glass"];
+};
 
 export interface RenderBackend {
   setParts(parts: readonly Part[]): void;
+  setLook(look: Look): void;
+  setLighting(lighting: Lighting): void;
   setSize(width: number, height: number, pixelRatio: number): void;
   render(camera: Camera): void;
   /** frees GPU memory and the 3D context */
   dispose(): void;
 }
 
-export type CreateBackend = (canvas: HTMLCanvasElement) => RenderBackend;
+export type BackendEvents = {
+  /** a texture arrived, the picture has to be drawn again */
+  changed: () => void;
+  /** something is missing, drawing goes on without it */
+  problem: (code: string, message: string) => void;
+};
+
+export type CreateBackend = (canvas: HTMLCanvasElement, events: BackendEvents) => RenderBackend;
 
 export class UnsupportedBrowserError extends Error {
   readonly code = "unsupported-browser";

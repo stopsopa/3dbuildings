@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "meta": {},
   "walls": {
     "exteriorThickness": 0.3,
@@ -322,6 +322,151 @@
         }
       ],
       "walls": {}
+    }
+  ],
+  "openings": [
+    {
+      "id": "opening-1",
+      "host": {
+        "roomId": "room-1",
+        "edgeId": "v-1"
+      },
+      "offset": 1,
+      "sill": 0.9,
+      "width": 1.2,
+      "height": 1.2,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "opening-2",
+      "host": {
+        "roomId": "room-1",
+        "edgeId": "v-5"
+      },
+      "offset": 1,
+      "sill": 0,
+      "width": 1,
+      "height": 2.1,
+      "type": "door.panel",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {
+        "hinges": "right"
+      }
+    },
+    {
+      "id": "opening-3",
+      "host": {
+        "roomId": "room-1",
+        "edgeId": "v-6"
+      },
+      "offset": 1,
+      "sill": 0.9,
+      "width": 1.2,
+      "height": 1.2,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "opening-4",
+      "host": {
+        "roomId": "room-1",
+        "edgeId": "v-6"
+      },
+      "offset": 2.2,
+      "sill": 0.9,
+      "width": 1.2,
+      "height": 1.2,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {
+        "sashes": 1
+      }
+    },
+    {
+      "id": "opening-5",
+      "host": {
+        "roomId": "room-1",
+        "edgeId": "v-6"
+      },
+      "offset": 4.4,
+      "sill": 0,
+      "width": 0.95,
+      "height": 2.1,
+      "type": "door.panel",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {
+        "ownColor": true
+      }
+    },
+    {
+      "id": "opening-6",
+      "host": {
+        "roomId": "room-3",
+        "edgeId": "v-13"
+      },
+      "offset": 0.8,
+      "sill": 0.9,
+      "width": 1.2,
+      "height": 1,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {
+        "sill": false
+      }
+    },
+    {
+      "id": "opening-7",
+      "host": {
+        "roomId": "room-6",
+        "edgeId": "v-23"
+      },
+      "offset": 1.4,
+      "sill": 0.9,
+      "width": 1.2,
+      "height": 1.2,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "opening-8",
+      "host": {
+        "roomId": "room-6",
+        "edgeId": "v-25"
+      },
+      "offset": 2,
+      "sill": 0,
+      "width": 1.5,
+      "height": 2.1,
+      "type": "opening.passage",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "opening-9",
+      "host": {
+        "roomId": "room-9",
+        "edgeId": "v-35"
+      },
+      "offset": 0.6,
+      "sill": 0.9,
+      "width": 0.8,
+      "height": 1.2,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
     }
   ],
   "site": {

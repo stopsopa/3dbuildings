@@ -108,3 +108,31 @@ export function snapSideways(
     .sort((a, b) => Math.abs(a - far) - Math.abs(b - far))[0];
   return near ?? (grid ? toGrid(far) : far);
 }
+
+/**
+ * Where an opening stands on its wall, measured from the corner the wall starts at. Clicks to touch a neighbour (two
+ * windows then become one), to the middle of the wall, to where it was, otherwise to the grid.
+ * others: neighbours on the same wall. old: place before a drag
+ */
+export function snapOffset(
+  wanted: number,
+  width: number,
+  length: number,
+  others: readonly { offset: number; width: number }[],
+  { reach, grid, free }: Pick<SnapOptions, "reach" | "grid" | "free">,
+  old?: number,
+): number {
+  const inside = (offset: number) => Math.min(Math.max(offset, 0), Math.max(0, length - width));
+  if (free) {
+    return inside(wanted);
+  }
+  const places = [
+    ...others.flatMap((other) => [other.offset + other.width, other.offset - width]),
+    (length - width) / 2,
+    ...(old === undefined ? [] : [old]),
+  ];
+  const near = places
+    .filter((place) => Math.abs(place - wanted) <= reach)
+    .sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))[0];
+  return inside(near ?? (grid ? toGrid(wanted) : wanted));
+}

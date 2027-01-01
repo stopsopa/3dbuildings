@@ -18,7 +18,12 @@ export type Part = {
   /** unique within a scene, readable: "room-1/v-2" */
   label: string;
   /** which run of indices shows which surface */
-  groups: { slot: SlotName; start: number; count: number }[];
+  groups: {
+    slot: SlotName;
+    start: number;
+    count: number;
+    /** chosen by the user, wins over the theme */ color?: string;
+  }[];
   /** x, y, z per vertex, metres */
   positions: number[];
   normals: number[];
@@ -27,28 +32,40 @@ export type Part = {
   indices: number[];
 };
 
+/** geometry without a place in the house: what plugins and theme builders return */
+export type Shape = Pick<Part, "groups" | "positions" | "normals" | "uvs" | "indices">;
+
+export const emptyShape = (): Shape => ({ groups: [], positions: [], normals: [], uvs: [], indices: [] });
+
 export type PartInfo = Pick<Part, "entityId" | "kind" | "level" | "label">;
 
-function addGroup(part: Part, slot: SlotName, count: number): void {
+function addGroup(part: Shape, slot: SlotName, count: number, color?: string): void {
   const last = part.groups.at(-1);
-  if (last?.slot === slot) {
+  if (last?.slot === slot && last.color === color) {
     last.count += count;
   } else {
-    part.groups.push({ slot, start: part.indices.length - count, count });
+    part.groups.push({ slot, start: part.indices.length - count, count, ...(color === undefined ? {} : { color }) });
   }
 }
 
 /** flat convex polygon given as corners in order, counter-clockwise when looked at from its visible side */
-function addFace(part: Part, slot: SlotName, corners: Vec3[], normal: Vec3, uvs: [number, number][]): void {
+export function addFace(
+  part: Shape,
+  slot: SlotName,
+  corners: Vec3[],
+  normal: Vec3,
+  uvs: [number, number][],
+  color?: string,
+): void {
   const first = part.positions.length / 3;
   addVertices(part, corners, normal, uvs);
   for (let index = 1; index < corners.length - 1; index += 1) {
     part.indices.push(first, first + index, first + index + 1);
   }
-  addGroup(part, slot, (corners.length - 2) * 3);
+  addGroup(part, slot, (corners.length - 2) * 3, color);
 }
 
-function addVertices(part: Part, corners: Vec3[], normal: Vec3, uvs: [number, number][]): void {
+function addVertices(part: Shape, corners: Vec3[], normal: Vec3, uvs: [number, number][]): void {
   corners.forEach((corner, index) => {
     part.positions.push(...corner.map((value) => snap(value)));
     part.normals.push(...normal);
@@ -57,7 +74,7 @@ function addVertices(part: Part, corners: Vec3[], normal: Vec3, uvs: [number, nu
 }
 
 /** horizontal polygon of any shape */
-function addFlat(part: Part, slot: SlotName, outline: readonly Point[], height: number, up: boolean): void {
+export function addFlat(part: Shape, slot: SlotName, outline: readonly Point[], height: number, up: boolean): void {
   const first = part.positions.length / 3;
   addVertices(
     part,
@@ -86,7 +103,7 @@ export function extrude(
   heights: readonly number[],
   slots: { side: (edge: number, band: number) => SlotName; flat: SlotName },
 ): Part {
-  const part: Part = { ...info, groups: [], positions: [], normals: [], uvs: [], indices: [] };
+  const part: Part = { ...info, ...emptyShape() };
   let along = 0;
   outline.forEach((from, edge) => {
     const to = outline[(edge + 1) % outline.length] as Point;
@@ -117,6 +134,58 @@ export function extrude(
   });
   addFlat(part, slots.flat, outline, heights.at(-1) as number, true);
   addFlat(part, slots.flat, outline, heights[0] as number, false);
+  return part;
+}
+
+/** box between two corners, textures in real size on every side */
+export function box(slot: SlotName, min: Vec3, max: Vec3, color?: string): Shape {
+  const shape = emptyShape();
+  for (const axis of [0, 1, 2] as const) {
+    // the other two axes, in an order which makes the corners counter-clockwise from outside
+    const [u, v] = [(axis + 1) % 3, (axis + 2) % 3] as [0 | 1 | 2, 0 | 1 | 2];
+    for (const end of [min, max]) {
+      const out = end === max;
+      const corners = [
+        [min[u], min[v]],
+        [max[u], min[v]],
+        [max[u], max[v]],
+        [min[u], max[v]],
+      ].map(([a, b]) => {
+        const corner: Vec3 = [0, 0, 0];
+        corner[axis] = end[axis];
+        corner[u] = a as number;
+        corner[v] = b as number;
+        return corner;
+      });
+      const normal: Vec3 = [0, 0, 0];
+      normal[axis] = out ? 1 : -1;
+      const ordered = out ? corners : corners.reverse();
+      // height of the picture goes up: on walls v is y, on flat sides z
+      const uvs = ordered.map(([x, y, z]): [number, number] => (axis === 0 ? [z, y] : axis === 1 ? [x, z] : [x, y]));
+      addFace(shape, slot, ordered, normal, uvs, color);
+    }
+  }
+  return shape;
+}
+
+/** several shapes as one part, moved by a function which must not mirror */
+export function assemble(
+  info: PartInfo,
+  shapes: readonly Shape[],
+  place: { point: (local: Vec3) => Vec3; direction: (local: Vec3) => Vec3 },
+): Part {
+  const part: Part = { ...info, ...emptyShape() };
+  const triples = (list: number[], change: (value: Vec3) => Vec3) =>
+    Array.from({ length: list.length / 3 }, (_, index) => change(list.slice(index * 3, index * 3 + 3) as Vec3)).flat();
+  for (const shape of shapes) {
+    const firstVertex = part.positions.length / 3;
+    const firstIndex = part.indices.length;
+    part.positions.push(...triples(shape.positions, place.point).map((value) => snap(value)));
+    part.normals.push(...triples(shape.normals, place.direction));
+    part.uvs.push(...shape.uvs);
+    part.indices.push(...shape.indices.map((index) => firstVertex + index));
+    part.groups.push(...shape.groups.map((group) => ({ ...group, start: firstIndex + group.start })));
+  }
   return part;
 }
 

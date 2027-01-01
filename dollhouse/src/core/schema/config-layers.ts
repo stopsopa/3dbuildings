@@ -9,6 +9,9 @@ export const DEFAULT_CONFIG: ResolvedConfig = {
   view: { azimuthDeg: 145, elevationDeg: 25, distance: 1 },
   responsive: { fit: "contain", padding: 0.08 },
   quality: { tier: "auto", maxPixelRatio: 2 },
+  theme: { id: "generic" },
+  lighting: { sun: { azimuthDeg: 200, elevationDeg: 45, intensity: 3 }, ambient: { intensity: 0.65 } },
+  glass: { mode: "shine", reflectivity: 0.8, tint: "#a9c4cf", opacity: 0.35 },
   limits: { zoom: { min: 0.4, max: 3 }, elevationDeg: { min: 2, max: 88 } },
 };
 

@@ -19,7 +19,7 @@ import {
   validateDesign,
 } from "./index.ts";
 
-type InvalidFixture = { code: string; level: string; skipped: string[]; design: Design };
+type InvalidFixture = { code: string; level: string; skipped: string[]; skippedOpenings?: number; design: Design };
 
 const INVALID = new URL("invalid/", FIXTURES);
 const invalid = readdirSync(INVALID).map((file) => ({
@@ -32,7 +32,7 @@ describe("validateDesign", () => {
     assert.deepStrictEqual([...new Set(invalid.map(({ code }) => code))].sort(), Object.keys(DESIGN_CODES).sort());
   });
 
-  for (const { file, code, level, skipped, design } of invalid) {
+  for (const { file, code, level, skipped, skippedOpenings = 0, design } of invalid) {
     it(`${file}: reports exactly ${code}`, () => {
       const { ok, findings } = validateDesign(design);
       assert.deepStrictEqual(
@@ -50,6 +50,7 @@ describe("validateDesign", () => {
       assert.deepStrictEqual(leftOut, skipped);
       assert.strictEqual(scene.counts.rooms, design.rooms.length - skipped.length);
       assert.ok(scene.parts.every(({ entityId }) => !skipped.includes(entityId)));
+      assert.strictEqual(scene.openings.length, design.openings.length - skippedOpenings);
     });
   }
 
@@ -96,6 +97,7 @@ describe("canonical form", () => {
         site: design.site,
         rooms: [...design.rooms].reverse(),
         levels: [...design.levels].reverse(),
+        openings: [...design.openings].reverse(),
         walls: design.walls,
         meta: design.meta,
         schemaVersion: design.schemaVersion,

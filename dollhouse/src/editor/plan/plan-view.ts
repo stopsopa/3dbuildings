@@ -6,20 +6,24 @@
  * space moves the plan.
  */
 import type { Environment, Size } from "../../component/environment.ts";
-import { distance } from "../../core/geometry/plane.ts";
+import type { SceneDescription } from "../../core/build.ts";
+import { along, cross, directionOf, distance, leftOf, rightOf, subtract } from "../../core/geometry/plane.ts";
 import type { PlannedWall } from "../../core/geometry/walls.ts";
-import type { Design, Point } from "../../core/schema/types.ts";
+import type { Design, Opening, Point } from "../../core/schema/types.ts";
 import { svg } from "../../ui/dom.ts";
 import type { Selection } from "../model/selection.ts";
 import { endsOf } from "../model/selection.ts";
 import type { Snapped } from "../model/snap.ts";
 import type { Draft } from "../model/tools.ts";
 
+type PlacedInWall = SceneDescription["openings"][number];
+
 export type PlanContent = {
   design: Design;
   levelId: string;
   walls: readonly PlannedWall[];
-  /** rooms left out because of a building problem */
+  openings: readonly PlacedInWall[];
+  /** rooms and openings left out because of a building problem */
   broken: ReadonlySet<string>;
   selection: Selection | null;
   draft: Draft | null;
@@ -118,7 +122,80 @@ export function createPlanView(
     );
   }
 
-  function drawDraft({ points, closed }: Draft, halfWall: number): SVGElement[] {
+  /** symbol on the wall: gap, and what stands in it */
+  function drawOpening({ wall, placed }: PlacedInWall, selected: boolean): SVGElement {
+    const forward = directionOf(wall.from, wall.to);
+    const [start, end] = [placed.start, placed.end].map((at) => along(wall.from, forward, at)) as [Point, Point];
+    const half = wall.thickness / 2;
+    const side = rightOf(forward);
+    const corners = [
+      along(start, side, half),
+      along(end, side, half),
+      along(end, side, -half),
+      along(start, side, -half),
+    ];
+    const kind = placed.opening.type.split(".")[0];
+    const line = (from: Point, to: Point) => svg("line", { x1: from.x, y1: from.z, x2: to.x, y2: to.z });
+    const symbol: SVGElement[] = [];
+    if (kind === "window") {
+      symbol.push(line(start, end));
+    } else if (kind === "door") {
+      // hinge as seen from outside, door opens inwards
+      const out = placed.reversed ? leftOf(forward) : rightOf(forward);
+      const [first, last] = placed.reversed ? [end, start] : [start, end];
+      const [hinge, free] = placed.opening.params["hinges"] === "right" ? [last, first] : [first, last];
+      const width = placed.end - placed.start;
+      const open = along(hinge, out, -width);
+      const sweep = cross(subtract(free, hinge), subtract(open, hinge)) > 0 ? 1 : 0;
+      symbol.push(
+        line(hinge, open),
+        svg("path", { d: `M${free.x} ${free.z}A${width} ${width} 0 0 ${sweep} ${open.x} ${open.z}` }),
+      );
+    }
+    return svg(
+      "g",
+      {
+        class: `dh-opening dh-${kind}${selected ? " dh-selected" : ""}`,
+        "data-testid": `plan-opening:${placed.opening.id}`,
+      },
+      svg("polygon", { points: list(corners) }),
+      ...symbol,
+    );
+  }
+
+  /** opening which cannot be built, where it was meant to be */
+  function drawMisplaced(design: Design, { host, offset, width, id }: Opening): SVGElement[] {
+    const room = design.rooms.find((candidate) => candidate.id === host.roomId);
+    const ends = room ? endsOf(room, host.edgeId) : null;
+    if (!ends) {
+      return [];
+    }
+    const direction = directionOf(...ends);
+    const [from, to] = [along(ends[0], direction, offset), along(ends[0], direction, offset + width)];
+    return [
+      svg("line", {
+        class: "dh-misplaced",
+        "data-testid": `plan-opening:${id}`,
+        x1: from.x,
+        y1: from.z,
+        x2: to.x,
+        y2: to.z,
+      }),
+    ];
+  }
+
+  function drawDraft(draft: Draft, halfWall: number): SVGElement[] {
+    if (draft.kind === "opening") {
+      const { from, to, before, after } = draft;
+      const away = rightOf(directionOf(from, to));
+      const beside = (point: Point) => along(point, away, px(22));
+      return [
+        svg("line", { class: "dh-draft-opening", x1: from.x, y1: from.z, x2: to.x, y2: to.z }),
+        label(beside(from), meters(before), "dh-size"),
+        label(beside(to), meters(after), "dh-size"),
+      ];
+    }
+    const { points, closed } = draft;
     const sides = points.slice(closed ? 0 : 1).map((to, index): [Point, Point] => {
       const from = closed ? points[(index + points.length - 1) % points.length] : points[index];
       return [from as Point, to];
@@ -157,7 +234,7 @@ export function createPlanView(
     if (!content || size.width === 0 || size.height === 0) {
       return;
     }
-    const { design, levelId, walls, broken, selection, draft, halfWall, snapped } = content;
+    const { design, levelId, walls, openings, broken, selection, draft, halfWall, snapped } = content;
     const [width, height] = [px(size.width), px(size.height)];
     const [left, top] = [center.x - width / 2, center.z - height / 2];
     root.setAttribute("viewBox", `${left} ${top} ${width} ${height}`);
@@ -167,7 +244,7 @@ export function createPlanView(
       .filter(({ elevation }) => elevation < (level?.elevation ?? 0))
       .sort((a, b) => b.elevation - a.elevation)[0];
     const selected = rooms.find(({ id }) => id === selection?.roomId);
-    const edge = selected && selection?.kind !== "room" && selection ? endsOf(selected, selection.edgeId) : null;
+    const edge = selected && selection && "edgeId" in selection ? endsOf(selected, selection.edgeId) : null;
     root.replaceChildren(
       grid(left, top, width, height),
       ...walls
@@ -183,6 +260,14 @@ export function createPlanView(
       ...walls
         .filter((wall) => wall.level === levelId)
         .map(({ outline, kind }) => svg("polygon", { class: `dh-wall dh-${kind}`, points: list(outline) })),
+      ...openings
+        .filter(({ wall }) => wall.level === levelId)
+        .map((placed) =>
+          drawOpening(placed, selection?.kind === "opening" && selection.openingId === placed.placed.opening.id),
+        ),
+      ...design.openings
+        .filter(({ id, host }) => broken.has(id) && rooms.some((room) => room.id === host.roomId))
+        .flatMap((opening) => drawMisplaced(design, opening)),
       ...rooms.map(({ name, footprint }) =>
         label(
           {

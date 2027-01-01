@@ -24,6 +24,7 @@ import type { Manifest } from "../core/manifest.ts";
 import { canonicalizeDesign, stringifyDocument } from "../core/schema/canonical.ts";
 import type { Design, Finding, Level } from "../core/schema/types.ts";
 import { validateDesign } from "../core/schema/validate.ts";
+import { findEditor } from "../plugins/editor-registry.ts";
 import { createDollhouseProjects } from "../projects/projects.ts";
 import type { DollhouseSettings } from "../settings/settings.ts";
 import { hasEndpoint, validateSettings } from "../settings/settings.ts";
@@ -42,6 +43,7 @@ import { createInspector } from "./inspector.ts";
 import { emphasize } from "./emphasis.ts";
 import {
   addLevel,
+  deleteOpening,
   deleteRoom,
   duplicateRoom,
   levelBelow,
@@ -49,6 +51,7 @@ import {
   removeCorner,
   removeLevel,
   splitEdge,
+  updateOpening,
 } from "./model/commands.ts";
 import type { Selection } from "./model/selection.ts";
 import { endsOf, stillThere } from "./model/selection.ts";
@@ -87,7 +90,8 @@ export function readDesignText(text: string): { design: Design | null; findings:
   return { design: validated.ok ? validated.value : null, findings: validated.findings };
 }
 
-const idsOf = ({ levels, rooms }: Design) => [
+const idsOf = ({ levels, rooms, openings }: Design) => [
+  ...openings.map(({ id }) => id),
   ...levels.map(({ id }) => id),
   ...rooms.flatMap(({ id, footprint }) => [id, ...footprint.map((corner) => corner.id)]),
 ];
@@ -224,6 +228,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         design,
         levelId,
         walls: scene.walls,
+        openings: scene.openings,
         broken,
         selection,
         draft: tool.draft(),
@@ -240,7 +245,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       buttons.undo.disabled = !undo.canUndo();
       buttons.redo.disabled = !undo.canRedo();
       buttons.finish.hidden = tool.draft() === null;
-      buttons.duplicate.disabled = selection === null;
+      buttons.duplicate.disabled = selection === null || selection.kind === "opening";
       buttons.remove.disabled = selection === null || selection.kind === "wall";
       for (const [name, button] of Object.entries({
         ...toolButtons,
@@ -256,6 +261,11 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     }
 
     /** last input: turning the same picture into the same picture costs a frame for nothing */
+    const openingName = ({ openings }: Design): string => {
+      const openingId = selection?.kind === "opening" ? selection.openingId : null;
+      const opening = openings.find(({ id }) => id === openingId);
+      return opening ? `, ${(findEditor(opening.type)?.label ?? opening.type).toLowerCase()}` : "";
+    };
     let drawnHouse: unknown[] = [];
     function drawHouse(design: Design): void {
       const input = [scene, levelId, selection, wholeHouse];
@@ -266,7 +276,9 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       viewer.setScene(scene, emphasize(scene, design, levelId, selection, wholeHouse));
       const room = design.rooms.find(({ id }) => id === selection?.roomId);
       const floor = design.levels.find(({ id }) => id === levelId)?.name ?? "";
-      const chosen = room ? `${room.name || room.id}${selection?.kind === "wall" ? ", one wall" : ""}` : null;
+      const chosen = room
+        ? `${room.name || room.id}${selection?.kind === "wall" ? ", one wall" : openingName(design)}`
+        : null;
       caption.replaceChildren(h("strong", {}, floor), chosen ? ` – ${chosen}` : "");
     }
 
@@ -323,11 +335,16 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
             { "data-level": level, "data-code": name },
             level === "error" ? [path, message].filter(Boolean).join(": ") : message,
           );
-          const room = undo.current().rooms.find(({ id }) => id === entityId);
+          const opening = undo.current().openings.find(({ id }) => id === entityId);
+          const room = undo.current().rooms.find(({ id }) => id === (opening?.host.roomId ?? entityId));
           if (room) {
             item.addEventListener("click", () => {
               levelId = room.level;
-              select({ kind: "room", roomId: room.id });
+              select(
+                opening
+                  ? { kind: "opening", roomId: room.id, openingId: opening.id }
+                  : { kind: "room", roomId: room.id },
+              );
             });
           }
           return item;
@@ -380,7 +397,15 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         wantsPan: () => tool.wantsPan?.() ?? false,
         free: (held) => handle(() => (free = held)),
         nudge(by) {
-          if (selection) {
+          if (selection?.kind === "opening") {
+            const { openingId } = selection;
+            const opening = undo.current().openings.find(({ id }) => id === openingId);
+            if (opening) {
+              // right and down go away from the start of the wall
+              const offset = Math.max(0, opening.offset + by.x + by.z);
+              apply(updateOpening(undo.current(), openingId, { offset }), `nudge-${openingId}`);
+            }
+          } else if (selection) {
             apply(moveRoom(undo.current(), selection.roomId, by), `nudge-${selection.roomId}`);
           }
         },
@@ -418,7 +443,11 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       }),
       remove: button("selected-delete", "Delete", (source) => {
         const chosen = selection;
-        if (chosen?.kind === "corner") {
+        if (chosen?.kind === "opening") {
+          ui.confirm(source, "Delete this opening? The wall closes.", "Delete", () =>
+            apply(deleteOpening(undo.current(), chosen.openingId)),
+          );
+        } else if (chosen?.kind === "corner") {
           apply(removeCorner(undo.current(), chosen.roomId, chosen.edgeId));
         } else if (chosen) {
           const room = undo.current().rooms.find(({ id }) => id === chosen.roomId);
@@ -438,11 +467,17 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       select: button("tool-select", "Select", () => use("select")),
       rectangle: button("tool-rectangle", "Rectangle", () => use("rectangle")),
       polygon: button("tool-polygon", "Any shape", () => use("polygon")),
+      door: button("tool-door", "Door", () => use("door")),
+      window: button("tool-window", "Window", () => use("window")),
+      passage: button("tool-passage", "Passage", () => use("passage")),
     };
     const toolButtons = {
       select: toolWrapped.select.button,
       rectangle: toolWrapped.rectangle.button,
       polygon: toolWrapped.polygon.button,
+      door: toolWrapped.door.button,
+      window: toolWrapped.window.button,
+      passage: toolWrapped.passage.button,
     };
     const viewWrapped = {
       plan: button("view-plan", "Plan", () => setView("plan")),

@@ -39,11 +39,39 @@ export const EDITOR_HELP: HelpRegistry = {
     what: "Draws a room corner by corner. The outline is the middle of the walls.",
     how: "Click each corner, then click the first one again, double-click, or press Enter.",
   },
+  "tool-door": {
+    name: "Door",
+    what: "Puts a door into a wall.",
+    how: "Move along a wall and click. Distances to both corners are shown, the middle of the wall attracts.",
+  },
+  "tool-window": {
+    name: "Window",
+    what: "Puts a window into a wall.",
+    how: "Move along a wall and click. Put right beside another window the two become one.",
+  },
+  "tool-passage": {
+    name: "Passage",
+    what: "Opening without a door, for going from room to room.",
+    how: "Move along a wall and click.",
+  },
+  "opening-width": { name: "Width", what: "Width of the hole in the wall.", how: "Metres." },
+  "opening-height": { name: "Height", what: "Height of the hole in the wall.", how: "Metres, not above the wall." },
+  "opening-sill": { name: "Above floor", what: "Where the hole starts.", how: "Metres from the floor, 0 for doors." },
+  "opening-offset": {
+    name: "From the corner",
+    what: "Distance to the corner its wall starts at.",
+    how: "Metres. Easier: drag it along the wall on the plan.",
+  },
+  "wall-texture": {
+    name: "Outside look",
+    what: "Which of the three materials of the style is on this wall.",
+    how: "Main, second or accent. What they are is decided by the style.",
+  },
   "tool-finish": { name: "Finish", what: "Closes the outline you are drawing.", how: "Needs at least 3 corners." },
   "tool-cancel": { name: "Cancel", what: "Drops what is unfinished, or unselects.", how: "Click it or press Escape." },
   "selected-delete": {
     name: "Delete",
-    what: "Removes the selected room, or the selected corner.",
+    what: "Removes the selected room, opening or corner.",
     how: "Select something first, then click and confirm.",
   },
   "selected-duplicate": {

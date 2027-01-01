@@ -11,10 +11,14 @@
  * last, so a page served meanwhile does not break.
  */
 import * as esbuild from "esbuild";
+import { createHash } from "node:crypto";
+import { globSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { basename, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+
+import type { TextureFiles, Theme, ThemeIndex } from "../src/theme-api/theme.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -67,6 +71,41 @@ async function removeOthers(directory: string, keep: Set<string>): Promise<void>
       await rm(file, { force: true });
     }
   }
+}
+
+/** each theme is a file of its own with its textures beside it, a visitor gets only the one which is shown */
+async function buildThemes(publicDir: string): Promise<string[]> {
+  const source = join(ROOT, "src/themes");
+  const ids = globSync("*/theme.ts", { cwd: source })
+    .map((file) => dirname(file))
+    .sort();
+  const index: ThemeIndex = {};
+  const files: string[] = [];
+  for (const id of ids) {
+    const outdir = join(publicDir, "themes", id);
+    const { metafile } = await esbuild.build({
+      ...BROWSER,
+      entryPoints: { theme: `src/themes/${id}/theme.ts` },
+      outdir,
+    });
+    const script = Object.keys(metafile.outputs)[0] as string;
+    files.push(join(ROOT, script));
+    const { default: theme } = (await import(join(source, id, "theme.ts"))) as { default: Theme };
+    const textures: ThemeIndex[string]["textures"] = {};
+    for (const file of globSync("textures/*.webp", { cwd: join(source, id) }).sort()) {
+      const [name, map] = basename(file).split(".") as [string, keyof TextureFiles];
+      const content = await readFile(join(source, id, file));
+      const hash = createHash("sha256").update(content).digest("hex").slice(0, 8).toUpperCase();
+      const target = join(outdir, `${name}.${map}.${hash}.webp`);
+      await writeFile(target, content);
+      files.push(target);
+      textures[name] = { ...(textures[name] as TextureFiles), [map]: `${id}/${basename(target)}` };
+    }
+    index[id] = { label: theme.label, script: relative(join(publicDir, "themes"), join(ROOT, script)), textures };
+  }
+  const list = join(publicDir, "themes", "index.json");
+  await writeFile(list, `${JSON.stringify(index, null, 2)}\n`);
+  return [...files, list];
 }
 
 export async function build(dist: string = join(ROOT, "dist")): Promise<BuildResult> {
@@ -134,10 +173,13 @@ export async function build(dist: string = join(ROOT, "dist")): Promise<BuildRes
     `${JSON.stringify({ script: page["page.js"], styles: page["page.css"] }, null, 2)}\n`,
   );
 
+  const themeFiles = await buildThemes(publicDir);
+
   const outputs = [viewer, admin, loader, example, libBrowser, libNode].flatMap(({ metafile }) =>
     Object.entries(metafile.outputs),
   );
   const keep = new Set(outputs.map(([path]) => join(ROOT, path)));
+  themeFiles.forEach((file) => keep.add(file));
   keep.add(join(publicDir, "manifest.json"));
   keep.add(join(exampleDir, "manifest.json"));
   await Promise.all([publicDir, exampleDir, libDir].map((directory) => removeOthers(directory, keep)));

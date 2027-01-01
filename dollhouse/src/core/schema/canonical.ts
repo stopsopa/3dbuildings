@@ -4,6 +4,7 @@
  * Documents are compared only through it, never as raw JSON text.
  */
 import { ANGLE_GRID, snap } from "../tolerances.ts";
+import { configSchema } from "./schemas.ts";
 import type { Config, Design, WallSettings } from "./types.ts";
 
 /** locale independent, unlike localeCompare */
@@ -15,14 +16,17 @@ export function byId(a: { id: string }, b: { id: string }): number {
 }
 
 function isDefaultWall(wall: WallSettings): boolean {
-  return wall.kind === "full" && wall.height === undefined && wall.thickness === undefined;
+  return (
+    wall.kind === "full" && wall.height === undefined && wall.thickness === undefined && wall.texture === undefined
+  );
 }
 
-function canonicalWall({ kind, height, thickness }: WallSettings): WallSettings {
+function canonicalWall({ kind, height, thickness, texture }: WallSettings): WallSettings {
   return {
     kind,
     ...(height === undefined ? {} : { height: snap(height) }),
     ...(thickness === undefined ? {} : { thickness: snap(thickness) }),
+    ...(texture === undefined ? {} : { texture }),
   };
 }
 
@@ -55,40 +59,49 @@ export function canonicalizeDesign(design: Design): Design {
         }),
       ),
     })),
+    openings: [...design.openings].sort(byId).map((opening) => ({
+      id: opening.id,
+      host: { roomId: opening.host.roomId, edgeId: opening.host.edgeId },
+      offset: snap(opening.offset),
+      sill: snap(opening.sill),
+      width: snap(opening.width),
+      height: snap(opening.height),
+      type: opening.type,
+      frame: opening.frame,
+      pluginVersion: opening.pluginVersion,
+      params: Object.fromEntries(
+        Object.entries(opening.params)
+          .sort(([a], [b]) => (a < b ? -1 : 1))
+          .map(([name, value]) => [name, typeof value === "number" ? snap(value) : value]),
+      ),
+    })),
     site: { northDeg: snap(design.site.northDeg ?? 0, ANGLE_GRID) },
   };
 }
 
-/** config stays sparse: nothing is filled in, only order of keys and rounding */
+/** config stays sparse: nothing is filled in, only order of keys (as in the schema) and rounding */
 export function canonicalizeConfig(config: Config): Config {
-  const { view, limits, responsive, quality } = config;
-  const round = <T extends Record<string, number | undefined>>(source: T, keys: (keyof T)[]): T =>
-    Object.fromEntries(
-      keys.filter((key) => source[key] !== undefined).map((key) => [key, snap(source[key] as number, ANGLE_GRID)]),
-    ) as T;
-  const out: Config = { schemaVersion: config.schemaVersion };
-  if (view) {
-    out.view = round(view, ["azimuthDeg", "elevationDeg", "distance"]);
-  }
-  if (limits) {
-    out.limits = {
-      ...(limits.zoom ? { zoom: round(limits.zoom, ["min", "max"]) } : {}),
-      ...(limits.elevationDeg ? { elevationDeg: round(limits.elevationDeg, ["min", "max"]) } : {}),
-    };
-  }
-  if (responsive) {
-    out.responsive = {
-      ...(responsive.fit === undefined ? {} : { fit: responsive.fit }),
-      ...(responsive.padding === undefined ? {} : { padding: responsive.padding }),
-    };
-  }
-  if (quality) {
-    out.quality = {
-      ...(quality.tier === undefined ? {} : { tier: quality.tier }),
-      ...(quality.maxPixelRatio === undefined ? {} : { maxPixelRatio: quality.maxPixelRatio }),
-    };
-  }
-  return out;
+  const ordered = (value: unknown, schema: unknown): unknown => {
+    if (typeof value === "number") {
+      return snap(value, ANGLE_GRID);
+    }
+    const entries = entriesOf(schema);
+    if (!entries || typeof value !== "object" || value === null) {
+      return value;
+    }
+    const source = value as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.keys(entries)
+        .filter((key) => source[key] !== undefined)
+        .map((key) => [key, ordered(source[key], entries[key])]),
+    );
+  };
+  return ordered(config, configSchema) as Config;
+}
+
+function entriesOf(schema: unknown): Record<string, unknown> | undefined {
+  const { entries, wrapped } = schema as { entries?: Record<string, unknown>; wrapped?: unknown };
+  return entries ?? (wrapped === undefined ? undefined : entriesOf(wrapped));
 }
 
 /** text written to files and sent through the API */

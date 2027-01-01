@@ -1,6 +1,6 @@
 /*
- * Example projects: copied from tests/fixtures/examples into the projects directory, so nobody starts with a blank list.
- * Only keys of examples are ever touched.
+ * Default houses: examples and one house for each tour page. dollhouse/defaults is the snapshot, the app works on copies
+ * in the projects directory. Only keys of defaults are ever touched.
  */
 import { fileURLToPath } from "node:url";
 
@@ -8,7 +8,7 @@ import { FsStorage } from "../server/fs-storage.ts";
 import type { ProjectService } from "../server/project-service.ts";
 import { createProjectService } from "../server/project-service.ts";
 
-const EXAMPLES_DIR = fileURLToPath(new URL("../../tests/fixtures/examples/", import.meta.url));
+const DEFAULTS_DIR = fileURLToPath(new URL("../../defaults/", import.meta.url));
 
 async function sameContent(service: ProjectService, source: FsStorage, key: string): Promise<boolean> {
   for (const doc of ["design", "config"] as const) {
@@ -20,13 +20,20 @@ async function sameContent(service: ProjectService, source: FsStorage, key: stri
   return true;
 }
 
-/** missing examples are created, changed ones replaced (the changed version goes to trash). Returns touched keys */
-export async function restoreExamples(service: ProjectService): Promise<string[]> {
-  const source = new FsStorage(EXAMPLES_DIR);
-  const examples = await createProjectService(source).listProjects();
+/**
+ * Missing defaults are created, changed ones replaced (the changed version goes to trash). Returns touched keys.
+ * only: a single key. Throws when there is no such default
+ */
+export async function restoreDefaults(service: ProjectService, only?: string): Promise<string[]> {
+  const source = new FsStorage(DEFAULTS_DIR);
+  const defaults = await createProjectService(source).listProjects();
+  const wanted = defaults.filter(({ key }) => only === undefined || key === only);
+  if (wanted.length === 0) {
+    throw new Error(`there is no default house "${only}", known: ${defaults.map(({ key }) => key).join(", ")}`);
+  }
   const existing = new Set(await service.storage.listKeys());
   const touched: string[] = [];
-  for (const { key, name } of examples) {
+  for (const { key, name } of wanted) {
     if (existing.has(key)) {
       if (await sameContent(service, source, key)) {
         continue;
@@ -39,18 +46,9 @@ export async function restoreExamples(service: ProjectService): Promise<string[]
   return touched;
 }
 
-/** fresh copy of an example under another key. What was there goes to trash */
-export async function copyExample(service: ProjectService, from: string, key: string, name: string): Promise<void> {
-  const existing = await service.storage.listKeys();
-  if (existing.includes(key)) {
-    await service.deleteProject(key);
-  }
-  await service.duplicateProject(from, key, name, new FsStorage(EXAMPLES_DIR));
-}
-
 export async function seedWhenEmpty(service: ProjectService): Promise<void> {
   const keys = await service.storage.listKeys();
   if (keys.length === 0) {
-    await restoreExamples(service);
+    await restoreDefaults(service);
   }
 }

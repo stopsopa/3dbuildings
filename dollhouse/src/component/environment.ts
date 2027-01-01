@@ -16,6 +16,8 @@ export interface Environment {
   pixelRatio(): number;
   now(): number;
   deviceHints(): DeviceHints;
+  /** code of a theme */
+  importModule(url: string): Promise<unknown>;
 }
 
 export const browserEnvironment: Environment = {
@@ -48,6 +50,7 @@ export const browserEnvironment: Environment = {
   },
   pixelRatio: () => window.devicePixelRatio || 1,
   now: () => performance.now(),
+  importModule: (url) => import(url),
   deviceHints() {
     const device = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
     const ratio = window.devicePixelRatio || 1;

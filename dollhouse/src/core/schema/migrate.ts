@@ -18,6 +18,8 @@ const STEPS: ((design: Document) => Document)[] = [
       ? design["rooms"].map((room: unknown) => (isDocument(room) ? { ...room, walls: {} } : room))
       : design["rooms"],
   }),
+  // 1 -> 2: openings in walls
+  (design) => ({ ...design, openings: [] }),
 ];
 
 /** anything which is not an older design is returned as it is, validation speaks about it */

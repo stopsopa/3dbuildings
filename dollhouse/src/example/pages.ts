@@ -99,14 +99,14 @@ type TourPage = {
   /** bundles to load, and markup of the example */
   load: string;
   example: string;
-  /** own project of the page: copied from an example, can be reset */
-  project?: { key: string; from: string };
+  /** house of the page, one of dollhouse/defaults. Edits are saved, "Reset example" brings the default back */
+  project?: string;
 };
 
 const component = (tag: string, project: string, id = "tool") =>
   `<dollhouse-${tag} id="${id}" project-key="${project}" settings="${SETTINGS_URL}"></dollhouse-${tag}>`;
 
-const VIEWER_PROJECT = "example-family-house";
+const VIEWER_PROJECT = "tour-02";
 const EMBED = `<script type="module" src="${STATIC_BASE}/dollhouse.js" data-load="viewer"></script>
 <dollhouse-viewer project-key="${VIEWER_PROJECT}" settings="${SETTINGS_URL}"></dollhouse-viewer>`;
 
@@ -122,7 +122,7 @@ export const TOUR: Record<string, TourPage> = {
     ],
     judge:
       "Does turning follow your hand, is the house always completely visible at the start, is anything jumping while the frame changes size?",
-    limits: "Only walls for now: windows and materials come with stage 2, floors with stage 3, roofs with stage 4.",
+    limits: "No floors (stage 3) and no roofs (stage 4) yet, so you look into the rooms.",
     load: "viewer",
     example: `<div class="frame" data-testid="viewer-frame">${component("viewer", VIEWER_PROJECT)}</div>
         <h2>The code which put it here</h2>
@@ -161,10 +161,28 @@ export const TOUR: Record<string, TourPage> = {
     ],
     judge:
       "Does drawing feel natural, does snapping help or get in the way? Are the sizes shown the ones you need? Is the problem text understandable? Is it clear which part of the house you are changing?",
-    limits: "No doors and windows (stage 2), no ceilings and stairs between floors (stage 3).",
+    limits: "Doors and windows are on the next page, no ceilings and stairs between floors (stage 3).",
     load: "editor",
     example: `<div class="fill">${component("editor", "tour-05")}</div>`,
-    project: { key: "tour-05", from: "example-empty-plot" },
+    project: "tour-05",
+  },
+  "06": {
+    heading: "Doors and windows",
+    note: "Doors, windows and plain passages are put into walls. They belong to a wall, so they move with it. A wall between two rooms has each opening once, seen from both.",
+    tips: [
+      ["door", "Take Door (D), move along a wall and click. Watch the distances to both corners."],
+      ["window", "Put in a window (W), then drag it along the wall: the middle attracts."],
+      ["joined", "Put a second window right beside the first: they click together and share one post."],
+      ["passage", "Put a passage (Shift+D) into the wall between two rooms."],
+      ["params", "Select the door and give it its own colour, or more panels."],
+      ["texture", "Click an outside wall and change its look to Second: brick."],
+    ],
+    judge:
+      "Is placing quick enough? Do doors and windows look right, from outside and inside? Does the glass come alive when you turn the house?",
+    limits: "One door, one window and one style so far, more are made after the counting gate. No roof yet (stage 4).",
+    load: "editor",
+    example: `<div class="fill">${component("editor", "tour-06")}</div>`,
+    project: "tour-06",
   },
   "12": {
     heading: "Saving and history",
@@ -182,7 +200,21 @@ export const TOUR: Record<string, TourPage> = {
     limits: "There is no working together at the same time, only no silent overwriting.",
     load: "editor",
     example: `<div class="fill two">${component("editor", "tour-12")}${component("editor", "tour-12", "second")}</div>`,
-    project: { key: "tour-12", from: "example-cottage" },
+    project: "tour-12",
+  },
+  "13": {
+    heading: "Tuner: view and limits",
+    note: "The tuner decides how the house is presented. What you see in it is exactly what a visitor gets.",
+    tips: [
+      ["start", "Turn and zoom the house, then press Use current view as start."],
+      ["back", "Turn it away and press Go to start view (Home)."],
+      ["limits", "In Limits set the closest zoom, then try to come nearer."],
+    ],
+    judge: "Is it clear what belongs to the house and what to its presentation? Are the numbers understandable?",
+    limits: "Movement, light, glass and styles get their own tabs in stages 8 and 9.",
+    load: "tuner",
+    example: `<div class="fill">${component("tuner", "tour-13")}</div>`,
+    project: "tour-13",
   },
 };
 
@@ -208,7 +240,7 @@ export function tourPage(files: PageFiles, id: string): string | null {
       <span class="grow"></span>
       <nav id="tour-nav"${attribute("data-previous", neighbour(-1))}${attribute("data-next", neighbour(1))}${attribute(
         "data-project",
-        tour.project?.key,
+        tour.project,
       )}></nav>
       <a href="/" data-testid="link-projects">All projects</a>
     </header>

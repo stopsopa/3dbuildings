@@ -31,6 +31,25 @@ export const TUNER_HELP: HelpRegistry = {
     what: "How high the camera looks from: 0 = eye level, 90 = straight from above.",
     how: "Degrees, within the limits of the viewer.",
   },
+  "tuner-closest": {
+    name: "Set closest zoom here",
+    what: "Visitors cannot come nearer than you are now.",
+    how: "Zoom in as far as it still looks good, then click.",
+  },
+  "tuner-farthest": {
+    name: "Set farthest zoom here",
+    what: "Visitors cannot go farther away than you are now.",
+    how: "Zoom out, then click. To go beyond the present limit raise the number below first.",
+  },
+  "tuner-zoom-min": { name: "Closest", what: "Smallest distance allowed.", how: "1 = the house just fits." },
+  "tuner-zoom-max": { name: "Farthest", what: "Biggest distance allowed.", how: "1 = the house just fits." },
+  "tuner-low": { name: "Lowest eye", what: "How low a visitor may look from.", how: "Degrees, 0 = eye level." },
+  "tuner-high": { name: "Highest eye", what: "How high a visitor may look from.", how: "Degrees, 90 = from above." },
+  "tuner-limits-reset": {
+    name: "Back to inherited limits",
+    what: "Drops the limits of this house, those set for all houses count again.",
+    how: "Click it.",
+  },
   "tuner-distance": {
     name: "Distance",
     what: "How much of the picture the house fills: 1 = it just fits, smaller = closer.",

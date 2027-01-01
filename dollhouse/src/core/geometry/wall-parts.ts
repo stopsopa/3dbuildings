@@ -1,31 +1,213 @@
 /*
- * Planned wall -> solid part. Each wall is a closed body of its own, neighbours touch exactly.
+ * Planned wall with its openings -> one closed solid, and the elements standing in the openings.
+ *
+ * The wall is thought of as a grid: columns between all left and right ends of openings, rows between all heights.
+ * A cell inside of an opening is empty, all others are solid, and only faces between solid and empty are made. So there
+ * are no cuts of solids, no hidden faces, and neighbouring faces share their corners: no hairline gaps.
+ *
  * A face belongs to the room it looks into. What rises above the lower of two rooms is outside for that room.
  */
-import type { Part } from "../parts.ts";
-import { extrude } from "../parts.ts";
-import type { Level } from "../schema/types.ts";
-import type { PlannedWall } from "./walls.ts";
+import type { Params } from "../../plugin-api/index.ts";
+import { completeParams } from "../../plugin-api/index.ts";
+import { findRuntime, frameProfile } from "../../plugins/registry.ts";
+import type { SlotName } from "../../theme-api/slots.ts";
+import type { Part, Shape, Vec3 } from "../parts.ts";
+import { addFace, addFlat, assemble, box, emptyShape } from "../parts.ts";
+import type { Level, Point } from "../schema/types.ts";
+import { snap } from "../tolerances.ts";
+import type { PlacedOpening } from "./openings.ts";
+import { along, directionOf, distance, leftOf, rightOf } from "./plane.ts";
+import type { PlannedWall, Side } from "./walls.ts";
 
 export function wallLabel({ edges }: PlannedWall): string {
   return edges.map(({ roomId, edgeId }) => `${roomId}/${edgeId}`).join("+");
 }
 
-/** heightOf: height of a room above the floor of the level */
-export function buildWall(wall: PlannedWall, label: string, level: Level, heightOf: (roomId: string) => number): Part {
-  const heights = wall.heights.map((height) => level.elevation + height);
-  return extrude(
-    { entityId: wall.edges[0]?.roomId as string, kind: "wall", level: level.id, label },
-    wall.outline,
-    heights,
-    {
-      side(edge, band) {
-        const side = wall.sides[edge];
-        const room = side === "left" || side === "right" ? wall.rooms[side] : null;
-        const inside = room !== null && (wall.heights[band] as number) < heightOf(room);
-        return inside ? "interior.wall" : "wall.exterior.primary";
-      },
-      flat: "wall.cut",
+type Column = {
+  outline: Point[];
+  /** what each edge of the outline is. before / after = towards the neighbouring column */
+  edges: (Side | "before" | "after")[];
+  from: number;
+  to: number;
+};
+
+function columnsOf(wall: PlannedWall, cuts: readonly number[]): Column[] {
+  const { outline, sides, from, to, thickness } = wall;
+  const at = (index: number) => outline[index % outline.length] as Point;
+  const right = sides.indexOf("right");
+  const left = sides.indexOf("left");
+  const between = (first: number, last: number) => {
+    const points: Point[] = [];
+    for (let index = first; index % outline.length !== last % outline.length; index += 1) {
+      points.push(at(index));
+    }
+    return points;
+  };
+  // corners of the cap at the end of the wall, from its right to its left side, and back at the start
+  const endCap = between(right + 1, left);
+  const startCap = between(left + 1, right);
+  const direction = directionOf(from, to);
+  const [toRight, toLeft] = [rightOf(direction), leftOf(direction)];
+  const onSide = (cut: number, side: Point) => {
+    const point = along(along(from, direction, cut), side, thickness / 2);
+    return { x: snap(point.x), z: snap(point.z) };
+  };
+  return Array.from({ length: cuts.length + 1 }, (_, index) => {
+    const [before, after] = [cuts[index - 1], cuts[index]];
+    const start: [Point, Column["edges"][number]][] =
+      before === undefined
+        ? [...startCap.map((point): [Point, "end"] => [point, "end"]), [at(right), "right"]]
+        : [
+            [onSide(before, toLeft), "before"],
+            [onSide(before, toRight), "right"],
+          ];
+    const end: [Point, Column["edges"][number]][] =
+      after === undefined
+        ? [...endCap.map((point): [Point, "end"] => [point, "end"]), [at(left), "left"]]
+        : [
+            [onSide(after, toRight), "after"],
+            [onSide(after, toLeft), "left"],
+          ];
+    const all = [...start, ...end];
+    return {
+      outline: all.map(([point]) => point),
+      edges: all.map(([, edge]) => edge),
+      from: before ?? -Infinity,
+      to: after ?? Infinity,
+    };
+  });
+}
+
+const unique = (values: number[]) => [...new Set(values.map((value) => snap(value)))].sort((a, b) => a - b);
+
+/** heightOf: height of a room above the floor of the level. outside: surface of walls looking out */
+export function buildWall(
+  wall: PlannedWall,
+  openings: readonly PlacedOpening[],
+  label: string,
+  level: Level,
+  heightOf: (roomId: string) => number,
+  outside: SlotName,
+): Part {
+  const part: Part = {
+    entityId: wall.edges[0]?.roomId as string,
+    kind: "wall",
+    level: level.id,
+    label,
+    ...emptyShape(),
+  };
+  const columns = columnsOf(wall, unique(openings.flatMap(({ start, end }) => [start, end])));
+  const heights = unique([...wall.heights, ...openings.flatMap(({ bottom, top }) => [bottom, top])]);
+  const rows = heights.slice(1).map((top, index) => ({ bottom: heights[index] as number, top }));
+  const middleOf = (a: number, b: number) => (a + b) / 2;
+  const isSolid = (column: number, row: number): boolean => {
+    const [cell, band] = [columns[column], rows[row]];
+    if (!cell || !band) {
+      return false;
+    }
+    const height = middleOf(band.bottom, band.top);
+    const place = Number.isFinite(cell.from) && Number.isFinite(cell.to) ? middleOf(cell.from, cell.to) : null;
+    return !openings.some(
+      ({ start, end, bottom, top }) =>
+        place !== null && place > start && place < end && height > bottom && height < top,
+    );
+  };
+  const surface = (side: Side, bottom: number): SlotName => {
+    const room = side === "end" ? null : wall.rooms[side];
+    return room !== null && bottom < heightOf(room) ? "interior.wall" : outside;
+  };
+  /** inner sides of a hole look like the wall they are in */
+  const reveal: SlotName = wall.edges.length > 1 ? "interior.wall" : outside;
+
+  columns.forEach((column, index) => {
+    rows.forEach((row, height) => {
+      if (!isSolid(index, height)) {
+        return;
+      }
+      const [bottom, top] = [level.elevation + row.bottom, level.elevation + row.top];
+      column.outline.forEach((from, edge) => {
+        const to = column.outline[(edge + 1) % column.outline.length] as Point;
+        const kind = column.edges[edge] as Column["edges"][number];
+        const hidden = kind === "before" ? isSolid(index - 1, height) : kind === "after" && isSolid(index + 1, height);
+        if (hidden || distance(from, to) === 0) {
+          return;
+        }
+        const direction = directionOf(from, to);
+        // measured from the middle of the plan: bricks go on over several walls in one line
+        const [u1, u2] = [from, to].map(({ x, z }) => x * direction.x + z * direction.z) as [number, number];
+        addFace(
+          part,
+          kind === "before" || kind === "after" ? reveal : surface(kind, row.bottom),
+          [
+            [from.x, bottom, from.z],
+            [to.x, bottom, to.z],
+            [to.x, top, to.z],
+            [from.x, top, from.z],
+          ],
+          [rightOf(direction).x, 0, rightOf(direction).z],
+          [
+            [u1, bottom],
+            [u2, bottom],
+            [u2, top],
+            [u1, top],
+          ],
+        );
+      });
+      if (!isSolid(index, height + 1)) {
+        addFlat(part, height === rows.length - 1 ? "wall.cut" : reveal, column.outline, top, true);
+      }
+      if (!isSolid(index, height - 1)) {
+        addFlat(part, height === 0 ? "wall.cut" : reveal, column.outline, bottom, false);
+      }
+    });
+  });
+  return part;
+}
+
+/** what stands in for an element this installation does not have, or which cannot be built */
+const placeholder = (width: number, height: number): Shape[] => {
+  const MARGIN = 0.02;
+  const DEPTH = 0.05;
+  return [box("missing", [MARGIN, MARGIN, -DEPTH], [width - MARGIN, height - MARGIN, DEPTH])];
+};
+
+function shapesOf(placed: PlacedOpening, thickness: number): Shape[] {
+  const { opening, joined } = placed;
+  const { width, height } = opening;
+  const runtime = findRuntime(opening.type);
+  if (!runtime || runtime.kind === "frame") {
+    return placeholder(width, height);
+  }
+  const params = completeParams(runtime, opening.params as Params, opening.pluginVersion);
+  const space = { width, height, thickness, joined, frame: frameProfile(opening.frame) };
+  try {
+    const shapes = runtime.build(params, space);
+    const sound = shapes.every(({ positions }) => positions.every(Number.isFinite));
+    return sound ? shapes : placeholder(width, height);
+  } catch {
+    // one broken element must not take the house with it
+    return placeholder(width, height);
+  }
+}
+
+/** null = nothing stands in it (passage) */
+export function buildOpening(placed: PlacedOpening, wall: PlannedWall, level: Level): Part | null {
+  const shapes = shapesOf(placed, wall.thickness);
+  if (shapes.length === 0) {
+    return null;
+  }
+  const { opening, start, end, bottom, reversed } = placed;
+  const forward = directionOf(wall.from, wall.to);
+  // local x runs along the host edge, its outside is on the right of it
+  const direction = reversed ? { x: -forward.x, z: -forward.z } : forward;
+  const out = rightOf(direction);
+  const origin = along(wall.from, forward, reversed ? end : start);
+  const turn = ([x, y, z]: Vec3): Vec3 => [x * direction.x + z * out.x, y, x * direction.z + z * out.z];
+  return assemble({ entityId: opening.id, kind: "opening", level: level.id, label: opening.id }, shapes, {
+    direction: turn,
+    point(local) {
+      const [x, y, z] = turn(local);
+      return [origin.x + x, level.elevation + bottom + y, origin.z + z];
     },
-  );
+  });
 }
