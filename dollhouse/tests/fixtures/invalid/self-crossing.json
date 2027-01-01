@@ -1,0 +1,79 @@
+{
+  "code": "self-crossing",
+  "level": "problem",
+  "skipped": [
+    "knot"
+  ],
+  "design": {
+    "schemaVersion": 1,
+    "levels": [
+      {
+        "id": "l1",
+        "name": "Ground",
+        "elevation": 0,
+        "height": 2.5
+      }
+    ],
+    "rooms": [
+      {
+        "id": "good",
+        "level": "l1",
+        "footprint": [
+          {
+            "id": "a1",
+            "x": 0,
+            "z": 0
+          },
+          {
+            "id": "a2",
+            "x": 0,
+            "z": 3
+          },
+          {
+            "id": "a3",
+            "x": 4,
+            "z": 3
+          },
+          {
+            "id": "a4",
+            "x": 4,
+            "z": 0
+          }
+        ],
+        "walls": {}
+      },
+      {
+        "id": "knot",
+        "level": "l1",
+        "footprint": [
+          {
+            "id": "b1",
+            "x": 9,
+            "z": 0
+          },
+          {
+            "id": "b2",
+            "x": 9,
+            "z": 4
+          },
+          {
+            "id": "b3",
+            "x": 13,
+            "z": 4
+          },
+          {
+            "id": "b4",
+            "x": 8,
+            "z": 2
+          },
+          {
+            "id": "b5",
+            "x": 13,
+            "z": 0
+          }
+        ],
+        "walls": {}
+      }
+    ]
+  }
+}

@@ -94,3 +94,10 @@
     --gcp-css-field-gap: 0px;
   }
 }
+
+.dh-projects .dh-notes {
+  max-height: 200px;
+  margin: 0 0 16px;
+  padding-left: 20px;
+  overflow: auto;
+}

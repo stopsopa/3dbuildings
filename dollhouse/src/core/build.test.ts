@@ -7,13 +7,13 @@ import { allHouses } from "../../tests/helpers/fixtures.ts";
 import { APPROVED_PICTURES, makePictures, reportFile } from "../../tests/helpers/golden.ts";
 import { checkScene } from "../../tools/check-scene.ts";
 import { describeScene } from "../../tools/describe-scene.ts";
-import { triangleArea, trianglesOf, volumeOf } from "../../tools/mesh.ts";
 import { decodePng, differenceOf } from "../../tools/png.ts";
 import { randomHouse } from "../../tools/random-house.ts";
 import type { SceneDescription } from "./build.ts";
 import { buildScene } from "./build.ts";
 import type { Part } from "./parts.ts";
 import type { Design } from "./schema/index.ts";
+import { emptyDesign } from "./schema/index.ts";
 
 const SEEDS = Number(process.env["DOLLHOUSE_FUZZ_SEEDS"] ?? 25);
 /** seeds which once failed, checked in every run */
@@ -23,8 +23,7 @@ const REMEMBERED_SEEDS: number[] = [];
 const PICTURE_TOLERANCE = 0.001;
 
 const box: Design = {
-  schemaVersion: 0,
-  meta: {},
+  ...emptyDesign(),
   levels: [{ id: "l", name: "Ground", elevation: 0, height: 2.5 }],
   rooms: [
     {
@@ -36,22 +35,10 @@ const box: Design = {
         { id: "c", x: 4, z: 5 },
         { id: "d", x: 4, z: 0 },
       ],
+      walls: {},
     },
   ],
-  site: { northDeg: 0 },
 };
-
-describe("buildScene: exact numbers of a 4 x 5 x 2.5 m box", () => {
-  const scene = buildScene(box);
-  const triangles = trianglesOf(scene.parts[0] as Part);
-
-  it("volume, surface, bounds", () => {
-    assert.ok(Math.abs(volumeOf(triangles) - 50) < 1e-9);
-    const area = triangles.reduce((sum, triangle) => sum + triangleArea(triangle), 0);
-    assert.ok(Math.abs(area - (2 * 20 + 2 * 10 + 2 * 12.5)) < 1e-9);
-    assert.deepStrictEqual(scene.bounds, { min: [0, 0, 0], max: [4, 2.5, 5] });
-  });
-});
 
 describe("houses", () => {
   for (const { key, design } of allHouses()) {
@@ -99,14 +86,48 @@ describe("determinism", () => {
 });
 
 describe(`random houses (${SEEDS})`, () => {
-  it("are built without complaints", () => {
-    for (const seed of [...REMEMBERED_SEEDS, ...Array.from({ length: SEEDS }, (_, index) => index + 1)]) {
+  const seeds = [...REMEMBERED_SEEDS, ...Array.from({ length: SEEDS }, (_, index) => index + 1)];
+
+  it("are built completely and without complaints", () => {
+    for (const seed of seeds) {
       const design = randomHouse(seed);
       const scene = buildScene(design);
       assert.deepStrictEqual(scene.problems, [], `seed ${seed}`);
-      assert.strictEqual(scene.parts.length, design.rooms.length, `seed ${seed}`);
+      assert.strictEqual(scene.counts.rooms, design.rooms.length, `seed ${seed}`);
       assert.deepStrictEqual(checkScene(scene, design), [], `seed ${seed}`);
     }
+  });
+
+  it("corners about 1 mm apart: what has a problem is named, the rest is sound", () => {
+    for (const seed of seeds) {
+      const design = randomHouse(seed, true);
+      const scene = buildScene(design);
+      const leftOut = new Set(scene.problems.map(({ entityId }) => entityId));
+      assert.strictEqual(scene.counts.rooms + leftOut.size, design.rooms.length, `seed ${seed}`);
+      assert.deepStrictEqual(checkScene(scene, design), [], `seed ${seed}`);
+    }
+  });
+
+  it("order of rooms and levels in the file means nothing", () => {
+    for (const seed of seeds.slice(0, 25)) {
+      const design = randomHouse(seed, true);
+      const shuffled = { ...design, rooms: [...design.rooms].reverse(), levels: [...design.levels].reverse() };
+      assert.strictEqual(describeScene(buildScene(shuffled)), describeScene(buildScene(design)), `seed ${seed}`);
+    }
+  });
+});
+
+describe("speed", () => {
+  it("typical house is built within one frame, so dragging a corner needs no partial rebuild", () => {
+    const FRAME_MS = 16;
+    const { design } = allHouses().find(({ key }) => key === "example-family-house") as { design: Design };
+    const times = Array.from({ length: 30 }, () => {
+      const start = performance.now();
+      buildScene(design);
+      return performance.now() - start;
+    });
+    // the fastest: the others were disturbed by tests running beside
+    assert.ok(Math.min(...times) < FRAME_MS, `${Math.min(...times).toFixed(1)} ms`);
   });
 });
 
@@ -132,7 +153,7 @@ describe("checkScene catches broken scenes", () => {
     );
     assert.match(
       broken((part) => {
-        part.slot = "missing";
+        (part.groups[0] as Part["groups"][number]).slot = "missing";
       }),
       /no known slot/,
     );
@@ -151,14 +172,8 @@ describe("checkScene catches broken scenes", () => {
   });
 
   it("sees overlapping solids", () => {
-    const twice: Design = structuredClone(box);
-    twice.rooms.push({
-      id: "r2",
-      level: "l",
-      footprint: box.rooms[0]?.footprint.map(({ id, x, z }) => ({ id: `${id}2`, x: x + 1, z })) ?? [],
-    });
     const part = buildScene(box).parts[0] as Part;
-    const scene = { ...buildScene(box), parts: [part, { ...part, entityId: "r2" }] };
-    assert.match(checkScene(scene, twice).join("\n"), /overlap by 15/);
+    const scene = { ...buildScene(box), parts: [part, { ...part, label: "again" }] };
+    assert.match(checkScene(scene, box).join("\n"), /overlap by 1\.5/);
   });
 });

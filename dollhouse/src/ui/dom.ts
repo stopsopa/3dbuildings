@@ -21,6 +21,18 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+/** the same for drawings */
+export function svg(tag: string, attributes: Attributes = {}, ...children: Child[]): SVGElement {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (value !== false && value !== null && value !== undefined) {
+      el.setAttribute(name, value === true ? "" : String(value));
+    }
+  }
+  el.append(...children.filter((child): child is Node | string => child instanceof Node || typeof child === "string"));
+  return el;
+}
+
 /** source: the element the popover is placed next to */
 export function openPopover(el: HTMLElement, source?: HTMLElement): void {
   if (!el.matches(":popover-open")) {

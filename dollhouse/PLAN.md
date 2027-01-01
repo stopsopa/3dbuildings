@@ -79,7 +79,7 @@ dollhouse/            # everything of this component lives here, repo root stays
                      # every other test sits beside the code it tests (*.test.ts)
 ```
 
-Runtime dependencies (all bundled, none at runtime from CDN): `three` (exact version pinned), `three-mesh-bvh` (fast raycast: picking, icon occlusion), `polygon-clipping` (2D booleans — does all cutting, see "Geometry core"), `valibot` (schema validation). Server side only: `express`. No UI framework.
+Runtime dependencies (all bundled, none at runtime from CDN): `three` (exact version pinned), `three-mesh-bvh` (fast raycast: picking, icon occlusion), `polygon-clipping` (2D booleans — does all cutting, see "Geometry core"), `earcut` (triangles of flat shapes, and overlap of outlines: `polygon-clipping` throws on shapes which almost touch), `valibot` (schema validation). Server side only: `express`. No UI framework.
 
 Development only: `typescript` (type check), `esbuild` (bundle), `prettier`, `@playwright/test`, `happy-dom` (component tests), an image library for resize/webp and a GLB editing library (used only by `scripts/asset.ts`, see "Asset delivery → Supply of textures and models").
 
@@ -865,7 +865,7 @@ Building a house is split in two, because two very different kinds of work were 
 | where | `core/build.ts`, used by viewer, editor, tuner, tests | viewer only (`viewer/dress/`) |
 | input | `design.json` | stage 1 result + selected theme + render backend |
 | does | all geometry of this plan: walls, openings, roofs, slabs, stairs, procedural plugins and theme builders (all returning plain parts) | turns names into real things: slot name → theme material and textures, model reference → loaded GLB, theme element variants, decorators |
-| output | **scene description**: list of parts, each = entity id, kind, level, geometry (positions, normals, UVs), **slot name** (`wall.exterior.primary`), or a **model reference** (plugin id + params + footprint box) where a GLB belongs | drawable three.js scene, merged by material, instanced |
+| output | **scene description**: list of parts, each = entity id, kind, level, geometry (positions, normals, UVs), **slot names** with the run of triangles each covers (`wall.exterior.primary`, a wall shows several), or a **model reference** (plugin id + params + footprint box) where a GLB belongs | drawable three.js scene, merged by material, instanced |
 | nature | pure, synchronous, deterministic, no network, no GPU, no DOM — same result in node and browser | asynchronous, progressive: house appears at once with plain slot colours, textures and models arrive and swap in |
 | tested by | everything in "Verification": exact cases, invariants, fuzz, scene reports, software-rendered pictures | null render backend + fake loader (records which materials/models were requested, in which order, and what is shown before they arrive); real loading only in Playwright |
 
@@ -1622,7 +1622,7 @@ Before any work is multiplied — more catalogue elements, product themes, by su
   - `tip` — "try this": numbered things to do with the example below;
   - `important` — what to check and judge (this is what approval is about);
   - `warning` — known limits of what is shown.
-- **Live example below** — real components (`<dollhouse-viewer>`, `<dollhouse-editor>`, `<dollhouse-tuner>`) on a prepared tour project, mounted exactly as a host page would mount them; the embed code used is shown on the page.
+- **Live example below** — real components (`<dollhouse-viewer>`, `<dollhouse-editor>`, `<dollhouse-tuner>`) on a prepared tour project, mounted exactly as a host page would mount them; the embed code used is shown on the page (every code snippet on any page = read-only `<ace-editor>`, never a plain `<pre>`).
 - **Things-to-try list** ticks itself when the component reports the action (rotated, zoomed, door placed, saved…) → user sees what is still untried. Ticks live in page memory only.
 - **Navigation**: "Previous" / "Next" buttons (`data-testid`, keybindings via `keys-opus56`, shown with `key-span-tooltip-vanilla`), progress "page 7 of 21", page id visible (`tour-07`) so feedback can name the page.
 - **"Reset example"** button (popconfirm) — restores that page's tour project from fixture through the API, so experimenting never breaks the tour.
@@ -1695,7 +1695,7 @@ Parallel tracks available in most stages: **G** geometry (`core/`), **E** editor
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | **Rooms and walls** | stable ids, wall graph, shared-wall rules, corner joins, wall pieces | editor shell (layout, command stack, undo, tool framework, help + keybinding infrastructure), draw/edit room tools | framing, responsive, render on demand, quality tiers, merge by material | full HTTP contract, `ETag`, assets, history, settings validation complete | two rooms sharing a wall drawn by mouse, saved, shown in viewer; fuzz on random room layouts green |
 | 2 | **Openings + looks** | opening bays, plugin contract, slot registry, `generic` theme materials, glass | door/window tools, auto inspector forms from plugin schemas | materials, glass shine, basic lighting; T: view + limits tabs | plugin/theme chunk loading | house with doors and windows, textured, glass reacting to angle |
-| 3 | **Levels** | slabs, multi-level walls, stairs, railings, stairwell holes | level switcher, stairs/railing tools | level peel + stepper; T: interior tab | – | two-storey house, peel works, stairs connect levels |
+| 3 | **Levels** (adding, removing and naming floors, and the preview following the edited floor, came with stage 1) | slabs, multi-level walls, stairs, railings, stairwell holes | level switcher, stairs/railing tools | level peel + stepper; T: interior tab | – | two-storey house, peel works, stairs connect levels |
 | 4 | **Roofs** | four roof types, groups, flat-surface cuts, chimneys, roof windows, porches, conservatories | roof tools, "roof over rooms", custom planes with gap marks | shadows, sloped glass | – | L-shaped house with composed roof, chimney, roof window; all cut fixtures green |
 | 5 | **Site** | ground, fences, props, vehicles with colours, ghost neighbour, base slab | site tools, prop catalog | instancing, ghost fade | GLB asset pipeline | house in a garden with car, within budget |
 | 6 | **Interior** | finishes, wallpapers, furniture set, wall-mounted items, figures, cats | furniture catalog, snapping, finish pickers | interior drawn through glass / when peeled | wallpaper/picture uploads | furnished typical house within budget on low tier |

@@ -2,10 +2,10 @@
   "code": "rooms-overlap",
   "level": "problem",
   "skipped": [
-    "clash"
+    "pushed-in"
   ],
   "design": {
-    "schemaVersion": 0,
+    "schemaVersion": 1,
     "levels": [
       {
         "id": "l1",
@@ -39,10 +39,11 @@
             "x": 4,
             "z": 0
           }
-        ]
+        ],
+        "walls": {}
       },
       {
-        "id": "clash",
+        "id": "pushed-in",
         "level": "l1",
         "footprint": [
           {
@@ -65,7 +66,8 @@
             "x": 6,
             "z": 1
           }
-        ]
+        ],
+        "walls": {}
       }
     ]
   }

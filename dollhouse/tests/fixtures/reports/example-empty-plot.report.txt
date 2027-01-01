@@ -1,1 +1,1 @@
-TOTAL entities 0 | triangles 0 | draw groups 0 | area 0.00 m2 | volume 0.00 m3
+TOTAL levels 0 | rooms 0 | parts 0 | triangles 0 | draw groups 0 | area 0.00 m2 | volume 0.00 m3

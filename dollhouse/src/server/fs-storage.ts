@@ -5,7 +5,10 @@
  *   <dir>/.trash/<key>-<time>/     deleted projects, kept 30 days
  *
  * Every file is replaced atomically (temporary file + rename). Revision = hash of the content.
- * History of earlier saves (.dollhouse/history) arrives in stage 1.
+ *
+ * Working files, not part of the product:
+ *   <key>/.dollhouse/history/<document>/<time>_<revision>[_<name>].json    earlier versions, thinned by time
+ *   <key>/.dollhouse/trash/<time>/<path>                                   deleted assets
  */
 import { createHash, randomUUID } from "node:crypto";
 import { accessSync, constants, mkdirSync } from "node:fs";
@@ -13,7 +16,15 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import { dirname, join, resolve } from "node:path";
 
 import { PROJECT_KEY_PATTERN } from "../core/manifest.ts";
-import type { AssetInfo, DocumentName, DollhouseStorage, StoredAsset, StoredDocument } from "./storage.ts";
+import { versionsToDrop } from "./history.ts";
+import type {
+  AssetInfo,
+  DocumentName,
+  DollhouseStorage,
+  HistoryEntry,
+  StoredAsset,
+  StoredDocument,
+} from "./storage.ts";
 import { assetType, KeyTakenError, NoProjectError, RevisionConflictError, StorageError } from "./storage.ts";
 
 const FILES: Record<DocumentName, string> = {
@@ -23,6 +34,8 @@ const FILES: Record<DocumentName, string> = {
   events: "events.ts",
 };
 
+const WORKING = ".dollhouse";
+const HISTORY_ID = /^(design|config)\/(\d+)_[0-9a-f]{16}(?:_([\w-]+))?$/;
 const TRASH = ".trash";
 const TRASH_DAYS = 30;
 
@@ -47,9 +60,11 @@ async function orNull<T>(work: Promise<T>): Promise<T | null> {
 
 export class FsStorage implements DollhouseStorage {
   readonly root: string;
+  readonly #now: () => number;
 
   /** fails at start, not at the first request, when the directory cannot be used */
-  constructor(directory: string | undefined) {
+  constructor(directory: string | undefined, now: () => number = Date.now) {
+    this.#now = now;
     if (!directory) {
       throw new Error("FsStorage: DOLLHOUSE_PROJECTS_DIR is not set");
     }
@@ -108,6 +123,9 @@ export class FsStorage implements DollhouseStorage {
         throw new RevisionConflictError(doc);
       }
     }
+    if (doc === "design" || doc === "config") {
+      await this.#remember(key, doc, body);
+    }
     await this.#replace(this.#path(key, FILES[doc]), body);
     return { revision: contentRevision(body) };
   }
@@ -155,7 +173,85 @@ export class FsStorage implements DollhouseStorage {
 
   async deleteAsset(key: string, path: string): Promise<void> {
     assetType(path);
-    await rm(this.#path(key, "assets", path), { force: true });
+    const kept = this.#path(key, WORKING, "trash", String(this.#now()), path);
+    await mkdir(dirname(kept), { recursive: true });
+    await orNull(rename(this.#path(key, "assets", path), kept));
+  }
+
+  async listHistory(key: string): Promise<HistoryEntry[]> {
+    await this.#requireProject(key);
+    const lists = await Promise.all((["design", "config"] as const).map((doc) => this.#versions(key, doc)));
+    return lists
+      .flat()
+      .sort((a, b) => b.at - a.at)
+      .map(({ id, doc, at, size, name }) => ({
+        id,
+        document: doc,
+        at: new Date(at).toISOString(),
+        size,
+        ...(name === undefined ? {} : { name }),
+      }));
+  }
+
+  async readHistory(key: string, id: string): Promise<StoredDocument | null> {
+    if (!HISTORY_ID.test(id)) {
+      return null;
+    }
+    const body = await orNull(readFile(this.#path(key, WORKING, "history", `${id}.json`), "utf8"));
+    return body === null ? null : { body, revision: contentRevision(body) };
+  }
+
+  async createCheckpoint(key: string, name: string): Promise<HistoryEntry[]> {
+    await this.#requireProject(key);
+    const label = Buffer.from(name, "utf8").toString("base64url");
+    const made: string[] = [];
+    for (const doc of ["design", "config"] as const) {
+      const current = await this.readDocument(key, doc);
+      if (current) {
+        const id = `${doc}/${this.#now()}_${current.revision}_${label}`;
+        await this.#replace(this.#path(key, WORKING, "history", `${id}.json`), current.body);
+        made.push(id);
+      }
+    }
+    const all = await this.listHistory(key);
+    return all.filter(({ id }) => made.includes(id));
+  }
+
+  /** puts the version which is about to be replaced aside */
+  async #remember(key: string, doc: "design" | "config", next: string): Promise<void> {
+    const file = this.#path(key, FILES[doc]);
+    const body = await orNull(readFile(file, "utf8"));
+    if (body === null || body === next) {
+      return;
+    }
+    const { mtimeMs } = await stat(file);
+    const at = Math.floor(Math.min(mtimeMs, this.#now()));
+    await this.#replace(this.#path(key, WORKING, "history", doc, `${at}_${contentRevision(body)}.json`), body);
+    const versions = await this.#versions(key, doc);
+    for (const { id } of versionsToDrop(
+      versions.map((version) => ({ ...version, named: version.name !== undefined })),
+      this.#now(),
+    )) {
+      await rm(this.#path(key, WORKING, "history", `${id}.json`), { force: true });
+    }
+  }
+
+  async #versions(key: string, doc: "design" | "config") {
+    const directory = this.#path(key, WORKING, "history", doc);
+    const names = (await orNull(readdir(directory))) ?? [];
+    const versions = await Promise.all(
+      names.map(async (file) => {
+        const id = `${doc}/${file.replace(/\.json$/, "")}`;
+        const [, , at, label] = HISTORY_ID.exec(id) ?? [];
+        const info = at === undefined ? null : await orNull(stat(join(directory, file)));
+        if (!info) {
+          return [];
+        }
+        const name = label === undefined ? undefined : Buffer.from(label, "base64url").toString("utf8");
+        return [{ id, doc, at: Number(at), size: info.size, name }];
+      }),
+    );
+    return versions.flat();
   }
 
   #path(key: string, ...rest: string[]): string {

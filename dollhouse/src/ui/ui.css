@@ -23,6 +23,11 @@
     box-sizing: border-box;
   }
 
+  /* button styles set display, which would win over the attribute */
+  [hidden] {
+    display: none !important;
+  }
+
   .dh-workspace.dh-projects {
     overflow: auto;
   }
@@ -47,6 +52,15 @@
     &[data-state="conflict"] {
       color: #b3261e;
     }
+  }
+
+  .dh-notice:not(:empty) {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 4px 16px;
+    background: #fef7e0;
+    border-bottom: 1px solid #f9ab00;
   }
 
   .dh-actions {

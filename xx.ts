@@ -65,6 +65,9 @@ type Ctx = {
   configDir: string;
 };
 
+// every command below switches NODE_OPTIONS off: auto attach of the IDE puts its debugger there, which floods the output.
+// To debug, run the pnpm script directly
+
 export default (setup: Commands, ctx: Ctx): Commands => {
   return {
     help: {
@@ -88,6 +91,7 @@ EEE
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm run dev
 `,
       description: `build, start the example app, build again on every save, print addresses`,
@@ -97,6 +101,7 @@ pnpm run dev
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm run build
 `,
       description: `build all bundles into dist/ and print the size table`,
@@ -106,6 +111,7 @@ pnpm run build
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 if [[ "\${1}" = "watch" ]]; then
   pnpm run type:watch
 else
@@ -119,6 +125,7 @@ fi
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm test "\${@}"
 `,
       description: `node tests. Argument: part of a path of test files`,
@@ -128,6 +135,7 @@ pnpm test "\${@}"
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm run test:full src/plugins
 `,
       description: `conformance tests of all plugins`,
@@ -137,6 +145,7 @@ pnpm run test:full src/plugins
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 if [[ -z "\${1}" ]]; then
   echo "xx test:plugin error: give an id, like door.panel"
   exit 1
@@ -150,6 +159,7 @@ pnpm run test:full "src/plugins/\${1/.//}/"
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm run test:full src/themes
 `,
       description: `conformance tests of all themes`,
@@ -159,6 +169,7 @@ pnpm run test:full src/themes
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 if [[ -z "\${1}" ]]; then
   echo "xx test:theme error: give an id, like generic"
   exit 1
@@ -172,6 +183,7 @@ pnpm run test:full "src/themes/\${1}/"
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm run test:deep
 `,
       description: `node tests with very many random houses, slow`,
@@ -181,6 +193,7 @@ pnpm run test:deep
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm run verify
 `,
       description: `the gate: types, format, all tests, build. Nothing is done until it is green`,
@@ -190,6 +203,7 @@ pnpm run verify
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm run catalogue
 `,
       description: `all planned elements and themes: done or missing`,
@@ -199,6 +213,7 @@ pnpm run catalogue
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm run renders
 `,
       description: `draw pictures of all fixtures without a browser into tests/__renders__`,
@@ -208,6 +223,7 @@ pnpm run renders
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm run e2e --headed "\${@}"
 `,
       description: `Playwright in a visible browser, slowed down. Argument: name of a test, like tour-02`,
@@ -217,6 +233,7 @@ pnpm run e2e --headed "\${@}"
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm run e2e "\${@}"
 `,
       description: `Playwright in the Docker container, as in CI. Arguments: --native = without container, name of a test`,
@@ -226,6 +243,7 @@ pnpm run e2e "\${@}"
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm run e2e --report
 `,
       description: `open the report of the last Playwright run`,
@@ -235,6 +253,7 @@ pnpm run e2e --report
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm run e2e --update-shots
 `,
       description: `approve e2e pictures again, in the Docker container`,
@@ -244,6 +263,7 @@ pnpm run e2e --update-shots
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm run golden:update
 `,
       description: `approve scene reports and rendered pictures again`,
@@ -253,6 +273,7 @@ pnpm run golden:update
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm run examples:update
 `,
       description: `write example projects again from scripts/examples.ts`,
@@ -262,6 +283,7 @@ pnpm run examples:update
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm run style:check
 `,
       description: `is everything formatted`,
@@ -271,6 +293,7 @@ pnpm run style:check
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm run style:fix
 `,
       description: `format everything`,
@@ -280,6 +303,7 @@ pnpm run style:fix
       command: `
 set -e
 cd "${ctx.configDir}"
+export NODE_OPTIONS=""
 pnpm run style:list
 `,
       description: `files which are not formatted`,

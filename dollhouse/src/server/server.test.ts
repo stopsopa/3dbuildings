@@ -81,7 +81,7 @@ describe("client - middleware - storage", () => {
 
   it("structure errors are refused with findings, building problems are saved", async () => {
     const client = createClient(server.settings);
-    await assert.rejects(client.writeDesign("oak-lane", { schemaVersion: 0 }), (error: unknown) => {
+    await assert.rejects(client.writeDesign("oak-lane", { schemaVersion: 1 }), (error: unknown) => {
       failsWith(422, "bad-document")(error);
       assert.ok(Array.isArray((error as { details: { findings: unknown[] } }).details.findings));
       return true;
@@ -91,6 +91,7 @@ describe("client - middleware - storage", () => {
     awkward.rooms.push({
       id: "twin",
       level: first?.level ?? "",
+      walls: {},
       footprint: first?.footprint.map((vertex) => ({ ...vertex, id: `twin-${vertex.id}` })) ?? [],
     });
     await client.writeDesign("oak-lane", awkward);
@@ -177,6 +178,87 @@ describe("client - middleware - storage", () => {
     assert.match(asset.headers.get("Content-Security-Policy") ?? "", /sandbox/);
     const outside = await send("/projects/oak-lane/assets/..%2Fdesign.json");
     assert.strictEqual(outside.status, 422);
+  });
+
+  it("history: earlier versions are listed, read and never served to visitors", async () => {
+    const client = createClient(server.settings);
+    await client.createProject("with-history", "History");
+    await client.writeDesign("with-history", house);
+    await client.createCheckpoint("with-history", "before extension");
+    const entries = await client.listHistory("with-history");
+    assert.deepStrictEqual(
+      entries.map(({ document, name }) => [document, name]),
+      [
+        ["design", "before extension"],
+        ["design", undefined],
+      ],
+    );
+    const old = await client.readHistory("with-history", entries[1]?.id ?? "");
+    assert.deepStrictEqual((old as { rooms: unknown[] }).rooms, []);
+    await assert.rejects(client.createCheckpoint("with-history", " "), failsWith(422, "bad-name"));
+    await assert.rejects(client.readHistory("with-history", "design/unknown"), failsWith(404, "no-document"));
+  });
+
+  it("isChanged: notices a save from elsewhere", async () => {
+    const client = createClient(server.settings);
+    const { revision } = await client.readDesign("with-history");
+    assert.strictEqual(await client.isChanged("with-history", "design", revision), false);
+    await client.writeDesign("with-history", { ...house, meta: { note: "other" } });
+    assert.strictEqual(await client.isChanged("with-history", "design", revision), true);
+    assert.strictEqual(await client.isChanged("with-history", "config", ""), false);
+  });
+
+  it("assets: cleaned, checked by content, in the catalog, never replaced silently", async () => {
+    const client = createClient(server.settings);
+    const svg = (content: string) => new Blob([content], { type: "image/svg+xml" });
+    const png = new Blob([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1])], { type: "image/png" });
+    const key = "with-history";
+    await client.writeAsset(key, "icons/a.svg", svg("<svg><script>alert(1)</script><g/></svg>"));
+    const stored = await (await send(`/projects/${key}/assets/icons/a.svg`)).text();
+    assert.strictEqual(stored, '<svg xmlns="http://www.w3.org/2000/svg"><g/></svg>');
+    await client.writeAsset(key, "b.png", png);
+    await client.writeAsset(key, "b.png", png);
+    const { assets } = await client.readManifest(key);
+    assert.deepStrictEqual(Object.keys(assets), ["icons.a", "b"]);
+    assert.strictEqual(assets["b"]?.size, 9);
+    await assert.rejects(client.writeAsset(key, "icons/a.svg", svg("<svg/>")), failsWith(409, "asset-exists"));
+    await assert.rejects(client.writeAsset(key, "c.png", svg("<html>")), failsWith(422, "bad-asset"));
+    await assert.rejects(client.writeAsset(key, "c.svg", svg("<html>")), failsWith(422, "bad-svg"));
+    await assert.rejects(client.writeAsset(key, "c.html", png), failsWith(422, "bad-asset-path"));
+    await client.deleteAsset(key, "b.png");
+    assert.deepStrictEqual(Object.keys((await client.readManifest(key)).assets), ["icons.a"]);
+  });
+
+  it("export and import: the same house, assets included", async () => {
+    const client = createClient(server.settings);
+    const archive = await (await fetch(client.exportUrl("with-history"))).blob();
+    const plan = await client.importProject(archive, { dryRun: true });
+    assert.deepStrictEqual(plan, { key: "with-history", name: "History", changes: [], problems: [] });
+    await assert.rejects(client.importProject(archive, {}), failsWith(409, "key-taken"));
+    await client.importProject(archive, { key: "imported", name: "Imported" });
+    assert.deepStrictEqual(await client.readDesign("imported"), await client.readDesign("with-history"));
+    assert.deepStrictEqual(await client.listAssets("imported"), await client.listAssets("with-history"));
+  });
+
+  it("import repairs a bare design, refuses nonsense and leaves nothing behind", async () => {
+    const client = createClient(server.settings);
+    const turned = {
+      ...house,
+      rooms: house.rooms.map((room) => ({ ...room, walls: {}, footprint: [...room.footprint].reverse() })),
+    };
+    const file = new Blob([JSON.stringify(turned)]);
+    const report = await client.importProject(file, { key: "turned", dryRun: true });
+    assert.strictEqual(report.changes.length, house.rooms.length);
+    assert.ok(!(await server.storage.listKeys()).includes("turned"));
+    await client.importProject(file, { key: "turned" });
+    assert.ok((await server.storage.listKeys()).includes("turned"));
+    for (const content of ["{}", "nonsense", "\x1f\x8bnot really gzip"]) {
+      await assert.rejects(client.importProject(new Blob([content]), { key: "bad" }), (error: unknown) => {
+        assert.strictEqual((error as DollhouseApiError).status, 422);
+        return true;
+      });
+    }
+    assert.ok(!(await server.storage.listKeys()).includes("bad"));
   });
 
   it("every endpoint of the contract is routed", async () => {

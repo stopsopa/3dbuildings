@@ -2,11 +2,9 @@
  * checkScene(): rules true for every house, run on all fixtures and on hundreds of random designs.
  * Returns readable complaints, an empty list = fine.
  */
-import polygonClipping from "polygon-clipping";
-
 import type { SceneDescription } from "../src/core/build.ts";
 import type { Design } from "../src/core/schema/index.ts";
-import { outlineArea } from "../src/core/schema/index.ts";
+import { commonArea } from "../src/core/geometry/plane.ts";
 import { GRID, MIN_AREA } from "../src/core/tolerances.ts";
 import { isSlot } from "../src/theme-api/slots.ts";
 import { faceVector, isWatertight, triangleArea, trianglesOf, volumeOf } from "./mesh.ts";
@@ -20,7 +18,7 @@ export function checkScene(scene: SceneDescription, design: Design): string[] {
   const levels = new Set(design.levels.map(({ id }) => id));
 
   for (const part of scene.parts) {
-    const say = (message: string) => complaints.push(`${part.kind} "${part.entityId}": ${message}`);
+    const say = (message: string) => complaints.push(`${part.kind} "${part.label}": ${message}`);
     const vertices = part.positions.length / 3;
     if (![part.positions, part.normals, part.uvs].every((list) => list.every(Number.isFinite))) {
       say("contains a number which is not finite");
@@ -39,8 +37,14 @@ export function checkScene(scene: SceneDescription, design: Design): string[] {
     if (!entities.has(part.entityId) || !levels.has(part.level)) {
       say("names an entity or level missing in the design");
     }
-    if (!isSlot(part.slot) || part.slot === "missing") {
-      say(`has no known slot: "${part.slot}"`);
+    for (const { slot } of part.groups) {
+      if (!isSlot(slot) || slot === "missing") {
+        say(`has no known slot: "${slot}"`);
+      }
+    }
+    const covered = part.groups.reduce((sum, { start, count }) => (start === sum ? sum + count : Number.NaN), 0);
+    if (covered !== part.indices.length) {
+      say("groups do not cover all triangles exactly once");
     }
     if (part.positions.some((value, index) => index % 3 === 1 && value < -GRID)) {
       say("goes below the ground");
@@ -65,6 +69,10 @@ export function checkScene(scene: SceneDescription, design: Design): string[] {
     }
   }
 
+  if (new Set(scene.parts.map(({ label }) => label)).size !== scene.parts.length) {
+    complaints.push("two parts have the same label");
+  }
+
   const triangles = scene.parts.reduce((sum, { indices }) => sum + indices.length / 3, 0);
   if (triangles > MAX_TRIANGLES) {
     complaints.push(`scene has ${triangles} triangles, budget is ${MAX_TRIANGLES}`);
@@ -72,31 +80,25 @@ export function checkScene(scene: SceneDescription, design: Design): string[] {
   return [...complaints, ...overlaps(scene, design)];
 }
 
-/** sum of areas = area of the union, on every level */
+/** seen from above, on every level: no two solids share any area */
 function overlaps(scene: SceneDescription, design: Design): string[] {
-  const built = new Set(scene.parts.map(({ entityId }) => entityId));
   return design.levels.flatMap(({ id }) => {
-    const rooms = design.rooms.filter((room) => room.level === id && built.has(room.id));
-    const [first, ...rest] = rooms.map(({ footprint }) => [footprint.map(({ x, z }): [number, number] => [x, z])]);
-    if (!first) {
-      return [];
-    }
-    const sum = rooms.reduce((total, { footprint }) => total + outlineArea(footprint), 0);
-    const union = polygonClipping
-      .union(first, ...rest)
-      .flat()
-      // clipping gives holes in the opposite direction, so they subtract by themselves
-      .reduce((total, ring) => total + signedRing(ring), 0);
-    const difference = Math.abs(sum - Math.abs(union));
-    return difference > MIN_AREA * rooms.length ? [`level "${id}": solids overlap by ${difference.toFixed(3)} m²`] : [];
+    const solids = scene.parts
+      .filter(({ level }) => level === id)
+      .map((part) => ({
+        label: part.label,
+        floor: trianglesOf(part)
+          .filter((triangle) => faceVector(triangle)[1] < 0)
+          .map((triangle) => triangle.map(([x, _y, z]) => ({ x, z }))),
+      }));
+    return solids.flatMap((solid, index) =>
+      solids.slice(0, index).flatMap((other) => {
+        const area = solid.floor.reduce(
+          (sum, a) => sum + other.floor.reduce((part, b) => part + commonArea(a, b), 0),
+          0,
+        );
+        return area > MIN_AREA ? [`"${solid.label}" and "${other.label}" overlap by ${area.toFixed(3)} m²`] : [];
+      }),
+    );
   });
-}
-
-function signedRing(ring: [number, number][]): number {
-  return (
-    ring.reduce((sum, [x, z], index) => {
-      const [nextX, nextZ] = ring[(index + 1) % ring.length] as [number, number];
-      return sum + x * nextZ - nextX * z;
-    }, 0) / 2
-  );
 }

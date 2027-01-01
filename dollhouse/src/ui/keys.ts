@@ -16,11 +16,22 @@ type WithShared = Document & { [SHARED]?: Shared };
 
 function start(): () => void {
   return activate({
-    onDetect(el, _prefix, _value, { event }) {
-      const component = el.closest(COMPONENTS);
+    onDetect(el, _prefix, _value, { event, candidates }) {
       const target = event.target as Node | null;
-      const elsewhere = component && target !== document.body && !component.contains(target);
-      return elsewhere ? null : "click";
+      const listens = (candidate: HTMLElement) => {
+        const component = candidate.closest(COMPONENTS);
+        return !component || target === document.body || component.contains(target);
+      };
+      if (listens(el)) {
+        return "click";
+      }
+      // the library proposes the newest button, with two editors on a page that may be the one of the other editor
+      const own = candidates.findLast(listens);
+      if (own) {
+        event.preventDefault();
+        own.click();
+      }
+      return null;
     },
     onCreated(el) {
       const tip = el.closest(".keybinding-wrap")?.getAttribute("popovertarget");

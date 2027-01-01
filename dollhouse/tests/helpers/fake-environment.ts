@@ -39,6 +39,8 @@ export function createFakeEnvironment(size: Size = { width: 800, height: 600 }) 
       };
     },
     pixelRatio: () => 1,
+    now: () => time,
+    deviceHints: () => ({ pixels: 2_000_000, touch: false, memoryGb: 8, cores: 8, saveData: false }),
   };
 
   return {

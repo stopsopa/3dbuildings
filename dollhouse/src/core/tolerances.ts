@@ -19,6 +19,10 @@ export const MIN_EDGE = 0.01;
 export const MIN_PIER = 0.05;
 /** smaller polygon pieces left by cutting are dropped */
 export const MIN_AREA = 0.01;
+/** two walls may run into each other by this much (square metres) before it counts: rounding, not a mistake */
+export const MAX_CLASH = 0.0001;
+/** walls meeting at a sharper angle than this (degrees) cannot be joined cleanly */
+export const MIN_CORNER_ANGLE = 15;
 /** canonical form rounds angles to this */
 export const ANGLE_GRID = 0.01;
 

@@ -4,7 +4,7 @@
  * Documents are compared only through it, never as raw JSON text.
  */
 import { ANGLE_GRID, snap } from "../tolerances.ts";
-import type { Config, Design } from "./types.ts";
+import type { Config, Design, WallSettings } from "./types.ts";
 
 /** locale independent, unlike localeCompare */
 export function byId(a: { id: string }, b: { id: string }): number {
@@ -14,10 +14,26 @@ export function byId(a: { id: string }, b: { id: string }): number {
   return a.id < b.id ? -1 : 1;
 }
 
+function isDefaultWall(wall: WallSettings): boolean {
+  return wall.kind === "full" && wall.height === undefined && wall.thickness === undefined;
+}
+
+function canonicalWall({ kind, height, thickness }: WallSettings): WallSettings {
+  return {
+    kind,
+    ...(height === undefined ? {} : { height: snap(height) }),
+    ...(thickness === undefined ? {} : { thickness: snap(thickness) }),
+  };
+}
+
 export function canonicalizeDesign(design: Design): Design {
   return {
     schemaVersion: design.schemaVersion,
     meta: design.meta.note === undefined ? {} : { note: design.meta.note },
+    walls: {
+      exteriorThickness: snap(design.walls.exteriorThickness),
+      partitionThickness: snap(design.walls.partitionThickness),
+    },
     levels: [...design.levels].sort(byId).map((level) => ({
       id: level.id,
       name: level.name,
@@ -28,8 +44,16 @@ export function canonicalizeDesign(design: Design): Design {
       id: room.id,
       level: room.level,
       ...(room.name === undefined ? {} : { name: room.name }),
+      ...(room.height === undefined ? {} : { height: snap(room.height) }),
       // order of corners is meaning: edges are named by their start corner
       footprint: room.footprint.map(({ id, x, z }) => ({ id, x: snap(x), z: snap(z) })),
+      walls: Object.fromEntries(
+        // in the order of the outline. What equals the default is not written
+        room.footprint.flatMap(({ id }) => {
+          const wall = room.walls[id];
+          return wall && !isDefaultWall(wall) ? [[id, canonicalWall(wall)]] : [];
+        }),
+      ),
     })),
     site: { northDeg: snap(design.site.northDeg ?? 0, ANGLE_GRID) },
   };
@@ -37,7 +61,7 @@ export function canonicalizeDesign(design: Design): Design {
 
 /** config stays sparse: nothing is filled in, only order of keys and rounding */
 export function canonicalizeConfig(config: Config): Config {
-  const { view, limits } = config;
+  const { view, limits, responsive, quality } = config;
   const round = <T extends Record<string, number | undefined>>(source: T, keys: (keyof T)[]): T =>
     Object.fromEntries(
       keys.filter((key) => source[key] !== undefined).map((key) => [key, snap(source[key] as number, ANGLE_GRID)]),
@@ -50,6 +74,18 @@ export function canonicalizeConfig(config: Config): Config {
     out.limits = {
       ...(limits.zoom ? { zoom: round(limits.zoom, ["min", "max"]) } : {}),
       ...(limits.elevationDeg ? { elevationDeg: round(limits.elevationDeg, ["min", "max"]) } : {}),
+    };
+  }
+  if (responsive) {
+    out.responsive = {
+      ...(responsive.fit === undefined ? {} : { fit: responsive.fit }),
+      ...(responsive.padding === undefined ? {} : { padding: responsive.padding }),
+    };
+  }
+  if (quality) {
+    out.quality = {
+      ...(quality.tier === undefined ? {} : { tier: quality.tier }),
+      ...(quality.maxPixelRatio === undefined ? {} : { maxPixelRatio: quality.maxPixelRatio }),
     };
   }
   return out;

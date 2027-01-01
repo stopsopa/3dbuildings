@@ -25,12 +25,17 @@ import {
   validateConfig,
   validateDesign,
 } from "../core/schema/index.ts";
+import { createRandomIds } from "../core/ids.ts";
+import { repairDesign } from "../core/repair.ts";
 import { DOLLHOUSE_VERSION } from "../version.ts";
 import * as v from "valibot";
 
+import { checkAsset } from "./asset-check.ts";
 import { contentRevision } from "./fs-storage.ts";
 import type { DollhouseStorage, StoredDocument } from "./storage.ts";
 import { NoProjectError, StorageError } from "./storage.ts";
+import type { ArchiveFile } from "./tar.ts";
+import { packArchive, unpackArchive } from "./tar.ts";
 
 export type ProjectSummary = { key: string; name: string; updatedAt: string; preview: string | null };
 export type ProjectService = ReturnType<typeof createProjectService>;
@@ -46,6 +51,48 @@ function parseJson(body: string): unknown {
     return JSON.parse(body);
   } catch (error) {
     throw new StorageError(422, "bad-json", `document is not valid JSON: ${(error as Error).message}`);
+  }
+}
+
+function parseJsonOrNull(body: string | null): unknown {
+  try {
+    return JSON.parse(body ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+function checkedConfig(body: string): string {
+  const validated = validateConfig(parseJson(body));
+  if (validated.ok) {
+    return stringifyDocument(canonicalizeConfig(validated.value));
+  }
+  throw refuse(validated.findings);
+}
+
+/** "icons/kitchen.svg" -> "icons.kitchen" */
+function assetKeyOf(path: string): string {
+  return path.replace(/\.[a-z]+$/, "").replaceAll("/", ".");
+}
+
+const ARCHIVED = [
+  ["manifest", "dollhouse.json"],
+  ["design", "design.json"],
+  ["config", "config.json"],
+] as const;
+
+/** problems: what will be left out of the picture, the house is imported anyway */
+export type ImportReport = { key: string; name: string; changes: string[]; problems: Finding[] };
+
+function readUpload(upload: Uint8Array): Map<string, Uint8Array> {
+  const GZIP = 0x1f;
+  if (upload[0] !== GZIP) {
+    return new Map([["design.json", upload]]);
+  }
+  try {
+    return new Map(unpackArchive(upload).map(({ name, data }) => [name, data]));
+  } catch (error) {
+    throw new StorageError(422, "bad-archive", `file cannot be unpacked: ${(error as Error).message}`);
   }
 }
 
@@ -232,17 +279,115 @@ export function createProjectService(storage: DollhouseStorage, now: () => Date 
     saveConfig: (key: string, body: string, expected?: string) =>
       locked(key, async () => {
         const manifest = await readManifest(key);
-        const validated = validateConfig(parseJson(body));
-        if (!validated.ok) {
-          throw refuse(validated.findings);
-        }
-        const text = stringifyDocument(canonicalizeConfig(validated.value));
-        const { revision } = await storage.writeDocument(key, "config", text, expected);
+        const { revision } = await storage.writeDocument(key, "config", checkedConfig(body), expected);
         await writeManifest(key, { ...manifest, files: { ...manifest.files, config: "config.json" } });
         return revision;
       }),
 
-    /** own pictures made by our tools. Uploads from browsers need the sanitiser first (stage 1) */
+    /** uploaded file: checked, cleaned, entered in the catalog. A file is never silently replaced by another one */
+    saveAsset: (key: string, path: string, upload: Uint8Array) =>
+      locked(key, async () => {
+        const manifest = await readManifest(key);
+        const { data, contentType } = checkAsset(path, upload);
+        const hash = contentRevision(data);
+        const assetKey = assetKeyOf(path);
+        const known = manifest.assets[assetKey];
+        if (known && known.hash !== hash) {
+          throw new StorageError(409, "asset-exists", `"${path}" exists with other content, use another name`);
+        }
+        const entry = { type: contentType, size: data.length, hash, file: path };
+        if (!known) {
+          await storage.writeAsset(key, path, data, contentType);
+          await writeManifest(key, { ...manifest, assets: { ...manifest.assets, [assetKey]: entry } });
+        }
+        return { key: assetKey, ...entry };
+      }),
+
+    /** no design can use an asset before icons and wallpapers exist, then used ones will be refused here */
+    deleteAsset: (key: string, path: string) =>
+      locked(key, async () => {
+        const manifest = await readManifest(key);
+        await storage.deleteAsset(key, path);
+        const assets = Object.fromEntries(Object.entries(manifest.assets).filter(([, { file }]) => file !== path));
+        await writeManifest(key, { ...manifest, assets });
+      }),
+
+    async exportProject(key: string): Promise<Buffer> {
+      const files: ArchiveFile[] = [];
+      for (const [doc, name] of ARCHIVED) {
+        const stored = await storage.readDocument(checkKey(key), doc);
+        if (stored) {
+          files.push({ name, data: Buffer.from(stored.body) });
+        }
+      }
+      if (files.length === 0) {
+        throw new NoProjectError(key);
+      }
+      for (const { path } of await storage.listAssets(key)) {
+        const asset = await storage.readAsset(key, path);
+        if (asset) {
+          files.push({ name: `assets/${path}`, data: asset.data });
+        }
+      }
+      return packArchive(files);
+    },
+
+    /**
+     * Archive from exportProject, or a bare design.json. Goes through repair and the same checks as any save.
+     * dryRun: only says what would happen.
+     */
+    async importProject(
+      upload: Uint8Array,
+      wanted: { key?: string | undefined; name?: string | undefined; dryRun?: boolean },
+    ): Promise<ImportReport> {
+      const files = readUpload(upload);
+      const text = (name: string) => {
+        const data = files.get(name);
+        return data ? Buffer.from(data).toString("utf8") : null;
+      };
+      const source = text("design.json");
+      if (source === null) {
+        throw new StorageError(422, "bad-archive", "there is no design.json in the file");
+      }
+      const original = v.safeParse(manifestSchema, parseJsonOrNull(text("dollhouse.json")));
+      const key = wanted.key || (original.success ? original.output.key : "imported-house");
+      const name = wanted.name || (original.success ? original.output.name : "Imported house");
+      const { design, changes } = repairDesign(parseJson(source), createRandomIds);
+      const validated = validateDesign(design);
+      if (!validated.ok) {
+        throw refuse(validated.findings);
+      }
+      const report = { key, name, changes, problems: validated.findings };
+      if (wanted.dryRun) {
+        return report;
+      }
+      const config = text("config.json");
+      await create(key, name, async () => {
+        await storeDesign(key, JSON.stringify(design));
+        const assets: Manifest["assets"] = {};
+        for (const [file, upload] of files) {
+          if (file.startsWith("assets/")) {
+            const path = file.slice("assets/".length);
+            const { data, contentType } = checkAsset(path, upload);
+            await storage.writeAsset(key, path, data, contentType);
+            assets[assetKeyOf(path)] = {
+              type: contentType,
+              size: data.length,
+              hash: contentRevision(data),
+              file: path,
+            };
+          }
+        }
+        const manifest = { ...newManifest(key, checkName(name)), assets };
+        if (config === null) {
+          return manifest;
+        }
+        await storage.writeDocument(key, "config", checkedConfig(config));
+        return { ...manifest, files: { ...manifest.files, config: "config.json" } };
+      });
+      return report;
+    },
+
     savePreview: (key: string, png: Uint8Array) =>
       locked(key, async () => {
         const manifest = await readManifest(key);

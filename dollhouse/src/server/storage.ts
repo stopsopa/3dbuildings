@@ -9,7 +9,8 @@ export type DocumentName = "manifest" | "design" | "config" | "events";
 export type StoredDocument = { body: string; revision: string };
 export type AssetInfo = { path: string; size: number; contentType: string };
 export type StoredAsset = { data: Uint8Array; contentType: string };
-export type HistoryEntry = { id: string; at: string; name?: string };
+/** name: only checkpoints made on purpose have one */
+export type HistoryEntry = { id: string; document: "design" | "config"; at: string; size: number; name?: string };
 
 export interface DollhouseStorage {
   /** keys of all projects, sorted */
@@ -24,10 +25,13 @@ export interface DollhouseStorage {
   listAssets(key: string): Promise<AssetInfo[]>;
   readAsset(key: string, path: string): Promise<StoredAsset | null>;
   writeAsset(key: string, path: string, data: Uint8Array, contentType: string): Promise<void>;
+  /** recoverable: kept aside, not destroyed */
   deleteAsset(key: string, path: string): Promise<void>;
+  /** optional, newest first. writeDocument keeps earlier versions of design and config by itself */
   listHistory?(key: string): Promise<HistoryEntry[]>;
   readHistory?(key: string, id: string): Promise<StoredDocument | null>;
-  createCheckpoint?(key: string, name: string): Promise<HistoryEntry>;
+  /** keeps the current design and config under a name, never thinned */
+  createCheckpoint?(key: string, name: string): Promise<HistoryEntry[]>;
 }
 
 /** error which the middleware turns into an answer with this status and code */

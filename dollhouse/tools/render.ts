@@ -40,8 +40,9 @@ export function renderScene(scene: SceneDescription, view: View, width = 480, he
   }
 
   for (const part of scene.parts) {
-    const base = rgbOf(SLOTS[part.slot]);
-    for (const triangle of trianglesOf(part)) {
+    const colours = part.groups.flatMap(({ slot, count }) => Array<Vec3>(count / 3).fill(rgbOf(SLOTS[slot])));
+    for (const [index, triangle] of trianglesOf(part).entries()) {
+      const base = colours[index] as Vec3;
       const face = faceVector(triangle);
       const length = Math.hypot(...face);
       const lit = Math.max(0, (face[0] * LIGHT[0] + face[1] * LIGHT[1] + face[2] * LIGHT[2]) / length);

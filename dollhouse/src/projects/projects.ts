@@ -14,7 +14,7 @@ import { createBase, startComponent } from "../component/base.ts";
 import { defineElement } from "../component/element.ts";
 import type { MountOptions } from "../component/element.ts";
 import { PREVIEW_ASSET, PROJECT_KEY_PATTERN, PROJECT_NAME_MAX, suggestKey } from "../core/manifest.ts";
-import { validateSettings } from "../settings/settings.ts";
+import { hasEndpoint, validateSettings } from "../settings/settings.ts";
 import type { Field } from "../ui/controls.ts";
 import { createUi } from "../ui/controls.ts";
 import { closePopover, h, openPopover } from "../ui/dom.ts";
@@ -40,6 +40,8 @@ export function createDollhouseProjects(el: HTMLElement, options: ProjectsOption
 
   let client: DollhouseClient;
   let projects: ProjectSummary[] = [];
+  /** optional actions, hidden when the host gives no endpoint */
+  let can = { import: false, export: false };
 
   function report(error: unknown): void {
     if (!base.destroyed()) {
@@ -89,26 +91,17 @@ export function createDollhouseProjects(el: HTMLElement, options: ProjectsOption
     start.value = from?.key ?? EMPTY;
     const submit = async () => {
       const values = { name: name.input.value.trim(), key: key.input.value.trim() };
-      name.setError(values.name === "" ? "Name is required" : null);
-      key.setError(PROJECT_KEY_PATTERN.test(values.key) ? null : "2-63 lowercase letters, digits or dashes");
-      if (values.name === "" || !PROJECT_KEY_PATTERN.test(values.key)) {
-        return;
+      if (checkNameAndKey(name, key)) {
+        await orKeyTaken(key, async () => {
+          await (start.value === EMPTY
+            ? client.createProject(values.key, values.name)
+            : client.duplicateProject(start.value, values.key, values.name));
+          form.close();
+          base.emit("project-created", values);
+          await refresh();
+          select(values.key);
+        });
       }
-      try {
-        await (start.value === EMPTY
-          ? client.createProject(values.key, values.name)
-          : client.duplicateProject(start.value, values.key, values.name));
-      } catch (error) {
-        if (error instanceof DollhouseApiError && error.code === "key-taken") {
-          key.setError("This key is already taken");
-          return;
-        }
-        throw error;
-      }
-      form.close();
-      base.emit("project-created", values);
-      await refresh();
-      select(values.key);
     };
     const form = openForm(
       from ? `Copy of ${from.name}` : "New project",
@@ -176,6 +169,62 @@ export function createDollhouseProjects(el: HTMLElement, options: ProjectsOption
       ],
     );
     return window;
+  }
+
+  async function importFile(file: File): Promise<void> {
+    const plan = await client.importProject(file, { dryRun: true });
+    const name = ui.field({ testId: "project-name", label: "Name", maxLength: PROJECT_NAME_MAX });
+    const key = ui.field({ testId: "project-key", label: "Key", maxLength: 63, helper: "Can never be changed" });
+    name.input.value = plan.name;
+    key.input.value = plan.key;
+    const notes = [...plan.changes, ...plan.problems.map(({ message }) => message)];
+    const submit = async () => {
+      const values = { name: name.input.value.trim(), key: key.input.value.trim() };
+      if (checkNameAndKey(name, key)) {
+        await orKeyTaken(key, async () => {
+          await client.importProject(file, values);
+          form.close();
+          base.emit("project-created", values);
+          await refresh();
+        });
+      }
+    };
+    const form = openForm(
+      "Import project",
+      [
+        ...(notes.length > 0
+          ? [
+              h("p", {}, "The file needs some changes. Nothing of the house moves:"),
+              h("ul", { class: "dh-notes", "data-testid": "import-notes" }, ...notes.map((note) => h("li", {}, note))),
+            ]
+          : []),
+        name.element,
+        key.element,
+      ],
+      "Create",
+      submit,
+    );
+  }
+
+  /** marks wrong fields */
+  function checkNameAndKey(name: Field, key: Field): boolean {
+    const named = name.input.value.trim() !== "";
+    const keyed = PROJECT_KEY_PATTERN.test(key.input.value.trim());
+    name.setError(named ? null : "Name is required");
+    key.setError(keyed ? null : "2-63 lowercase letters, digits or dashes");
+    return named && keyed;
+  }
+
+  async function orKeyTaken(key: Field, work: () => Promise<void>): Promise<void> {
+    try {
+      await work();
+    } catch (error) {
+      if (error instanceof DollhouseApiError && error.code === "key-taken") {
+        key.setError("This key is already taken");
+      } else {
+        throw error;
+      }
+    }
   }
 
   /** second question: says exactly what goes, and waits for the key */
@@ -256,6 +305,17 @@ export function createDollhouseProjects(el: HTMLElement, options: ProjectsOption
               secondary: true,
               onClick: () => openRenameForm(project),
             }),
+            ...(can.export
+              ? [
+                  ui.button({
+                    testId: "project-export",
+                    row,
+                    label: "Export",
+                    secondary: true,
+                    onClick: () => h("a", { href: client.exportUrl(row), download: "" }).click(),
+                  }),
+                ]
+              : []),
             ui.button({
               testId: "project-delete",
               row,
@@ -282,6 +342,25 @@ export function createDollhouseProjects(el: HTMLElement, options: ProjectsOption
     );
   }
 
+  function importControls(): Node[] {
+    const file = h("input", { type: "file", accept: ".gz,.json", hidden: true, "data-testid": "import-file" });
+    file.addEventListener("change", () => {
+      const [chosen] = file.files ?? [];
+      // the same file may be picked again
+      file.value = "";
+      if (chosen) {
+        importFile(chosen).catch(report);
+      }
+    });
+    const open = ui.button({
+      testId: "projects-import",
+      label: "Import",
+      secondary: true,
+      onClick: () => file.click(),
+    });
+    return [open, file];
+  }
+
   function renderCards(): void {
     const toolbar =
       mode === "manage"
@@ -289,6 +368,7 @@ export function createDollhouseProjects(el: HTMLElement, options: ProjectsOption
             "div",
             { class: "dh-toolbar" },
             ui.button({ testId: "projects-new", label: "New project", onClick: () => openCreateForm() }),
+            ...(can.import ? importControls() : []),
           )
         : null;
     const list = h("ul", { class: "dh-cards", "data-testid": "projects-list" }, ...projects.map(card));
@@ -389,6 +469,7 @@ export function createDollhouseProjects(el: HTMLElement, options: ProjectsOption
   const ready = startComponent(base, async () => {
     const settings = validateSettings("projects", await loadSettings(options.settings));
     client = createClient(settings, base.signal);
+    can = { import: hasEndpoint(settings, "importProject"), export: hasEndpoint(settings, "exportProject") };
     await refresh();
   });
 

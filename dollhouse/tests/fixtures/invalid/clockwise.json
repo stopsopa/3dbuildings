@@ -3,7 +3,7 @@
   "level": "error",
   "skipped": [],
   "design": {
-    "schemaVersion": 0,
+    "schemaVersion": 1,
     "levels": [
       {
         "id": "l1",
@@ -18,7 +18,12 @@
         "level": "l1",
         "footprint": [
           {
-            "id": "a4",
+            "id": "a1",
+            "x": 0,
+            "z": 0
+          },
+          {
+            "id": "a2",
             "x": 4,
             "z": 0
           },
@@ -28,16 +33,12 @@
             "z": 3
           },
           {
-            "id": "a2",
+            "id": "a4",
             "x": 0,
             "z": 3
-          },
-          {
-            "id": "a1",
-            "x": 0,
-            "z": 0
           }
-        ]
+        ],
+        "walls": {}
       }
     ]
   }

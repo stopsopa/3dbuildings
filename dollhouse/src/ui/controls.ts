@@ -12,6 +12,7 @@ import "../../vendor/popover/toast.js";
 import type { ToasterElement } from "../../vendor/popover/toast.js";
 import { closePopover, h, openPopover } from "./dom.ts";
 import { keybindingOf } from "./keybindings.ts";
+import { enableNumberDragging } from "./numbers.ts";
 
 export type Help = { name: string; what: string; how: string };
 export type HelpRegistry = Record<string, Help>;
@@ -30,6 +31,8 @@ type ButtonOptions = {
   onClick: (button: HTMLButtonElement) => void;
   secondary?: boolean;
   danger?: boolean;
+  /** where the tooltip goes */
+  tip?: "left";
   /** tells apart the same button of many rows: added to data-testid after a colon */
   row?: string;
 };
@@ -60,7 +63,8 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
   const toaster = document.createElement("popover-toaster") as ToasterElement;
   root.append(toaster);
 
-  function tooltip(testId: string): string {
+  /** left: for controls of side panels, below it would cover the next field. No room there: css flips it */
+  function tooltip(testId: string, place: "bottom" | "left" = "bottom"): string {
     const known = tips.get(testId);
     if (known) {
       return known;
@@ -73,7 +77,7 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
     root.append(
       h(
         "div",
-        { id, popover: "hint", "data-popover": true, class: "bottom gcp-popover-card dh-tip" },
+        { id, popover: "hint", "data-popover": true, class: `${place} gcp-popover-card dh-tip` },
         h("strong", {}, entry.name),
         h("div", {}, entry.what),
         h("div", {}, entry.how),
@@ -109,7 +113,7 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
         type: "button",
         "data-testid": row === undefined ? testId : `${testId}:${row}`,
         class: [secondary ? "secondary" : "", danger ? "gcp-error" : ""].join(" ").trim() || null,
-        interestfor: tooltip(testId),
+        interestfor: tooltip(testId, options.tip),
       },
       label,
     );
@@ -120,7 +124,11 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
   function field(options: FieldOptions): Field {
     const { testId, label, type = "text", helper } = options;
     const id = uniqueId("field");
+    if (type === "number") {
+      enableNumberDragging();
+    }
     const input = h("input", {
+      "data-gcp-number": type === "number",
       id,
       type,
       placeholder: " ",
@@ -136,7 +144,7 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
       "div",
       {
         class: "input-wrapper",
-        popovertarget: tooltip(testId),
+        popovertarget: tooltip(testId, "left"),
         popovertargetaction: "hide",
         "data-popover-hover": "600:200",
       },
@@ -172,7 +180,7 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
       "div",
       {
         class: "input-wrapper",
-        popovertarget: tooltip(testId),
+        popovertarget: tooltip(testId, "left"),
         popovertargetaction: "hide",
         "data-popover-hover": "600:200",
       },

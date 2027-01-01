@@ -90,6 +90,11 @@ export function endpointTemplate(settings: DollhouseSettings, name: EndpointName
   return base ? `${base.replace(/\/+$/, "")}${ENDPOINTS[name].path}` : null;
 }
 
+/** optional actions are hidden when their endpoint is not given */
+export function hasEndpoint(settings: DollhouseSettings, name: EndpointName): boolean {
+  return endpointTemplate(settings, name) !== null;
+}
+
 /** inlineDesign: viewer was given the house as an object, nothing is loaded */
 export function validateSettings(
   component: ComponentName,

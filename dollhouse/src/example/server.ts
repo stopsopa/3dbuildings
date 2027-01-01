@@ -19,9 +19,9 @@ import { createProjectService } from "../server/project-service.ts";
 import { dollhouseStatic } from "../server/static.ts";
 import { CLIENT_HEADER } from "../settings/endpoints.ts";
 import { defaultSettings } from "../settings/settings.ts";
-import { restoreExamples, seedWhenEmpty } from "./examples.ts";
+import { copyExample, restoreExamples, seedWhenEmpty } from "./examples.ts";
 import type { PageFiles } from "./pages.ts";
-import { API_BASE, projectsPage, SETTINGS_URL, STATIC_BASE, toolPage, viewerTourPage } from "./pages.ts";
+import { API_BASE, projectsPage, SETTINGS_URL, STATIC_BASE, toolPage, TOUR, tourPage } from "./pages.ts";
 
 const EXAMPLE_DIR = fileURLToPath(new URL("../../dist/example/", import.meta.url));
 
@@ -66,11 +66,23 @@ export async function startExampleApp({
   app.get(SETTINGS_URL, (_req, res) => {
     res.json(defaultSettings({ staticBase: STATIC_BASE, apiBase: API_BASE }));
   });
-  app.post("/example/restore", async (req, res) => {
-    if (req.get(CLIENT_HEADER) !== "1") {
+  app.post("/example/*splat", (req, res, next) => {
+    if (req.get(CLIENT_HEADER) === "1") {
+      next();
+    } else {
       res.status(403).end();
+    }
+  });
+  app.post("/example/reset/:key", async (req, res) => {
+    const tour = Object.values(TOUR).find(({ project }) => project?.key === req.params.key);
+    if (!tour?.project) {
+      res.status(404).end();
       return;
     }
+    await copyExample(service, tour.project.from, tour.project.key, `Tour: ${tour.heading}`);
+    res.status(204).end();
+  });
+  app.post("/example/restore", async (_req, res) => {
     res.json({ restored: await restoreExamples(service) });
   });
   app.use("/example", express.static(EXAMPLE_DIR, { index: false }));
@@ -89,8 +101,18 @@ export async function startExampleApp({
     });
   }
   app.get("/tour", (_req, res) => res.redirect("/tour/02"));
-  app.get("/tour/02", async (_req, res) => {
-    res.send(viewerTourPage(await pageFiles()));
+  app.get("/tour/:id", async (req, res) => {
+    const html = tourPage(await pageFiles(), req.params.id);
+    if (html === null) {
+      res.redirect("/tour/02");
+      return;
+    }
+    const project = TOUR[req.params.id]?.project;
+    const existing = await storage.listKeys();
+    if (project && !existing.includes(project.key)) {
+      await copyExample(service, project.from, project.key, `Tour: ${TOUR[req.params.id]?.heading}`);
+    }
+    res.send(html);
   });
 
   const server = await new Promise<Server>((resolve, reject) => {

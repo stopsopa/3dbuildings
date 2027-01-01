@@ -28,20 +28,25 @@ function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
   }
 }
 
-function mergeParts(parts: readonly Part[]): BufferGeometry {
+/** triangles of all parts which show the same surface */
+function mergeSlot(parts: readonly Part[], slot: SlotName): BufferGeometry {
   const positions: number[] = [];
   const normals: number[] = [];
   const indices: number[] = [];
   for (const part of parts) {
-    const first = positions.length / 3;
-    for (const value of part.positions) {
-      positions.push(value);
-    }
-    for (const value of part.normals) {
-      normals.push(value);
-    }
-    for (const index of part.indices) {
-      indices.push(first + index);
+    // only used vertices are taken, a part usually shows several surfaces
+    const placed = new Map<number, number>();
+    for (const group of part.groups.filter((candidate) => candidate.slot === slot)) {
+      for (const index of part.indices.slice(group.start, group.start + group.count)) {
+        let vertex = placed.get(index);
+        if (vertex === undefined) {
+          vertex = positions.length / 3;
+          placed.set(index, vertex);
+          positions.push(...part.positions.slice(index * 3, index * 3 + 3));
+          normals.push(...part.normals.slice(index * 3, index * 3 + 3));
+        }
+        indices.push(vertex);
+      }
     }
   }
   const geometry = new BufferGeometry();
@@ -72,10 +77,9 @@ export function createThreeBackend(canvas: HTMLCanvasElement): RenderBackend {
   return {
     setParts(parts) {
       clear();
-      const slots = new Set(parts.map(({ slot }) => slot));
+      const slots = new Set(parts.flatMap(({ groups }) => groups.map(({ slot }) => slot)));
       meshes = Array.from(slots, (slot: SlotName) => {
-        const geometry = mergeParts(parts.filter((part) => part.slot === slot));
-        return new Mesh(geometry, new MeshStandardMaterial({ color: SLOTS[slot], roughness: 0.9 }));
+        return new Mesh(mergeSlot(parts, slot), new MeshStandardMaterial({ color: SLOTS[slot], roughness: 0.9 }));
       });
       for (const mesh of meshes) {
         scene.add(mesh);

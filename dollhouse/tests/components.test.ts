@@ -3,14 +3,17 @@
  * (type -> save -> load -> build) without a browser. Drawing goes to the null backend.
  */
 import assert from "node:assert";
+import { readFileSync } from "node:fs";
 import { after, afterEach, before, describe, it } from "node:test";
 
 import { byTestId, mountPoint, settle, type, until } from "./helpers/dom.ts";
 import { createFakeEnvironment, createNullBackend } from "./helpers/fake-environment.ts";
-import { readDesign } from "./helpers/fixtures.ts";
+import { FIXTURES, readDesign } from "./helpers/fixtures.ts";
 import type { TestServer } from "./helpers/server.ts";
 import { startServer } from "./helpers/server.ts";
 import { createClient } from "../src/client/client.ts";
+import { buildScene } from "../src/core/build.ts";
+import { createSequentialIds } from "../src/core/ids.ts";
 import type { CreateCodeEditor } from "../src/editor/code-editor.ts";
 import { SAVE_DELAY_MS } from "../src/ui/saver.ts";
 
@@ -20,6 +23,7 @@ const { createDollhouseTuner } = await import("../src/tuner/tuner.ts");
 const { createDollhouseProjects } = await import("../src/projects/projects.ts");
 
 const house = readDesign("examples/example-family-house/design.json");
+const WALLS = buildScene(house).parts.length;
 
 let server: TestServer;
 before(async () => {
@@ -75,11 +79,11 @@ describe("viewer", () => {
     const key = await newProject();
     const { el, backend, viewer } = mount({ design: undefined, projectKey: key, settings: server.settings });
     await viewer.ready;
-    assert.strictEqual(backend.log.parts.length, house.rooms.length);
+    assert.strictEqual(backend.log.parts.length, WALLS);
     assert.ok(backend.log.cameras.length > 0);
     assert.match(
       byTestId("viewer-canvas", el).getAttribute("aria-label") ?? "",
-      /^House \d+: 3D view, 2 levels, 8 rooms/,
+      /^House \d+: 3D view, 2 levels, 9 rooms/,
     );
   });
 
@@ -127,6 +131,26 @@ describe("viewer", () => {
     assert.deepStrictEqual(viewer.getView(), start);
   });
 
+  it("quality: a slow drag lowers it after the drag, not during it", async () => {
+    const { el, fake, backend, viewer } = mount();
+    await viewer.ready;
+    const changes = collect(el, "quality");
+    const canvas = byTestId("viewer-canvas", el);
+    const pointer = (name: string, clientX: number) =>
+      canvas.dispatchEvent(new PointerEvent(name, { pointerId: 1, button: 0, clientX, clientY: 0 }));
+    pointer("pointerdown", 0);
+    for (let step = 1; step < 80; step += 1) {
+      pointer("pointermove", step);
+      fake.frame();
+      fake.advance(60);
+    }
+    assert.strictEqual(viewer.getQuality().tier, "high");
+    pointer("pointerup", 80);
+    assert.strictEqual(viewer.getQuality().tier, "medium");
+    assert.strictEqual(changes[0]?.["tier"], "medium");
+    assert.ok(backend.log.sizes.length > 1);
+  });
+
   it("wrong settings: everything is named in the element and in one event", async () => {
     const { el, errors, viewer } = mount({ design: undefined, projectKey: "Oak Lane" });
     await assert.rejects(viewer.ready, /dollhouse-viewer cannot start/);
@@ -145,7 +169,7 @@ describe("viewer", () => {
     const awkward = mount({ design: overlapping.design });
     await awkward.viewer.ready;
     assert.strictEqual(awkward.warnings[0]?.["code"], "building-problems");
-    assert.strictEqual(awkward.backend.log.parts.length, 1);
+    assert.strictEqual(awkward.backend.log.parts.length, 4);
   });
 
   it("text of a design never becomes markup", async () => {
@@ -211,8 +235,13 @@ describe("viewer", () => {
   });
 });
 
+/** walls the editor shows: of the edited floor and below */
+const shownWalls = (backend: ReturnType<typeof createNullBackend>) =>
+  backend.log.parts.filter(({ kind }) => kind === "wall").length;
+const groundWalls = (design: unknown) => buildScene(design).parts.filter(({ level }) => level === "level-1").length;
+
 describe("editor", () => {
-  async function mount(projectKey?: string) {
+  async function mount(projectKey?: string, raw = true) {
     const el = mountPoint();
     const fake = createFakeEnvironment();
     const backend = createNullBackend();
@@ -237,9 +266,16 @@ describe("editor", () => {
         environment: fake.environment,
         createBackend: backend.create,
         createCodeEditor,
+        createIds: createSequentialIds,
       }),
     );
     await editor.ready;
+    fake.frame();
+    if (projectKey && raw) {
+      byTestId("view-raw", el).click();
+      await until(() => box.text !== "", "raw text");
+      fake.frame();
+    }
     return { el, fake, backend, box, editor };
   }
   const withoutRoom = () => JSON.stringify({ ...house, rooms: house.rooms.slice(1) });
@@ -250,7 +286,8 @@ describe("editor", () => {
     const { el, fake, backend, box } = await mount(key);
     const [dirty, saved] = [collect(el, "dirty"), collect(el, "saved")];
     box.edit(withoutRoom());
-    assert.strictEqual(backend.log.parts.length, house.rooms.length - 1);
+    fake.frame();
+    assert.strictEqual(shownWalls(backend), groundWalls(JSON.parse(withoutRoom())));
     assert.strictEqual(state(el), "waiting");
     fake.advance(SAVE_DELAY_MS);
     await until(() => state(el) === "saved", "save");
@@ -262,13 +299,15 @@ describe("editor", () => {
 
   it("broken text is not saved, the list says why, the last good house stays visible", async () => {
     const key = await newProject();
-    const { el, backend, box, editor } = await mount(key);
+    const { el, fake, backend, box, editor } = await mount(key);
     box.edit("{ oops");
+    fake.frame();
     assert.strictEqual(state(el), "failed");
     assert.strictEqual(byTestId("editor-findings", el).querySelectorAll("[data-code=bad-json]").length, 1);
-    assert.strictEqual(backend.log.parts.length, house.rooms.length);
+    assert.strictEqual(shownWalls(backend), groundWalls(house));
     assert.strictEqual(await editor.flush(), false);
     box.edit(withoutRoom());
+    fake.frame();
     assert.strictEqual(byTestId("editor-findings", el).children.length, 0);
     assert.strictEqual(await editor.flush(), true);
   });
@@ -288,8 +327,217 @@ describe("editor", () => {
     box.edit(JSON.stringify({ ...house, rooms: [] }));
     assert.strictEqual(await editor.flush(), false);
     byTestId("conflict-reload", el).click();
-    await until(() => box.text.includes("theirs again"), "reload");
-    assert.strictEqual(state(el), "saved");
+    await until(() => el.querySelector("[data-testid=editor-status][data-state=saved]"), "reload");
+    byTestId("view-raw", el).click();
+    await until(() => box.text.includes("theirs again"), "their version");
+  });
+
+  describe("with the mouse", () => {
+    /** fake container is 800 x 600, an empty plan shows 12 x 10 m around (4, 3) */
+    const SCALE = 60;
+    const at = (x: number, z: number) => ({ clientX: 400 + (x - 4) * SCALE, clientY: 300 + (z - 3) * SCALE });
+    const empty = async () => {
+      count += 1;
+      const key = `drawn-${count}`;
+      await createClient(server.settings).createProject(key, "Drawn");
+      const mounted = await mount(key, false);
+      const plan = byTestId("plan", mounted.el);
+      const send = (type: string, x: number, z: number) =>
+        plan.dispatchEvent(new PointerEvent(type, { pointerId: 1, button: 0, ...at(x, z) }));
+      const drag = (from: [number, number], to: [number, number]) => {
+        send("pointerdown", ...from);
+        send("pointermove", ...to);
+        send("pointerup", ...to);
+        mounted.fake.frame();
+      };
+      const press = (id: string) => {
+        byTestId(id, mounted.el).click();
+        mounted.fake.frame();
+      };
+      return { ...mounted, key, plan, drag, press, send };
+    };
+
+    it("two rooms sharing a wall: drawn, shown, saved, the same after loading", async () => {
+      const { el, backend, editor, key, drag, press } = await empty();
+      press("tool-rectangle");
+      drag([0, 0], [4, 3]);
+      press("tool-rectangle");
+      drag([4.05, 0.05], [7, 3]);
+      assert.strictEqual(byTestId("rooms", el).children.length, 2);
+      assert.strictEqual(shownWalls(backend), 7);
+      assert.strictEqual(await editor.flush(), true);
+      const { data } = await createClient(server.settings).readDesign(key);
+      assert.deepStrictEqual(buildScene(data).problems, []);
+      assert.strictEqual(buildScene(data).walls.filter(({ edges }) => edges.length === 2).length, 1);
+      assert.deepStrictEqual(
+        data.rooms.map(({ id }) => id),
+        ["room-1", "room-2"],
+      );
+    });
+
+    it("undo, redo, delete with a question, wall settings", async () => {
+      const { el, backend, drag, press } = await empty();
+      press("tool-rectangle");
+      drag([0, 0], [4, 3]);
+      assert.strictEqual(byTestId<HTMLButtonElement>("editor-redo", el).disabled, true);
+      press("editor-undo");
+      assert.strictEqual(shownWalls(backend), 0);
+      press("editor-redo");
+      assert.strictEqual(shownWalls(backend), 4);
+      drag([4, 1.5], [4, 1.5]);
+      assert.match(byTestId("wall-shared", el).textContent ?? "", /Outside wall/);
+      const kind = byTestId<HTMLSelectElement>("wall-kind", el);
+      kind.value = "none";
+      kind.dispatchEvent(new Event("change"));
+      byTestId("plan", el).dispatchEvent(new PointerEvent("pointermove", at(20, 20)));
+      press("tool-select");
+      assert.strictEqual(shownWalls(backend), 3);
+      drag([2, 1.5], [2, 1.5]);
+      press("selected-delete");
+      assert.strictEqual(shownWalls(backend), 3);
+      press("confirm-yes");
+      assert.strictEqual(shownWalls(backend), 0);
+    });
+
+    it("values of the inspector: typed, refused when out of range, emptied back to default", async () => {
+      const { el, fake, backend, drag, press } = await empty();
+      press("tool-rectangle");
+      drag([0, 0], [4, 3]);
+      const top = () =>
+        Math.max(...backend.log.parts.flatMap(({ positions }) => positions.filter((_, i) => i % 3 === 1)));
+      const height = byTestId<HTMLInputElement>("room-height", el);
+      assert.strictEqual(height.value, "");
+      type(height, "4");
+      fake.frame();
+      assert.strictEqual(top(), 4);
+      type(height, "99");
+      fake.frame();
+      assert.match(byTestId("room-height-error", el).textContent ?? "", /0\.5 to 20/);
+      assert.strictEqual(top(), 4);
+      type(height, "");
+      fake.frame();
+      assert.strictEqual(top(), 2.7);
+      // all of it typed in one field = one step
+      press("editor-undo");
+      press("editor-undo");
+      assert.strictEqual(byTestId("rooms", el).children.length, 0);
+    });
+
+    it("problems panel reacts at once and selects the room", async () => {
+      const { el, drag, press } = await empty();
+      press("tool-rectangle");
+      drag([0, 0], [4, 3]);
+      press("tool-rectangle");
+      drag([6, 0], [6.2, 3]);
+      const problem = byTestId("editor-findings", el).querySelector<HTMLElement>("[data-code=room-too-narrow]");
+      assert.strictEqual(byTestId("editor-problems", el).textContent, "1 problem");
+      assert.match(problem?.textContent ?? "", /"Room 2" is too narrow/);
+      press("tool-select");
+      problem?.click();
+      press("tool-select");
+      press("plan-grid");
+      assert.strictEqual(byTestId("rooms", el).querySelector("[aria-selected=true]")?.textContent, "Room 2");
+    });
+
+    it("house shows what the plan edits: selection, caption, floors above taken off", async () => {
+      const { el, backend, drag, press } = await empty();
+      press("tool-rectangle");
+      drag([0, 0], [4, 3]);
+      const slots = (kind: string) =>
+        backend.log.parts
+          .filter((part) => part.kind === kind)
+          .map(({ groups }) => groups.map(({ slot }) => slot).join());
+      assert.deepStrictEqual(slots("marker"), ["selection"]);
+      assert.deepStrictEqual(new Set(slots("wall")), new Set(["selection.soft"]));
+      drag([4, 1.5], [4, 1.5]);
+      assert.strictEqual(slots("wall").filter((slot) => slot === "selection").length, 1);
+      assert.strictEqual(byTestId("house-caption", el).textContent, "Ground floor – Room 1, one wall");
+
+      press("level-add");
+      assert.strictEqual(byTestId("house-caption", el).textContent, "First floor");
+      assert.deepStrictEqual(new Set(slots("wall")), new Set(["faded"]));
+      press("tool-rectangle");
+      drag([0.05, 0.05], [3, 2]);
+      assert.strictEqual(shownWalls(backend), 8);
+      const floors = () => [...byTestId("levels", el).children] as HTMLElement[];
+      assert.deepStrictEqual(
+        floors().map((floor) => [floor.textContent, floor.getAttribute("aria-selected")]),
+        [
+          ["First floor", "true"],
+          ["Ground floor", "false"],
+        ],
+      );
+      floors()[1]?.click();
+      press("tool-select");
+      assert.strictEqual(shownWalls(backend), 4);
+      press("house-whole");
+      assert.strictEqual(shownWalls(backend), 8);
+    });
+
+    it("removing a floor asks first, takes its rooms, the last one stays, undo brings it back", async () => {
+      const { el, drag, press } = await empty();
+      const levels = () => byTestId("levels", el).children.length;
+      assert.strictEqual(byTestId<HTMLButtonElement>("level-remove", el).disabled, true);
+      press("level-add");
+      press("tool-rectangle");
+      drag([0, 0], [3, 2]);
+      press("level-remove");
+      assert.match(byTestId("popconfirm", el).textContent ?? "", /"First floor" with 1 room\?/);
+      assert.strictEqual(levels(), 2);
+      press("confirm-yes");
+      assert.strictEqual(levels(), 1);
+      press("editor-undo");
+      assert.strictEqual(levels(), 2);
+    });
+
+    it("many moves between two frames are one build", async () => {
+      const { fake, backend, drag, press, send } = await empty();
+      press("tool-rectangle");
+      drag([0, 0], [4, 3]);
+      const before = backend.log.parts;
+      send("pointerdown", 4, 3);
+      for (let step = 1; step <= 20; step += 1) {
+        send("pointermove", 4 + step / 10, 3);
+      }
+      assert.strictEqual(backend.log.parts, before);
+      fake.frame();
+      assert.notStrictEqual(backend.log.parts, before);
+    });
+  });
+
+  it("history: an earlier version comes back, undo takes that back too", async () => {
+    const key = await newProject();
+    const { el, fake, backend, box, editor } = await mount(key);
+    box.edit(withoutRoom());
+    await editor.flush();
+    byTestId("editor-history", el).click();
+    await until(() => el.querySelector("[data-testid^='history-restore']"), "list");
+    (el.querySelector("[data-testid^='history-restore']") as HTMLElement).click();
+    await until(() => el.querySelector("[data-testid=history]") === null, "window closed");
+    fake.frame();
+    assert.strictEqual(shownWalls(backend), groundWalls(house));
+    byTestId("editor-undo", el).click();
+    fake.frame();
+    assert.strictEqual(shownWalls(backend), groundWalls(JSON.parse(withoutRoom())));
+  });
+
+  it("change made elsewhere is noticed before it hurts", async () => {
+    const key = await newProject();
+    const { el, fake } = await mount(key);
+    fake.advance(30_000);
+    await settle();
+    assert.strictEqual(byTestId("changed-elsewhere", el).childElementCount, 0);
+    await createClient(server.settings).writeDesign(key, { ...house, rooms: [] });
+    fake.advance(30_000);
+    await until(() => el.querySelector("[data-testid=notice-reload]"), "bar");
+    byTestId("notice-reload", el).click();
+    await until(() => byTestId("rooms", el).children.length === 0, "their version");
+  });
+
+  it("shortcuts are listed from the registry", async () => {
+    const { el } = await mount(await newProject(), false);
+    byTestId("editor-shortcuts", el).click();
+    assert.match(byTestId("shortcuts", el).textContent ?? "", /Rectangular room/);
   });
 
   it("without a key: project list first, then the picked project", async () => {
@@ -329,7 +577,8 @@ describe("tuner", () => {
     await tuner.ready;
     const input = byTestId<HTMLInputElement>("tuner-distance", el);
     input.value = "50";
-    input.dispatchEvent(new Event("change"));
+    assert.ok(input.hasAttribute("data-gcp-number"));
+    input.dispatchEvent(new Event("input"));
     assert.match(byTestId("tuner-distance-error", el).textContent ?? "", /0\.4 to 3/);
     assert.strictEqual(byTestId("tuner-status", el).dataset["state"], "saved");
   });
@@ -390,7 +639,7 @@ describe("project list", () => {
     byTestId(`project-delete:${key}`, el).click();
     byTestId("confirm-yes", el).click();
     await until(() => el.querySelector("[data-testid=delete-window]"), "second question");
-    assert.match(byTestId("delete-window", el).textContent ?? "", /Rooms8/);
+    assert.match(byTestId("delete-window", el).textContent ?? "", /Rooms9/);
     const remove = byTestId<HTMLButtonElement>("delete-confirm", el);
     assert.strictEqual(remove.disabled, true);
     type(byTestId<HTMLInputElement>("delete-key", el), `${key}x`);
@@ -402,6 +651,19 @@ describe("project list", () => {
     remove.click();
     await until(() => !el.querySelector(`[data-testid="project:${key}"]`), "card gone");
     assert.strictEqual(await exists(), false);
+  });
+
+  it("imports a file: shows what is repaired, then creates", async () => {
+    const el = await mount();
+    const old = readFileSync(new URL("versions/design-v0.json", FIXTURES));
+    const input = byTestId<HTMLInputElement>("import-file", el);
+    Object.defineProperty(input, "files", { value: [new File([old], "design.json")], configurable: true });
+    input.dispatchEvent(new Event("change"));
+    await until(() => el.querySelector("[data-testid=import-notes]"), "report");
+    assert.match(byTestId("import-notes", el).textContent ?? "", /format 0 converted/);
+    type(byTestId<HTMLInputElement>("project-key", el), "from-file");
+    byTestId("project-form-submit", el).click();
+    await until(() => el.querySelector(`[data-testid="project:from-file"]`), "new card");
   });
 
   it("pick mode only opens", async () => {

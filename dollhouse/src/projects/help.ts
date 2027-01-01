@@ -11,6 +11,17 @@ export const PROJECTS_HELP: HelpRegistry = {
     what: "Creates a house: an empty one, or a copy of another.",
     how: "Click, give a name and a key, press Create.",
   },
+  "projects-import": {
+    name: "Import",
+    what: "Creates a house from an exported archive, or from a design.json.",
+    how: "Pick the file. Before anything is created you see what has to be repaired.",
+  },
+  "import-file": { name: "File", what: "Archive or design to import.", how: "Pick it." },
+  "project-export": {
+    name: "Export",
+    what: "Downloads the whole house as one file.",
+    how: "Click it. Import brings it back, here or elsewhere.",
+  },
   "project-open": { name: "Open", what: "Opens this house.", how: "Click it." },
   "project-duplicate": {
     name: "Duplicate",

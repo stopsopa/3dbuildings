@@ -2,9 +2,12 @@
  * Seeded generator of valid designs: finds cases nobody thought to write. The same seed always gives the same house,
  * a failing test prints it.
  */
+import polygonClipping from "polygon-clipping";
+
+import { signedOutline } from "../src/core/geometry/plane.ts";
 import { createSequentialIds } from "../src/core/ids.ts";
-import type { Design, Room } from "../src/core/schema/index.ts";
-import { DESIGN_VERSION } from "../src/core/schema/index.ts";
+import type { Design, Point, Room, WallSettings } from "../src/core/schema/index.ts";
+import { DEFAULT_WALLS, DESIGN_VERSION, WALL_KINDS } from "../src/core/schema/index.ts";
 
 /** mulberry32: small, good enough, same numbers everywhere */
 export function createRandom(seed: number): () => number {
@@ -18,25 +21,45 @@ export function createRandom(seed: number): () => number {
   };
 }
 
-/** rooms fill random cells of an uneven grid: many shared walls, no overlaps. The whole house is turned by any angle */
-export function randomHouse(seed: number): Design {
+/** outline of cells glued together, counter-clockwise as seen from above */
+function outlineOf(cells: [number, number][][]): Point[] {
+  const [first, ...rest] = cells.map((cell) => [cell]);
+  const ring = polygonClipping.union(first as [number, number][][], ...rest)[0]?.[0] ?? [];
+  const points = ring.slice(0, -1).map(([x, z]) => ({ x, z }));
+  return signedOutline(points) < 0 ? points : points.reverse();
+}
+
+/**
+ * Rooms fill random cells of an uneven grid, one or two cells each, so there are many shared and partly shared walls,
+ * T-junctions and L shapes. Walls get random kinds, heights and thicknesses. The whole house is turned by any angle.
+ *
+ * nearTolerance: corners are also moved by about 1 mm, just below and just above "the same point". Such a house may have
+ * building problems, without it there must be none.
+ */
+export function randomHouse(seed: number, nearTolerance = false): Design {
   const random = createRandom(seed);
   const ids = createSequentialIds();
   const between = (min: number, max: number) => min + random() * (max - min);
   const cuts = (count: number) => {
     const list = [between(-8, 0)];
     for (let index = 0; index < count; index += 1) {
-      list.push((list.at(-1) as number) + between(0.8, 6));
+      list.push((list.at(-1) as number) + between(0.9, 6));
     }
     return list;
   };
   const columns = cuts(1 + Math.floor(random() * 4));
   const rows = cuts(1 + Math.floor(random() * 4));
   const turn = random() < 0.5 ? 0 : between(0, Math.PI * 2);
-  const turned = (x: number, z: number) => ({
+  const shift = () => (nearTolerance && random() < 0.3 ? (random() < 0.5 ? 0.0009 : 0.0011) : 0);
+  const turned = ({ x, z }: Point) => ({
     id: ids("v"),
-    x: x * Math.cos(turn) - z * Math.sin(turn),
-    z: x * Math.sin(turn) + z * Math.cos(turn),
+    x: x * Math.cos(turn) - z * Math.sin(turn) + shift(),
+    z: x * Math.sin(turn) + z * Math.cos(turn) + shift(),
+  });
+  const wall = (): WallSettings => ({
+    kind: WALL_KINDS[Math.floor(random() * 3)] as WallSettings["kind"],
+    ...(random() < 0.3 ? { height: between(0.3, 2) } : {}),
+    ...(random() < 0.3 ? { thickness: between(0.08, 0.4) } : {}),
   });
 
   const levels: Design["levels"] = [];
@@ -46,19 +69,51 @@ export function randomHouse(seed: number): Design {
     const level = { id: ids("level"), name: `Level ${index}`, elevation, height: between(2.2, 3.5) };
     levels.push(level);
     elevation += level.height;
+    const taken = new Set<string>();
+    const cellAt = (column: number, row: number): [number, number][] | null => {
+      const [left, right, top, bottom] = [columns[column], columns[column + 1], rows[row], rows[row + 1]];
+      if (taken.has(`${column},${row}`) || left === undefined || right === undefined) {
+        return null;
+      }
+      if (top === undefined || bottom === undefined) {
+        return null;
+      }
+      return [
+        [left, top],
+        [left, bottom],
+        [right, bottom],
+        [right, top],
+      ];
+    };
     for (let column = 0; column < columns.length - 1; column += 1) {
       for (let row = 0; row < rows.length - 1; row += 1) {
-        if (random() < 0.7) {
-          const [left, right] = columns.slice(column, column + 2) as [number, number];
-          const [top, bottom] = rows.slice(row, row + 2) as [number, number];
-          rooms.push({
-            id: ids("room"),
-            level: level.id,
-            footprint: [turned(left, top), turned(left, bottom), turned(right, bottom), turned(right, top)],
-          });
+        const first = random() < 0.75 ? cellAt(column, row) : null;
+        if (!first) {
+          continue;
         }
+        taken.add(`${column},${row}`);
+        const cells = [first];
+        for (const [nextColumn, nextRow] of [
+          [column + 1, row],
+          [column, row + 1],
+        ] as const) {
+          const extra = random() < 0.3 ? cellAt(nextColumn, nextRow) : null;
+          if (extra) {
+            taken.add(`${nextColumn},${nextRow}`);
+            cells.push(extra);
+          }
+        }
+        const footprint = outlineOf(cells).map(turned);
+        rooms.push({
+          id: ids("room"),
+          level: level.id,
+          ...(random() < 0.2 ? { height: between(2, level.height) } : {}),
+          footprint,
+          walls: Object.fromEntries(footprint.filter(() => random() < 0.3).map(({ id }) => [id, wall()])),
+        });
       }
     }
   }
-  return { schemaVersion: DESIGN_VERSION, meta: {}, levels, rooms, site: { northDeg: Math.floor(between(0, 360)) } };
+  const site = { northDeg: Math.floor(between(0, 360)) };
+  return { schemaVersion: DESIGN_VERSION, meta: {}, walls: { ...DEFAULT_WALLS }, levels, rooms, site };
 }

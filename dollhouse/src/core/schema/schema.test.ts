@@ -9,6 +9,8 @@ import type { Config, Design } from "./index.ts";
 import {
   canonicalizeConfig,
   canonicalizeDesign,
+  DESIGN_VERSION,
+  migrateDesign,
   DESIGN_CODES,
   emptyDesign,
   resolveConfig,
@@ -44,11 +46,10 @@ describe("validateDesign", () => {
       }
       const scene = buildScene(design);
       assert.deepStrictEqual(checkScene(scene, design), []);
-      const built = scene.parts.map(({ entityId }) => entityId);
-      assert.deepStrictEqual(
-        built,
-        design.rooms.map(({ id }) => id).filter((id) => !skipped.includes(id)),
-      );
+      const leftOut = design.rooms.map(({ id }) => id).filter((id) => skipped.includes(id));
+      assert.deepStrictEqual(leftOut, skipped);
+      assert.strictEqual(scene.counts.rooms, design.rooms.length - skipped.length);
+      assert.ok(scene.parts.every(({ entityId }) => !skipped.includes(entityId)));
     });
   }
 
@@ -65,6 +66,27 @@ describe("validateDesign", () => {
   });
 });
 
+describe("older versions", () => {
+  const VERSIONS = new URL("versions/", FIXTURES);
+
+  for (const file of readdirSync(VERSIONS)) {
+    it(`${file}: migrates, builds, and is saved in the current version`, () => {
+      const old = JSON.parse(readFileSync(new URL(file, VERSIONS), "utf8"));
+      const validated = validateDesign(old);
+      assert.ok(validated.ok);
+      assert.deepStrictEqual(validated.findings, []);
+      assert.strictEqual(canonicalizeDesign(validated.value).schemaVersion, DESIGN_VERSION);
+      assert.strictEqual(buildScene(old).counts.rooms, old.rooms.length);
+    });
+  }
+
+  it("the input is not changed", () => {
+    const old = { schemaVersion: 0, levels: [], rooms: [] };
+    migrateDesign(old);
+    assert.deepStrictEqual(old, { schemaVersion: 0, levels: [], rooms: [] });
+  });
+});
+
 describe("canonical form", () => {
   it("is idempotent and does not depend on the order of lists and keys", () => {
     for (const { design } of allHouses()) {
@@ -74,6 +96,7 @@ describe("canonical form", () => {
         site: design.site,
         rooms: [...design.rooms].reverse(),
         levels: [...design.levels].reverse(),
+        walls: design.walls,
         meta: design.meta,
         schemaVersion: design.schemaVersion,
       };

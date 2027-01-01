@@ -14,15 +14,19 @@ import type { MountOptions } from "../component/element.ts";
 import type { Environment, Size } from "../component/environment.ts";
 import { browserEnvironment } from "../component/environment.ts";
 import type { SceneDescription } from "../core/build.ts";
+import type { Part } from "../core/parts.ts";
 import { buildScene } from "../core/build.ts";
 import { PREVIEW_ASSET } from "../core/manifest.ts";
 import { resolveConfig } from "../core/schema/config-layers.ts";
+import { emptyDesign } from "../core/schema/index.ts";
 import type { Config, ConfigLayer, ResolvedConfig } from "../core/schema/types.ts";
 import { validateConfig, validateConfigLayer } from "../core/schema/validate.ts";
 import type { DollhouseSettings } from "../settings/settings.ts";
 import { validateSettings } from "../settings/settings.ts";
 import type { View } from "./camera.ts";
 import { cameraFor, clampView, dragView, keyView, wheelZoomFactor, zoomView } from "./camera.ts";
+import type { Quality, QualityState } from "./quality.ts";
+import { addFrame, decideTier, PIXEL_RATIO_CAP, startQuality } from "./quality.ts";
 import type { CreateBackend } from "./render-backend.ts";
 import { injectViewerStyles } from "./styles.ts";
 import { createThreeBackend } from "./three-backend.ts";
@@ -41,11 +45,8 @@ export type ViewerOptions = MountOptions & {
   createBackend?: CreateBackend;
 };
 
-const MAX_PIXEL_RATIO = 2;
-
 function describe(name: string | null, scene: SceneDescription): string {
-  const levels = new Set(scene.parts.map(({ level }) => level)).size;
-  const rooms = new Set(scene.parts.map(({ entityId }) => entityId)).size;
+  const { levels, rooms } = scene.counts;
   return `${name ?? "House"}: 3D view, ${levels} ${levels === 1 ? "level" : "levels"}, ${rooms} ${rooms === 1 ? "room" : "rooms"}`;
 }
 
@@ -64,7 +65,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   let projectConfig: Config | null = null;
   let overrides: ConfigLayer = options.config ?? {};
   let config: ResolvedConfig = resolveConfig();
-  let scene: SceneDescription = { parts: [], bounds: null, northDeg: 0, problems: [] };
+  let scene: SceneDescription = buildScene(emptyDesign());
   let view: View = config.view;
   let size: Size = { width: 0, height: 0 };
   let visible = true;
@@ -72,16 +73,49 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   let name: string | null = null;
   let backend: ReturnType<CreateBackend> | null = null;
   let cancelFrame: (() => void) | null = null;
+  let quality: QualityState = startQuality("auto", environment.deviceHints());
+  let cancelMeasuring: (() => void) | null = null;
+  let dragging = false;
 
   function draw(): void {
     cancelFrame = null;
+    measureFrame();
     if (!backend || !visible || size.width === 0 || size.height === 0) {
       return;
     }
-    backend.render(cameraFor(view, scene.bounds, scene.northDeg, size.width / size.height));
+    backend.render(cameraFor(view, scene.bounds, scene.northDeg, size.width / size.height, config.responsive));
     poster?.remove();
     poster = null;
   }
+
+  /** time from drawing to the next frame is what a frame really costs. While dragging, standing still costs nothing */
+  function measureFrame(): void {
+    if (dragging && !cancelMeasuring) {
+      const start = environment.now();
+      cancelMeasuring = environment.nextFrame(() => {
+        cancelMeasuring = null;
+        quality = addFrame(quality, environment.now() - start);
+      });
+    }
+  }
+
+  function setQuality(next: QualityState): void {
+    const changed = next.tier !== quality.tier;
+    quality = next;
+    if (changed) {
+      applySize();
+      base.emit("quality", getQuality());
+    }
+  }
+
+  function applySize(): void {
+    if (backend && size.width > 0 && size.height > 0) {
+      const cap = Math.min(config.quality.maxPixelRatio, PIXEL_RATIO_CAP[quality.tier]);
+      backend.setSize(size.width, size.height, Math.min(environment.pixelRatio(), cap));
+    }
+  }
+
+  const getQuality = (): Quality => ({ tier: quality.tier, reason: quality.reason, frameMs: quality.frameMs });
 
   function requestDraw(): void {
     if (!cancelFrame && backend && visible) {
@@ -95,7 +129,12 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   }
 
   function applyConfig(): void {
+    const before = config.quality;
     config = resolveConfig(settings.defaults, projectConfig, overrides);
+    if (config.quality.tier !== before.tier || config.quality.maxPixelRatio !== before.maxPixelRatio) {
+      quality = startQuality(config.quality.tier, environment.deviceHints());
+      applySize();
+    }
     // keeps the view inside the new limits
     changeView(view);
   }
@@ -134,6 +173,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       (event) => {
         if (event.button === 0) {
           pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+          dragging = true;
           canvas.setPointerCapture?.(event.pointerId);
         }
       },
@@ -157,7 +197,17 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       { signal },
     );
     for (const type of ["pointerup", "pointercancel"] as const) {
-      canvas.addEventListener(type, (event) => pointers.delete(event.pointerId), { signal });
+      canvas.addEventListener(
+        type,
+        (event) => {
+          pointers.delete(event.pointerId);
+          dragging = pointers.size > 0;
+          if (!dragging) {
+            setQuality(decideTier(quality));
+          }
+        },
+        { signal },
+      );
     }
     canvas.addEventListener(
       "wheel",
@@ -239,7 +289,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       environment.observeSize(el, (next) => {
         size = next;
         if (backend && size.width > 0 && size.height > 0) {
-          backend.setSize(size.width, size.height, Math.min(environment.pixelRatio(), MAX_PIXEL_RATIO));
+          applySize();
           // changing the size clears the canvas: draw in the same frame, otherwise it blinks
           cancelFrame?.();
           draw();
@@ -256,6 +306,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
 
   base.onDestroy(() => {
     cancelFrame?.();
+    cancelMeasuring?.();
     backend?.dispose();
     backend = null;
   });
@@ -285,6 +336,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     setView(next: Partial<View>): void {
       changeView({ ...view, ...next });
     },
+    getQuality,
     getConfig: (): ResolvedConfig => structuredClone(config),
     /** changes the last config layer. Throws when a field is wrong */
     setConfig(partial: ConfigLayer): void {
@@ -297,8 +349,13 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       overrides = validated.value;
       applyConfig();
     },
-    /** internal: live preview of the editor. Camera stays where it is */
-    setDesign: showScene,
+    /** internal: live preview of the editor, which has built the scene already. Camera stays where it is */
+    setScene(next: SceneDescription, parts: readonly Part[]): void {
+      scene = next;
+      canvas.setAttribute("aria-label", describe(name, scene));
+      backend?.setParts(parts);
+      requestDraw();
+    },
     destroy: () => base.destroy(),
   };
 }
@@ -306,7 +363,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
 export type DollhouseViewer = ReturnType<typeof createDollhouseViewer>;
 
 /** what the element offers directly. Table "Viewer API" in PLAN.md is compared with it by a test */
-export const VIEWER_METHODS = ["on", "off", "getView", "setView", "getConfig", "setConfig"] as const;
+export const VIEWER_METHODS = ["on", "off", "getView", "setView", "getQuality", "getConfig", "setConfig"] as const;
 
 export function defineDollhouseViewer(): void {
   defineElement<ViewerOptions, DollhouseViewer>("dollhouse-viewer", createDollhouseViewer, VIEWER_METHODS);

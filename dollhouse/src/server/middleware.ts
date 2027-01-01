@@ -11,20 +11,44 @@ import express from "express";
 
 import type { EndpointName } from "../settings/endpoints.ts";
 import { CLIENT_HEADER, ENDPOINT_NAMES, ENDPOINTS } from "../settings/endpoints.ts";
+import { MAX_ASSET } from "./asset-check.ts";
 import { createProjectService } from "./project-service.ts";
 import type { DollhouseStorage, StoredDocument } from "./storage.ts";
-import { StorageError } from "./storage.ts";
+import { ASSET_TYPES, StorageError } from "./storage.ts";
 
 export type MiddlewareOptions = { storage: DollhouseStorage; readOnly?: boolean };
 
 const MAX_DOCUMENT = "5mb";
+const MAX_ARCHIVE = "200mb";
+const MAX_CHECKPOINT_NAME = 60;
+/** a form of another website can send none of these */
+const BODY_TYPES = ["application/json", "application/gzip", ...Object.values(ASSET_TYPES)];
 
-type Call = { req: Request; res: Response; key: string; body: string };
+/** binary: body of requests which carry a file */
+type Call = { req: Request; res: Response; key: string; body: string; binary: Uint8Array };
 type Handler = (call: Call) => Promise<void>;
 
 function expectedRevision(req: Request): string | undefined {
   const header = req.get("If-Match");
   return header === undefined ? undefined : header.replace(/^W\//, "").replaceAll('"', "");
+}
+
+/** part of the address which may contain slashes */
+function splat(req: Request, name: string): string {
+  return ([] as string[]).concat(req.params[name] ?? []).join("/");
+}
+
+/** history is an optional capability of a storage */
+function historyOf(storage: DollhouseStorage) {
+  const { listHistory, readHistory, createCheckpoint } = storage;
+  if (!listHistory || !readHistory || !createCheckpoint) {
+    throw new StorageError(501, "no-history", "this storage keeps no history");
+  }
+  return {
+    listHistory: listHistory.bind(storage),
+    readHistory: readHistory.bind(storage),
+    createCheckpoint: createCheckpoint.bind(storage),
+  };
 }
 
 function jsonBody(body: string): Record<string, unknown> {
@@ -97,7 +121,7 @@ export function dollhouseMiddleware(options: MiddlewareOptions): Router {
       res.json(await options.storage.listAssets(key));
     },
     readAsset: async ({ req, res, key }) => {
-      const path = ([] as string[]).concat(req.params["path"] ?? []).join("/");
+      const path = splat(req, "path");
       const asset = await options.storage.readAsset(key, path);
       if (!asset) {
         throw new StorageError(404, "no-asset", `asset "${path}" does not exist`);
@@ -112,13 +136,36 @@ export function dollhouseMiddleware(options: MiddlewareOptions): Router {
         })
         .send(Buffer.from(asset.data));
     },
-    writeAsset: notYet,
-    deleteAsset: notYet,
-    listHistory: notYet,
-    readHistory: notYet,
-    createCheckpoint: notYet,
-    exportProject: notYet,
-    importProject: notYet,
+    writeAsset: async ({ req, res, key, binary }) => {
+      res.status(201).json(await service.saveAsset(key, splat(req, "path"), binary));
+    },
+    deleteAsset: async ({ req, res, key }) => {
+      await service.deleteAsset(key, splat(req, "path"));
+      res.status(204).end();
+    },
+    listHistory: async ({ res, key }) => {
+      res.json(await historyOf(options.storage).listHistory(key));
+    },
+    readHistory: async ({ req, res, key }) => {
+      sendDocument(res, await historyOf(options.storage).readHistory(key, splat(req, "id")));
+    },
+    createCheckpoint: async ({ res, key, body }) => {
+      const name = jsonBody(body)["name"];
+      if (typeof name !== "string" || name.trim() === "" || name.length > MAX_CHECKPOINT_NAME) {
+        throw new StorageError(422, "bad-name", `checkpoint needs a name, up to ${MAX_CHECKPOINT_NAME} characters`);
+      }
+      res.status(201).json(await historyOf(options.storage).createCheckpoint(key, name.trim()));
+    },
+    exportProject: async ({ res, key }) => {
+      const archive = await service.exportProject(key);
+      res.set("X-Content-Type-Options", "nosniff").attachment(`${key}.tar.gz`).type("application/gzip").send(archive);
+    },
+    importProject: async ({ req, res, body, binary }) => {
+      const { key, name, dryRun } = req.query as Record<string, string | undefined>;
+      const upload = binary.length > 0 ? binary : Buffer.from(body);
+      const report = await service.importProject(upload, { key, name, dryRun: dryRun === "1" });
+      res.status(dryRun === "1" ? 200 : 201).json(report);
+    },
     publishProject: notYet,
   };
 
@@ -132,22 +179,25 @@ export function dollhouseMiddleware(options: MiddlewareOptions): Router {
   });
   router.use((req, _res, next) => {
     const hasBody = Number(req.get("Content-Length") ?? 0) > 0 || req.get("Transfer-Encoding") !== undefined;
-    if (hasBody && !req.is("application/json")) {
-      throw new StorageError(415, "bad-content-type", "expected Content-Type: application/json");
+    if (hasBody && !req.is(BODY_TYPES)) {
+      throw new StorageError(415, "bad-content-type", `expected Content-Type: ${BODY_TYPES.join(", ")}`);
     }
     next();
   });
   router.use(express.text({ type: "application/json", limit: MAX_DOCUMENT }));
+  router.use(express.raw({ type: "application/gzip", limit: MAX_ARCHIVE }));
+  router.use(express.raw({ type: Object.values(ASSET_TYPES), limit: MAX_ASSET }));
 
   for (const name of ENDPOINT_NAMES) {
     const { method, path, ...rest } = ENDPOINTS[name];
     if (options.readOnly && !("visitor" in rest)) {
       continue;
     }
-    const route = path.replace("{key}", ":key").replace("{path}", "*path").replace("{id}", ":id");
+    const route = path.replace("{key}", ":key").replace("{path}", "*path").replace("{id}", "*id");
     const handle: RequestHandler = async (req, res) => {
       const body = typeof req.body === "string" ? req.body : "";
-      await handlers[name]({ req, res, key: String(req.params["key"] ?? ""), body });
+      const binary = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      await handlers[name]({ req, res, key: String(req.params["key"] ?? ""), body, binary });
     };
     router[method.toLowerCase() as Lowercase<typeof method>](route, handle);
   }

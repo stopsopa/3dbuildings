@@ -1,11 +1,11 @@
 {
-  "code": "room-not-rectangle",
+  "code": "room-too-narrow",
   "level": "problem",
   "skipped": [
-    "tri"
+    "slit"
   ],
   "design": {
-    "schemaVersion": 0,
+    "schemaVersion": 1,
     "levels": [
       {
         "id": "l1",
@@ -39,10 +39,11 @@
             "x": 4,
             "z": 0
           }
-        ]
+        ],
+        "walls": {}
       },
       {
-        "id": "tri",
+        "id": "slit",
         "level": "l1",
         "footprint": [
           {
@@ -57,10 +58,16 @@
           },
           {
             "id": "b3",
-            "x": 12,
+            "x": 9.2,
             "z": 3
+          },
+          {
+            "id": "b4",
+            "x": 9.2,
+            "z": 0
           }
-        ]
+        ],
+        "walls": {}
       }
     ]
   }

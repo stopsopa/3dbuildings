@@ -10,6 +10,11 @@ export const SHARED_HELP: HelpRegistry = {
     how: "Click it or press the shortcut.",
   },
   "confirm-no": { name: "Cancel", what: "Closes the question, nothing changes.", how: "Click it or click elsewhere." },
+  "notice-reload": {
+    name: "Reload",
+    what: "Shows the version saved in the other window.",
+    how: "Click it. Nothing of yours is lost, everything was saved.",
+  },
   "conflict-reload": {
     name: "Reload latest",
     what: "Takes the version saved elsewhere. Your unsaved change is lost.",

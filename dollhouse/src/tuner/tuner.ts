@@ -66,6 +66,13 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
       document: "config",
       projectKey: key,
       revision: loaded?.revision,
+      isChanged: async (revision) => {
+        const [mine, house] = await Promise.all([
+          client.isChanged(key, "config", revision),
+          client.isChanged(key, "design", design.revision),
+        ]);
+        return mine || house;
+      },
       write: (next, revision) => client.writeConfig(key, next, revision),
       reload: () => void reload().catch(base.fail),
       testId: "tuner-status",
@@ -115,7 +122,8 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
     };
     for (const name of names) {
       const { input, setError } = fields[name];
-      input.addEventListener("change", () => {
+      // "input" comes all the time while the number is dragged, so the house follows
+      input.addEventListener("input", () => {
         const value = input.valueAsNumber;
         const inRange = value >= Number(input.min) && value <= Number(input.max);
         setError(inRange ? null : `${input.min} to ${input.max}`);
@@ -128,6 +136,7 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
 
     const preview = h("div", { "data-testid": "tuner-preview" });
     workspace.replaceChildren(
+      session.notice,
       h(
         "div",
         { class: "dh-toolbar" },
@@ -155,6 +164,7 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
             ui.button({
               testId: "tuner-use-view",
               label: "Use current view as start",
+              tip: "left",
               onClick: () => {
                 const { azimuthDeg, elevationDeg, distance } = viewer.getView();
                 changeStart({
@@ -168,6 +178,7 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
             ui.button({
               testId: "tuner-start-view",
               label: "Go to start view",
+              tip: "left",
               secondary: true,
               onClick: () => viewer.setView(resolveConfig(settings.defaults, config).view),
             }),
@@ -186,7 +197,7 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
     });
     base.onDestroy(() => viewer.destroy());
     const reload = async () => {
-      saver?.stop();
+      session.stop();
       viewer.destroy();
       await openProject(settings, key);
     };

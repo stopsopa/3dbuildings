@@ -39,6 +39,15 @@ export async function restoreExamples(service: ProjectService): Promise<string[]
   return touched;
 }
 
+/** fresh copy of an example under another key. What was there goes to trash */
+export async function copyExample(service: ProjectService, from: string, key: string, name: string): Promise<void> {
+  const existing = await service.storage.listKeys();
+  if (existing.includes(key)) {
+    await service.deleteProject(key);
+  }
+  await service.duplicateProject(from, key, name, new FsStorage(EXAMPLES_DIR));
+}
+
 export async function seedWhenEmpty(service: ProjectService): Promise<void> {
   const keys = await service.storage.listKeys();
   if (keys.length === 0) {

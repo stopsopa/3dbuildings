@@ -92,7 +92,7 @@ export async function build(dist: string = join(ROOT, "dist")): Promise<BuildRes
       entryNames: "[name]",
       outdir: publicDir,
     }),
-    esbuild.build({ ...BROWSER, entryPoints: { page: "src/example/page.ts" }, outdir: exampleDir }),
+    esbuild.build({ ...BROWSER, entryPoints: { page: "src/example/page.ts" }, splitting: true, outdir: exampleDir }),
     esbuild.build({
       ...COMMON,
       platform: "browser",

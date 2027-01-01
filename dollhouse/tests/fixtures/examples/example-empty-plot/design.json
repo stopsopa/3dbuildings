@@ -1,6 +1,10 @@
 {
-  "schemaVersion": 0,
+  "schemaVersion": 1,
   "meta": {},
+  "walls": {
+    "exteriorThickness": 0.3,
+    "partitionThickness": 0.1
+  },
   "levels": [
     {
       "id": "level-1",

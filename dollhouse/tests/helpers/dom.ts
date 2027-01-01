@@ -22,6 +22,7 @@ const NAMES = [
   "HTMLSlotElement",
   "HTMLElement",
   "HTMLButtonElement",
+  "SVGElement",
   "HTMLInputElement",
   "Element",
   "Node",

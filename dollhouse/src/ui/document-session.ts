@@ -1,6 +1,7 @@
 /*
  * What editor and tuner do the same way around the saver: status line, events for the host, the browser's "changes may
- * be lost" warning, and the question when the document was changed elsewhere.
+ * be lost" warning, and what happens when the project was changed elsewhere: a bar when it is noticed in time, a
+ * question when a save was refused.
  */
 import type { ComponentBase } from "../component/base.ts";
 import type { Environment } from "../component/environment.ts";
@@ -8,6 +9,8 @@ import type { Ui } from "./controls.ts";
 import { h } from "./dom.ts";
 import type { Saver } from "./saver.ts";
 import { createSaver, statusText } from "./saver.ts";
+
+const LOOK_EVERY_MS = 30_000;
 
 type SessionOptions<T> = {
   base: ComponentBase;
@@ -17,14 +20,24 @@ type SessionOptions<T> = {
   document: string;
   projectKey: string;
   revision: string | undefined;
+  /** was something this tool shows changed by somebody else. Asked on focus and every 30 s */
+  isChanged: (revision: string) => Promise<boolean>;
   write: (document: T, revision: string | undefined) => Promise<string>;
   reload: () => void;
   testId: string;
 };
 
-export function createDocumentSession<T>(options: SessionOptions<T>): { saver: Saver<T>; status: HTMLElement } {
+export function createDocumentSession<T>(options: SessionOptions<T>): {
+  saver: Saver<T>;
+  status: HTMLElement;
+  /** empty until there is something to say */
+  notice: HTMLElement;
+  /** the document was closed or loaded again */
+  stop: () => void;
+} {
   const { base, ui, environment, projectKey, document, testId } = options;
   const status = h("output", { class: "dh-status", "data-testid": testId, "data-state": "saved" }, "Saved");
+  const notice = h("div", { class: "dh-notice", "data-testid": "changed-elsewhere" });
   let asking = false;
   let dirty = false;
 
@@ -42,6 +55,7 @@ export function createDocumentSession<T>(options: SessionOptions<T>): { saver: S
       }
       if (next.state === "conflict" && !asking) {
         asking = true;
+        base.emit("conflict", { key: projectKey, document });
         ask();
       }
     },
@@ -54,10 +68,8 @@ export function createDocumentSession<T>(options: SessionOptions<T>): { saver: S
       secondary: true,
       onClick: () => {
         question.close();
-        // the change is given up on purpose, nobody has to be warned about it any more
-        dirty = false;
         base.emit("saved", { key: projectKey, document });
-        options.reload();
+        giveUp();
       },
     });
     const overwrite = ui.button({
@@ -80,12 +92,56 @@ export function createDocumentSession<T>(options: SessionOptions<T>): { saver: S
     );
   }
 
+  const giveUp = () => {
+    // the change is given up on purpose, nobody has to be warned about it any more
+    dirty = false;
+    options.reload();
+  };
+
+  async function look(): Promise<void> {
+    // a pending change will find out by itself when it is saved
+    if (dirty || asking || notice.childElementCount > 0 || window.document.visibilityState === "hidden") {
+      return;
+    }
+    const revision = saver.revision();
+    const changed = await options.isChanged(revision ?? "").catch(() => false);
+    // our own save may have finished while the question was on its way
+    if (changed && !dirty && revision === saver.revision() && !base.destroyed()) {
+      notice.append(
+        h("span", {}, "This house was changed in another window."),
+        ui.button({ testId: "notice-reload", label: "Reload", secondary: true, onClick: giveUp }),
+      );
+      notice.setAttribute("role", "alert");
+    }
+  }
+
+  let cancelLook: (() => void) | null = null;
+  const keepLooking = () => {
+    cancelLook = environment.after(LOOK_EVERY_MS, () => {
+      void look();
+      keepLooking();
+    });
+  };
+  keepLooking();
+  window.addEventListener("focus", () => void look(), { signal: base.signal });
+
   const warn = (event: BeforeUnloadEvent) => {
     if (dirty) {
       event.preventDefault();
     }
   };
   window.addEventListener("beforeunload", warn, { signal: base.signal });
-  base.onDestroy(() => saver.stop());
-  return { saver, status };
+  base.onDestroy(() => {
+    saver.stop();
+    cancelLook?.();
+  });
+  return {
+    saver,
+    status,
+    notice,
+    stop() {
+      saver.stop();
+      cancelLook?.();
+    },
+  };
 }

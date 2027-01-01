@@ -3,7 +3,7 @@
  * Every project request names its project key. Revisions travel as ETag / If-Match.
  */
 import type { Manifest } from "../core/manifest.ts";
-import type { Config, Design } from "../core/schema/types.ts";
+import type { Config, Design, Finding } from "../core/schema/types.ts";
 import { stringifyDocument } from "../core/schema/canonical.ts";
 import type { EndpointName } from "../settings/endpoints.ts";
 import { CLIENT_HEADER, ENDPOINTS } from "../settings/endpoints.ts";
@@ -29,7 +29,9 @@ export class DollhouseApiError extends Error {
   }
 }
 
-type Params = { key?: string; path?: string };
+export type HistoryEntry = { id: string; document: "design" | "config"; at: string; size: number; name?: string };
+export type ImportReport = { key: string; name: string; changes: string[]; problems: Finding[] };
+type Params = { key?: string; path?: string; id?: string; query?: Record<string, string> };
 
 export function createClient(settings: DollhouseSettings, signal?: AbortSignal) {
   const doFetch = settings.fetch ?? ((input: string, init?: RequestInit) => fetch(input, init));
@@ -39,17 +41,25 @@ export function createClient(settings: DollhouseSettings, signal?: AbortSignal) 
     if (!template) {
       throw new DollhouseApiError(0, "no-endpoint", `settings give no address for ${name}`);
     }
-    return template
+    const whole = (path: string | undefined) => (path ?? "").split("/").map(encodeURIComponent).join("/");
+    const address = template
       .replace("{key}", encodeURIComponent(params.key ?? ""))
-      .replace("{path}", (params.path ?? "").split("/").map(encodeURIComponent).join("/"));
+      .replace("{path}", whole(params.path))
+      .replace("{id}", whole(params.id));
+    return params.query ? `${address}?${new URLSearchParams(params.query)}` : address;
   }
 
-  async function request(name: EndpointName, params: Params, body?: string, revision?: string): Promise<Response> {
+  async function request(
+    name: EndpointName,
+    params: Params,
+    body?: string | Blob,
+    revision?: string,
+  ): Promise<Response> {
     const { method } = ENDPOINTS[name];
     const headers: Record<string, string> = {
       ...settings.api?.headers,
       ...(method === "GET" ? {} : { [CLIENT_HEADER]: "1" }),
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(body === undefined ? {} : { "Content-Type": typeof body === "string" ? "application/json" : body.type }),
       ...(revision === undefined ? {} : { "If-Match": `"${revision}"` }),
     };
     let response: Response;
@@ -122,6 +132,39 @@ export function createClient(settings: DollhouseSettings, signal?: AbortSignal) 
         }
         throw error;
       }
+    },
+    /** was the document changed since this revision */
+    async isChanged(key: string, document: "design" | "config", revision: string): Promise<boolean> {
+      const name = document === "design" ? "readDesign" : "readConfig";
+      const response = await request(name, { key }).catch((error: unknown) => {
+        if (error instanceof DollhouseApiError && error.code === "no-document") {
+          return null;
+        }
+        throw error;
+      });
+      return (response ? revisionOf(response) : "") !== revision;
+    },
+    listHistory: (key: string) => json<HistoryEntry[]>("listHistory", { key }),
+    readHistory: (key: string, id: string) => json<unknown>("readHistory", { key, id }),
+    createCheckpoint: (key: string, name: string) => json<HistoryEntry[]>("createCheckpoint", { key }, { name }),
+    exportUrl: (key: string) => url("exportProject", { key }),
+    /** file: archive made by export, or a bare design.json. dryRun: only the report */
+    async importProject(file: Blob, options: { key?: string; name?: string; dryRun?: boolean }): Promise<ImportReport> {
+      const query = {
+        ...(options.key ? { key: options.key } : {}),
+        ...(options.name ? { name: options.name } : {}),
+        ...(options.dryRun ? { dryRun: "1" } : {}),
+      };
+      const head = new Uint8Array(await file.slice(0, 1).arrayBuffer());
+      const type = head[0] === 0x1f ? "application/gzip" : "application/json";
+      const response = await request("importProject", { query }, file.slice(0, file.size, type));
+      return (await response.json()) as ImportReport;
+    },
+    async writeAsset(key: string, path: string, file: Blob): Promise<void> {
+      await request("writeAsset", { key, path }, file);
+    },
+    async deleteAsset(key: string, path: string): Promise<void> {
+      await request("deleteAsset", { key, path });
     },
     writeConfig: (key: string, config: Config, revision?: string) => save("writeConfig", key, config, revision),
   };

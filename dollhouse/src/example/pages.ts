@@ -79,41 +79,149 @@ export function toolPage(files: PageFiles, tool: Tool, project: string | null): 
   return page(files, title, tool, `projects ${tool}`, `${bar(project)}\n${body}`);
 }
 
-/** tour pages exist as far as the product does, more come with every stage */
-export function viewerTourPage(files: PageFiles): string {
-  const project = "example-family-house";
-  const embed = `<script type="module" src="${STATIC_BASE}/dollhouse.js" data-load="viewer"></script>
-<dollhouse-viewer project-key="${project}" settings="${SETTINGS_URL}"></dollhouse-viewer>`;
+/**
+ * code shown to the user: read-only ace editor. The component turns the escaped closing tag back.
+ * data-main-ace: it starts as soon as its code arrives and wants an address, which is never loaded (see src/ui/ace.ts)
+ */
+function snippet(testId: string, lang: "html" | "json", code: string): string {
+  return `<ace-editor lang="${lang}" readonly data-main-ace="bundled" data-testid="${testId}"><script type="ace">
+${code.replaceAll("</script", "&lt;/script")}
+</script></ace-editor>`;
+}
+
+type TourPage = {
+  heading: string;
+  note: string;
+  /** data-try of an item is ticked by src/example/page.ts */
+  tips: [id: string, text: string][];
+  judge: string;
+  limits: string;
+  /** bundles to load, and markup of the example */
+  load: string;
+  example: string;
+  /** own project of the page: copied from an example, can be reset */
+  project?: { key: string; from: string };
+};
+
+const component = (tag: string, project: string, id = "tool") =>
+  `<dollhouse-${tag} id="${id}" project-key="${project}" settings="${SETTINGS_URL}"></dollhouse-${tag}>`;
+
+const VIEWER_PROJECT = "example-family-house";
+const EMBED = `<script type="module" src="${STATIC_BASE}/dollhouse.js" data-load="viewer"></script>
+<dollhouse-viewer project-key="${VIEWER_PROJECT}" settings="${SETTINGS_URL}"></dollhouse-viewer>`;
+
+/** pages exist as far as the product does, more come with every stage. Numbers are the ones of the plan */
+export const TOUR: Record<string, TourPage> = {
+  "02": {
+    heading: "Viewer basics",
+    note: "What a visitor of a public page gets: a house which can be turned and zoomed.",
+    tips: [
+      ["turn", "Drag the house to turn it (or focus it and use the arrow keys)."],
+      ["zoom", "Zoom with the wheel, by pinching, or with + and -."],
+      ["resize", "Drag the lower right corner of the frame: the house keeps fitting."],
+    ],
+    judge:
+      "Does turning follow your hand, is the house always completely visible at the start, is anything jumping while the frame changes size?",
+    limits: "Only walls for now: windows and materials come with stage 2, floors with stage 3, roofs with stage 4.",
+    load: "viewer",
+    example: `<div class="frame" data-testid="viewer-frame">${component("viewer", VIEWER_PROJECT)}</div>
+        <h2>The code which put it here</h2>
+        ${snippet("embed-code", "html", EMBED)}`,
+  },
+  "04": {
+    heading: "Projects",
+    note: "All houses of this installation. Each one has a name, which may change, and a key, which never does.",
+    tips: [
+      ["create", "Create a project: give it a name and watch the key being suggested."],
+      ["export", "Export a house, then import the file under another key."],
+      ["delete", "Delete what you created: two questions, and the key has to be typed."],
+    ],
+    judge: "Is it clear what name and key are for? Are the two questions before deleting enough, or too much?",
+    limits: "Opening a project leaves the tour.",
+    load: "projects",
+    example: `<div class="fill"><dollhouse-projects id="tool" settings="${SETTINGS_URL}"></dollhouse-projects></div>`,
+  },
+  "05": {
+    heading: "Rooms and walls",
+    note: "Rooms are drawn on the plan, walls come out of them by themselves. Where two rooms touch there is one wall, and both own it. The outline is the middle of the walls.",
+    tips: [
+      ["draw", "Draw two rooms side by side with Rectangle (Shift+R): the second one clicks to the first."],
+      ["move", "Drag the corner they share: both rooms follow."],
+      [
+        "back",
+        "Drag it away again and bring it back: near its old place it clicks in. Hold Alt (Option) to place it freely.",
+      ],
+      ["undo", "Undo it, the whole drag is one step."],
+      ["kinds", "Click a wall and make it low, click another one and leave it out."],
+      ["floor", "Add a floor, draw a room on it: in the house the edited floor is blue, the one below pale."],
+      [
+        "problem",
+        "Hold Alt (Option) and draw a very narrow room, about 20 cm. Read the problem below the plan, then undo.",
+      ],
+    ],
+    judge:
+      "Does drawing feel natural, does snapping help or get in the way? Are the sizes shown the ones you need? Is the problem text understandable? Is it clear which part of the house you are changing?",
+    limits: "No doors and windows (stage 2), no ceilings and stairs between floors (stage 3).",
+    load: "editor",
+    example: `<div class="fill">${component("editor", "tour-05")}</div>`,
+    project: { key: "tour-05", from: "example-empty-plot" },
+  },
+  "12": {
+    heading: "Saving and history",
+    note: "Every change is saved by itself about a second later, nothing is kept in the browser. Below are two editors of the same house, as if two people had it open.",
+    tips: [
+      ["saved", "Change something on the left and watch the status: Saving, then Saved."],
+      [
+        "noticed",
+        "Click into the right editor after a while: it notices the change and offers to reload (within 30 s).",
+      ],
+      ["conflict", "Without reloading, change something on the right: you are asked which version stays."],
+      ["restored", "Open History, keep a version under a name, restore an older one."],
+    ],
+    judge: "Do you always know whether your work is saved? Is the question about two versions clear?",
+    limits: "There is no working together at the same time, only no silent overwriting.",
+    load: "editor",
+    example: `<div class="fill two">${component("editor", "tour-12")}${component("editor", "tour-12", "second")}</div>`,
+    project: { key: "tour-12", from: "example-cottage" },
+  },
+};
+
+export function tourPage(files: PageFiles, id: string): string | null {
+  const tour = TOUR[id];
+  if (!tour) {
+    return null;
+  }
+  const order = Object.keys(TOUR).sort();
+  const neighbour = (step: number) => order[order.indexOf(id) + step];
+  const attribute = (name: string, value: string | undefined) => (value ? ` ${name}="${escape(value)}"` : "");
+  const alert = (type: string, label: string, content: string) =>
+    `<alert-box type="${type}" alert="${label}">${content}</alert-box>`;
+  const tips = tour.tips.map(([name, text]) => `<li data-try="${name}" data-testid="try-${name}">${escape(text)}</li>`);
   return page(
     files,
-    "Tour 02 - Viewer basics",
+    `Tour ${id} - ${tour.heading}`,
     "tour",
-    "viewer",
+    tour.load,
     `    <header class="bar gcp-css" data-testid="bar">
-      <strong data-testid="tour-id">tour-02</strong>
-      <span>page 2 of 21 - Viewer basics</span>
+      <strong data-testid="tour-id">tour-${id}</strong>
+      <span>page ${Number(id)} of 21 - ${escape(tour.heading)}</span>
       <span class="grow"></span>
+      <nav id="tour-nav"${attribute("data-previous", neighbour(-1))}${attribute("data-next", neighbour(1))}${attribute(
+        "data-project",
+        tour.project?.key,
+      )}></nav>
       <a href="/" data-testid="link-projects">All projects</a>
     </header>
     <main class="tour">
-      <alert-box type="note">What a visitor of a public page gets: a house which can be turned and zoomed.</alert-box>
-      <alert-box type="tip" alert="Try this">
-        <ol id="try">
-          <li data-try="turn" data-testid="try-turn">Drag the house to turn it (or focus it and use the arrow keys).</li>
-          <li data-try="zoom" data-testid="try-zoom">Zoom with the wheel, by pinching, or with + and -.</li>
-          <li data-try="resize" data-testid="try-resize">Drag the lower right corner of the frame: the house keeps fitting.</li>
-        </ol>
-      </alert-box>
-      <alert-box type="important">
-        Judge: does turning follow your hand, is the house always completely visible at the start, is anything jumping
-        while the frame changes size?
-      </alert-box>
-      <alert-box type="warning">Houses are plain boxes for now. Walls come with stage 1, windows and materials with stage 2.</alert-box>
-      <div class="frame" data-testid="viewer-frame">
-        <dollhouse-viewer id="tool" project-key="${project}" settings="${SETTINGS_URL}"></dollhouse-viewer>
-      </div>
-      <h2>The code which put it here</h2>
-      <pre>${escape(embed)}</pre>
+      <aside>
+        ${alert("note", "What this is", escape(tour.note))}
+        ${alert("tip", "Try this", `<ol>${tips.join("")}</ol>`)}
+        ${alert("important", "Judge", escape(tour.judge))}
+        ${alert("warning", "Not there yet", escape(tour.limits))}
+      </aside>
+      <section class="example">
+        ${tour.example}
+      </section>
     </main>`,
   );
 }

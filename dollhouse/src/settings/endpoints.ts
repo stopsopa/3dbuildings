@@ -2,7 +2,7 @@
  * The HTTP contract as data. Single table used by the browser client, the express middleware and settings validation,
  * so the three cannot drift apart.
  *
- * {key} = project key, {path} = asset path (may contain slashes), {id} = history entry.
+ * {key} = project key, {path} = asset path and {id} = history entry (both may contain slashes).
  * visitor: served also by the read-only middleware of the public side.
  */
 export type Endpoint = { method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; path: string; visitor?: true };

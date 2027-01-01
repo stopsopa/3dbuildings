@@ -1,7 +1,7 @@
 # dollhouse
 
 Interactive 3D house as web components: viewer for public pages, editor and tuner for an admin panel, express middleware
-for storage. Plan and decisions: [PLAN.md](PLAN.md). State: stage 0 (walking skeleton, houses are boxes).
+for storage. Plan and decisions: [PLAN.md](PLAN.md). State: stage 1 (rooms and walls).
 
 ```sh
 asdf install        # node and pnpm from .tool-versions
@@ -33,6 +33,8 @@ The same commands, and more, are in the `xx` menu of the repository.
 | error | `no-project` | project does not exist |
 | error | `unreachable` | server cannot be reached |
 | error | `unsupported-browser` | no WebGL 2 |
+| error | `bad-design` | `design.json` is not a design, details name every error |
+| error | `newer-format` | saved by a newer version of the component than this one |
 | error | `unexpected` | anything else |
 | warning | `building-problems` | affected parts of the house are left out |
 | warning | `bad-config` | `config.json` is not valid, defaults are used |

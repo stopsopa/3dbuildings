@@ -1,7 +1,33 @@
-TOTAL entities 6 | triangles 72 | draw groups 1 | area 471.00 m2 | volume 271.35 m3
-room room-1 | slot wall.exterior.primary | level level-1 | box 0.00 0.00 0.00 .. 7.00 2.70 6.00 | area 154.20 m2 | volume 113.40 m3 | triangles 12 | watertight yes | #baf2c770
-room room-2 | slot wall.exterior.primary | level level-1 | box 7.00 0.00 1.00 .. 9.50 2.70 4.00 | area 44.70 m2 | volume 20.25 m3 | triangles 12 | watertight yes | #0a525ad8
-room room-3 | slot wall.exterior.primary | level level-1 | box 9.50 0.00 4.00 .. 11.50 2.70 6.00 | area 29.60 m2 | volume 10.80 m3 | triangles 12 | watertight yes | #430734ea
-room room-4 | slot wall.exterior.primary | level level-1 | box 0.00 0.00 6.00 .. 12.00 2.70 7.50 | area 108.90 m2 | volume 48.60 m3 | triangles 12 | watertight yes | #e4fe2eb6
-room room-5 | slot wall.exterior.primary | level level-2 | box 1.00 2.70 1.00 .. 6.00 5.40 6.00 | area 104.00 m2 | volume 67.50 m3 | triangles 12 | watertight yes | #be323e48
-room room-6 | slot wall.exterior.primary | level level-3 | box 1.00 5.40 1.00 .. 3.00 8.10 3.00 | area 29.60 m2 | volume 10.80 m3 | triangles 12 | watertight yes | #bff7208d
+TOTAL levels 3 | rooms 9 | parts 32 | triangles 516 | draw groups 3 | area 545.55 m2 | volume 61.31 m3
+wall room-1/v-1+room-6/v-25 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.22 0.00 0.00 .. 0.23 2.70 6.00 | area 39.11 m2 | volume 7.11 m3 | triangles 20 | watertight yes | #52fe9f4a
+wall room-1/v-3+room-2/v-7 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 2.95 0.00 3.45 .. 3.05 2.70 6.00 | area 14.65 m2 | volume 0.67 m3 | triangles 12 | watertight yes | #5bf7f562
+wall room-1/v-4+room-2/v-10 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 2.95 0.00 3.45 .. 7.00 2.70 3.55 | area 22.89 m2 | volume 1.07 m3 | triangles 16 | watertight yes | #8cad8ae0
+wall room-1/v-5 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 6.85 0.00 -0.15 .. 7.15 2.70 1.00 | area 7.70 m2 | volume 0.78 m3 | triangles 16 | watertight yes | #40d560e3
+wall room-1/v-5+room-3/v-11 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 6.95 0.00 1.00 .. 7.05 2.70 3.50 | area 14.34 m2 | volume 0.66 m3 | triangles 32 | watertight yes | #5ec30d35
+wall room-1/v-6 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.02 0.00 -0.15 .. 7.15 2.70 0.15 | area 43.70 m2 | volume 5.63 m3 | triangles 16 | watertight yes | #b7139077
+wall room-2/v-8+room-5/v-22 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 4.95 0.00 5.95 .. 7.00 0.90 6.05 | area 4.17 m2 | volume 0.18 m3 | triangles 16 | watertight yes | #a4ace77d
+wall room-2/v-9 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 6.85 0.00 4.00 .. 7.15 2.70 6.00 | area 12.98 m2 | volume 1.55 m3 | triangles 20 | watertight yes | #11a5c8a6
+wall room-2/v-9+room-3/v-11 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 6.95 0.00 3.50 .. 7.05 2.70 4.00 | area 3.14 m2 | volume 0.12 m3 | triangles 32 | watertight yes | #e36a7376
+wall room-3/v-12 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 7.00 0.00 3.85 .. 9.65 2.20 4.15 | area 13.78 m2 | volume 1.62 m3 | triangles 16 | watertight yes | #3961f09f
+wall room-3/v-13 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 9.35 0.00 0.85 .. 9.65 2.20 4.15 | area 16.87 m2 | volume 1.98 m3 | triangles 12 | watertight yes | #bcf2a9d0
+wall room-3/v-14 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 7.00 0.00 0.85 .. 9.65 2.20 1.15 | area 13.78 m2 | volume 1.62 m3 | triangles 16 | watertight yes | #ef811b9c
+wall room-4/v-15 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.15 0.00 6.00 .. 0.15 2.70 8.15 | area 13.74 m2 | volume 1.60 m3 | triangles 16 | watertight yes | #d07d242b
+wall room-4/v-16 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.15 0.00 7.85 .. 5.00 2.70 8.15 | area 31.58 m2 | volume 4.01 m3 | triangles 16 | watertight yes | #39b2f376
+wall room-4/v-17+room-5/v-19 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 4.95 0.00 5.95 .. 5.05 2.70 8.00 | area 11.73 m2 | volume 0.53 m3 | triangles 16 | watertight yes | #3b086a29
+wall room-5/v-19 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 4.85 0.00 8.00 .. 5.15 2.70 9.00 | area 7.36 m2 | volume 0.78 m3 | triangles 16 | watertight yes | #042c4e90
+wall room-5/v-22 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 7.00 0.00 5.85 .. 9.00 2.70 6.15 | area 13.36 m2 | volume 1.59 m3 | triangles 16 | watertight yes | #e2336434
+wall room-6/v-23 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -4.18 0.00 0.89 .. -2.87 2.70 5.12 | area 26.81 m2 | volume 3.34 m3 | triangles 12 | watertight yes | #19fdb781
+wall room-6/v-24 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -3.13 0.00 4.88 .. 0.00 2.70 6.11 | area 20.15 m2 | volume 2.48 m3 | triangles 16 | watertight yes | #0d40a1df
+wall room-6/v-26 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -4.18 0.00 -0.15 .. 0.00 2.70 1.11 | area 26.41 m2 | volume 3.29 m3 | triangles 16 | watertight yes | #3fc3e409
+wall room-7/v-27 | slots interior.wall wall.cut wall.exterior.primary | level level-2 | box -0.15 2.70 -0.15 .. 0.15 5.40 3.50 | area 22.83 m2 | volume 2.82 m3 | triangles 16 | watertight yes | #c3d99151
+wall room-7/v-28 | slots interior.wall wall.cut wall.exterior.primary | level level-2 | box 3.00 2.70 3.35 .. 5.15 5.40 3.65 | area 13.70 m2 | volume 1.59 m3 | triangles 16 | watertight yes | #fc33d159
+wall room-7/v-28+room-8/v-34 | slots interior.wall wall.cut wall.exterior.primary | level level-2 | box 0.00 2.70 3.45 .. 3.00 5.40 3.55 | area 16.98 m2 | volume 0.78 m3 | triangles 20 | watertight yes | #d55545dc
+wall room-7/v-29 | slots interior.wall wall.cut wall.exterior.primary | level level-2 | box 4.85 2.70 -0.15 .. 5.15 5.40 3.65 | area 23.29 m2 | volume 2.84 m3 | triangles 12 | watertight yes | #30e263dd
+wall room-7/v-30 | slots interior.wall wall.cut wall.exterior.primary | level level-2 | box -0.15 2.70 -0.15 .. 5.15 5.40 0.15 | area 32.29 m2 | volume 4.05 m3 | triangles 12 | watertight yes | #644da1ed
+wall room-8/v-31 | slots interior.wall wall.cut wall.exterior.primary | level level-2 | box -0.15 2.70 3.50 .. 0.15 3.60 6.15 | area 6.61 m2 | volume 0.67 m3 | triangles 16 | watertight yes | #e1f64447
+wall room-8/v-32 | slots interior.wall wall.cut wall.exterior.primary | level level-2 | box -0.15 2.70 5.85 .. 3.15 3.60 6.15 | area 7.96 m2 | volume 0.81 m3 | triangles 12 | watertight yes | #20f3d660
+wall room-8/v-33 | slots interior.wall wall.cut wall.exterior.primary | level level-2 | box 2.85 2.70 3.50 .. 3.15 3.60 6.15 | area 6.51 m2 | volume 0.66 m3 | triangles 16 | watertight yes | #ccf2db13
+wall room-9/v-35 | slots interior.wall wall.cut wall.exterior.primary | level level-3 | box 0.85 5.40 0.35 .. 1.15 8.10 2.65 | area 14.29 m2 | volume 1.62 m3 | triangles 12 | watertight yes | #6dfe570c
+wall room-9/v-36 | slots interior.wall wall.cut wall.exterior.primary | level level-3 | box 0.85 5.40 2.35 .. 3.15 8.10 2.65 | area 14.29 m2 | volume 1.62 m3 | triangles 12 | watertight yes | #937fa4f1
+wall room-9/v-37 | slots interior.wall wall.cut wall.exterior.primary | level level-3 | box 2.85 5.40 0.35 .. 3.15 8.10 2.65 | area 14.29 m2 | volume 1.62 m3 | triangles 12 | watertight yes | #90463c57
+wall room-9/v-38 | slots interior.wall wall.cut wall.exterior.primary | level level-3 | box 0.85 5.40 0.35 .. 3.15 8.10 0.65 | area 14.29 m2 | volume 1.62 m3 | triangles 12 | watertight yes | #ff34e697

@@ -1,0 +1,394 @@
+import assert from "node:assert";
+import { describe, it } from "node:test";
+
+import { createRandom, randomHouse } from "../../../tools/random-house.ts";
+import { buildScene } from "../../core/build.ts";
+import { createSequentialIds } from "../../core/ids.ts";
+import type { Design, Point } from "../../core/schema/index.ts";
+import { canonicalizeDesign, emptyDesign, stringifyDocument, validateDesign } from "../../core/schema/index.ts";
+import {
+  addLevel,
+  deleteRoom,
+  duplicateRoom,
+  moveCorners,
+  moveRoom,
+  removeCorner,
+  removeLevel,
+  setWall,
+  splitEdge,
+  updateHouse,
+  updateLevel,
+  updateRoom,
+} from "./commands.ts";
+import type { Selection } from "./selection.ts";
+import { pick } from "./selection.ts";
+import { snapPoint } from "./snap.ts";
+import type { Tool, ToolContext, ToolName } from "./tools.ts";
+import { createTool } from "./tools.ts";
+import { createUndo } from "./undo.ts";
+
+const LEVEL = "level-ground";
+const SEEDS = Number(process.env["DOLLHOUSE_FUZZ_SEEDS"] ?? 25);
+
+/** an editor without a screen */
+function createSession(start: Design = emptyDesign(), levelId = LEVEL) {
+  const undo = createUndo(start);
+  const ids = createSequentialIds(
+    [...start.levels, ...start.rooms, ...start.rooms.flatMap(({ footprint }) => footprint)].map(({ id }) => id),
+  );
+  let selection: Selection | null = null;
+  let free = false;
+  let tool: Tool;
+  const context: ToolContext = {
+    design: undo.current,
+    ids,
+    levelId: () => levelId,
+    reach: () => 0.2,
+    attraction: () => 0.3,
+    grid: () => true,
+    free: () => free,
+    snapped: () => {},
+    selection: () => selection,
+    select: (next) => {
+      selection = next;
+    },
+    apply: (next, merge) => void undo.apply(next, merge),
+    done: () => use("select"),
+  };
+  function use(name: ToolName): void {
+    tool = createTool(name, context);
+  }
+  use("select");
+  const at = ([x, z]: [number, number]): Point => ({ x, z });
+  return {
+    undo,
+    ids,
+    use,
+    design: undo.current,
+    selection: () => selection,
+    tool: () => tool,
+    setFree: (held: boolean) => {
+      free = held;
+    },
+    click(...points: [number, number][]) {
+      for (const point of points) {
+        tool.move(at(point));
+        tool.down(at(point));
+        tool.up(at(point));
+      }
+    },
+    drag(from: [number, number], ...path: [number, number][]) {
+      tool.down(at(from));
+      path.forEach((point) => tool.move(at(point)));
+      tool.up(at(path.at(-1) ?? from));
+    },
+  };
+}
+
+const outline = (design: Design, index = 0) => design.rooms[index]?.footprint.map(({ x, z }) => [x, z]);
+
+describe("drawing", () => {
+  it("two rooms sharing a wall: rectangle by dragging, rectangle by two clicks", () => {
+    const session = createSession();
+    session.use("rectangle");
+    session.drag([0.02, 0.03], [2, 2], [4.01, 3.02]);
+    session.use("rectangle");
+    session.click([4.05, 0.05], [7, 3]);
+    const { design } = session;
+    assert.deepStrictEqual(outline(design()), [
+      [0, 0],
+      [0, 3],
+      [4, 3],
+      [4, 0],
+    ]);
+    const scene = buildScene(design());
+    assert.deepStrictEqual(scene.problems, []);
+    assert.strictEqual(scene.walls.filter(({ edges }) => edges.length === 2).length, 1);
+    assert.deepStrictEqual(session.selection(), { kind: "room", roomId: "room-2" });
+  });
+
+  it("polygon in any direction is stored counter-clockwise, closed by a click on the first corner or Enter", () => {
+    for (const points of [
+      [
+        [0, 0],
+        [5, 0],
+        [5, 2],
+        [2, 2],
+        [2, 4],
+        [0, 4],
+      ],
+      [
+        [0, 0],
+        [0, 4],
+        [2, 4],
+        [2, 2],
+        [5, 2],
+        [5, 0],
+      ],
+    ] as [number, number][][]) {
+      const clicked = createSession();
+      clicked.use("polygon");
+      clicked.click(...points, [0.1, 0.05]);
+      assert.deepStrictEqual(validateDesign(clicked.design()).findings, []);
+      assert.strictEqual(clicked.design().rooms[0]?.footprint.length, 6);
+      const entered = createSession();
+      entered.use("polygon");
+      entered.click(...points);
+      assert.strictEqual(entered.tool().finish(), true);
+      assert.deepStrictEqual(entered.design(), clicked.design());
+    }
+  });
+
+  it("unfinished and impossible shapes change nothing", () => {
+    const session = createSession();
+    session.use("polygon");
+    session.click([0, 0], [3, 0]);
+    assert.strictEqual(session.tool().finish(), false);
+    assert.strictEqual(session.tool().cancel(), true);
+    assert.strictEqual(session.tool().draft(), null);
+    session.click([0, 0], [4, 4], [4, 0], [0, 4]);
+    assert.strictEqual(session.tool().finish(), false);
+    assert.strictEqual(session.undo.canUndo(), false);
+  });
+});
+
+describe("changing", () => {
+  const two = () => {
+    const session = createSession();
+    session.use("rectangle");
+    session.drag([0, 0], [4, 3]);
+    session.use("rectangle");
+    session.drag([4, 0], [7, 3]);
+    return session;
+  };
+
+  it("a shared corner moves in both rooms, all of the drag is one undo step", () => {
+    const session = two();
+    const before = session.design();
+    session.drag([4, 3], [4.2, 3.2], [4.5, 3.4], [5, 4]);
+    assert.deepStrictEqual(outline(session.design())?.[2], [5, 4]);
+    assert.deepStrictEqual(outline(session.design(), 1)?.[1], [5, 4]);
+    assert.strictEqual(session.undo.undo(), true);
+    assert.strictEqual(session.design(), before);
+  });
+
+  it("a dragged corner clicks back to its old place, also when that is not on the grid", () => {
+    const session = createSession();
+    session.setFree(true);
+    session.use("rectangle");
+    session.drag([0.033, 0.047], [4.057, 3.021]);
+    session.setFree(false);
+    const before = session.design();
+    session.drag([4.057, 3.021], [5, 4], [4.2, 3.2]);
+    assert.deepStrictEqual(session.design(), before);
+    session.setFree(true);
+    session.drag([4.057, 3.021], [5, 4], [4.2, 3.2]);
+    assert.deepStrictEqual(outline(session.design())?.[2], [4.2, 3.2]);
+  });
+
+  it("two rooms pulled apart find each other again: corner, wall and room", () => {
+    const session = two();
+    const joined = session.design();
+    const [a, b] = ["room-1", "room-2"];
+    for (const [from, away, back] of [
+      // after the first move the corner is not shared any more, only the other room is dragged
+      [
+        [5.5, 1.5],
+        [6.5, 2.5],
+        [5.65, 1.35],
+      ],
+      [
+        [4, 1.5],
+        [5, 1.5],
+        [4.2, 1.5],
+      ],
+      [
+        [4, 3],
+        [5, 4],
+        [4.2, 2.85],
+      ],
+    ] as [number, number][][]) {
+      session.drag(from as [number, number], away as [number, number], back as [number, number]);
+      assert.deepStrictEqual(session.design(), joined, `${a} ${b} from ${from}`);
+    }
+  });
+
+  it("a wall moves sideways only, and takes the neighbour's side with it", () => {
+    const session = two();
+    session.drag([4, 1.5], [4.6, 2.4]);
+    assert.deepStrictEqual(session.selection()?.kind, "wall");
+    assert.deepStrictEqual(outline(session.design())?.slice(2), [
+      [4.6, 3],
+      [4.6, 0],
+    ]);
+    assert.deepStrictEqual(buildScene(session.design()).problems, []);
+  });
+
+  it("a room is moved and clicks to the other one", () => {
+    const session = two();
+    session.click([5.5, 1.5]);
+    session.drag([5.5, 1.5], [8.03, 1.54]);
+    assert.deepStrictEqual(outline(session.design(), 1)?.[0], [6.5, 0]);
+    session.drag([8, 1], [5.6, 1.1]);
+    assert.deepStrictEqual(outline(session.design(), 1)?.[0], [4, 0]);
+  });
+
+  it("a corner cannot turn the room over, a shaking hand moves nothing, Escape takes a drag back", () => {
+    const session = two();
+    const before = session.design();
+    session.drag([0, 0], [0.03, 0.02]);
+    assert.strictEqual(session.design(), before);
+    session.tool().down({ x: 0, z: 0 });
+    session.tool().move({ x: 1, z: 1 });
+    assert.notStrictEqual(session.design(), before);
+    session.tool().cancel();
+    assert.deepStrictEqual(session.design(), before);
+    assert.strictEqual(moveCorners(before, LEVEL, [{ x: 0, z: 0 }], { x: 9, z: 9 }), before);
+  });
+
+  it("split copies the settings, other edges keep theirs, remove gives the wall back", () => {
+    const session = two();
+    const [room] = session.design().rooms;
+    const edge = room?.footprint[1]?.id as string;
+    const low = setWall(session.design(), "room-1", edge, { kind: "low", height: 1 });
+    const split = splitEdge(low, session.ids, "room-1", edge, { x: 1, z: 3.1 });
+    assert.deepStrictEqual(outline(split)?.[2], [1, 3]);
+    assert.deepStrictEqual(Object.values(split.rooms[0]?.walls ?? {}), [
+      { kind: "low", height: 1 },
+      { kind: "low", height: 1 },
+    ]);
+    const corner = split.rooms[0]?.footprint[2]?.id as string;
+    assert.deepStrictEqual(removeCorner(split, "room-1", corner), low);
+    const triangle = removeCorner(low, "room-1", edge);
+    assert.strictEqual(removeCorner(triangle, "room-1", triangle.rooms[0]?.footprint[0]?.id ?? ""), triangle);
+  });
+
+  it("double click on a wall makes a corner", () => {
+    const session = two();
+    session.tool().doubleClick?.({ x: 2.02, z: 0.05 });
+    assert.strictEqual(session.design().rooms[0]?.footprint.length, 5);
+  });
+
+  it("values go back to defaults with undefined", () => {
+    const { design } = two();
+    const high = updateRoom(design(), "room-1", { height: 4 });
+    assert.strictEqual(high.rooms[0]?.height, 4);
+    assert.deepStrictEqual(updateRoom(high, "room-1", { height: undefined }), design());
+  });
+
+  it("floors: stacked on each other, always", () => {
+    const { design, ids } = two();
+    const first = addLevel(design(), ids);
+    const second = addLevel(first.design, ids);
+    const heights = (d: Design) => d.levels.map(({ name, elevation }) => [name, elevation]);
+    assert.deepStrictEqual(heights(second.design), [
+      ["Ground floor", 0],
+      ["First floor", 2.7],
+      ["Second floor", 5.4],
+    ]);
+    const higher = updateLevel(second.design, LEVEL, { height: 3 });
+    assert.deepStrictEqual(heights(higher).at(-1), ["Second floor", 5.7]);
+    assert.deepStrictEqual(heights(removeLevel(higher, first.levelId)).at(-1), ["Second floor", 3]);
+    const withoutGround = removeLevel(higher, LEVEL);
+    assert.deepStrictEqual([heights(withoutGround)[0], withoutGround.rooms.length], [["First floor", 0], 0]);
+    assert.strictEqual(removeLevel(design(), LEVEL), design());
+    for (const each of [second.design, higher, withoutGround]) {
+      assert.deepStrictEqual(validateDesign(each).findings, []);
+    }
+  });
+
+  it("rooms of a floor click to walls of the one below", () => {
+    const below = two();
+    const { design, levelId } = addLevel(below.design(), below.ids);
+    const session = createSession(design, levelId);
+    session.use("rectangle");
+    session.drag([0.15, 0.2], [3.85, 2.8]);
+    assert.deepStrictEqual(outline(session.design(), 2), outline(session.design(), 0));
+  });
+
+  it("duplicate: new ids, same shape, free place", () => {
+    const session = two();
+    const { design, roomId } = duplicateRoom(session.design(), session.ids, "room-1");
+    assert.ok(roomId);
+    assert.deepStrictEqual(validateDesign(design).findings, []);
+  });
+});
+
+describe("snapping and picking", () => {
+  const design = (() => {
+    const session = createSession();
+    session.use("rectangle");
+    session.drag([0, 0], [4.05, 3]);
+    return session.design();
+  })();
+  const options = { levelId: LEVEL, reach: 0.2, grid: true, free: false };
+
+  it("corner, then wall, then line, then grid", () => {
+    const at = (x: number, z: number, more = {}) => snapPoint(design, { x, z }, { ...options, ...more });
+    assert.deepStrictEqual(at(0.1, 0.1), { point: { x: 0, z: 0 }, to: "corner", guides: [] });
+    assert.strictEqual(at(2.04, 0.1).to, "wall");
+    const line = at(9.04, 0.15);
+    assert.deepStrictEqual([line.to, line.point.z], ["line", 0]);
+    assert.strictEqual(line.guides.length, 1);
+    assert.strictEqual(at(9.04, 9).to, "grid");
+    assert.strictEqual(at(9.04, 9, { grid: false }).to, "nothing");
+  });
+
+  it("modifier held: exactly where the pointer is", () => {
+    const pointer = { x: 0.013, z: 0.027 };
+    assert.deepStrictEqual(snapPoint(design, pointer, { ...options, free: true }).point, pointer);
+  });
+
+  it("small things win", () => {
+    const kind = (x: number, z: number) => pick(design, LEVEL, { x, z }, 0.2, null)?.kind;
+    assert.deepStrictEqual(
+      [kind(0.1, 0.1), kind(2, 0.1), kind(2, 1.5), kind(9, 9)],
+      ["corner", "wall", "room", undefined],
+    );
+  });
+});
+
+describe(`random sessions (${SEEDS})`, () => {
+  it("every step gives a valid document which builds, undoing everything gives the start back", () => {
+    for (let seed = 1; seed <= SEEDS; seed += 1) {
+      const random = createRandom(seed);
+      const start = canonicalizeDesign(randomHouse(seed));
+      const level = start.levels[0]?.id as string;
+      const session = createSession(start, level);
+      const { undo, ids } = session;
+      const any = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
+      const point = (): [number, number] => [random() * 16 - 8, random() * 16 - 8];
+      for (let step = 0; step < 25; step += 1) {
+        const design = undo.current();
+        const room = design.rooms.length > 0 ? any(design.rooms) : null;
+        const corner = room ? any(room.footprint) : null;
+        const [x, z] = point();
+        const actions = [
+          () => (session.use("rectangle"), session.drag(point(), point())),
+          () => (session.use("polygon"), session.click(point(), point(), point(), point()), session.tool().finish()),
+          () => (session.use("select"), session.drag(corner ? [corner.x, corner.z] : point(), point(), point())),
+          () => (session.use("select"), session.drag(point(), point())),
+        ];
+        if (room && corner) {
+          actions.push(
+            () => undo.apply(splitEdge(design, ids, room.id, corner.id, { x, z })),
+            () => undo.apply(removeCorner(design, room.id, corner.id)),
+            () => undo.apply(setWall(design, room.id, corner.id, { kind: any(["low", "none", "full"]) })),
+            () => undo.apply(moveRoom(design, room.id, { x: x / 9, z: z / 9 })),
+            () => undo.apply(duplicateRoom(design, ids, room.id).design),
+            () => undo.apply(deleteRoom(design, room.id)),
+            () => undo.apply(addLevel(design, ids).design),
+            () => undo.apply(removeLevel(design, any(design.levels).id)),
+            () => undo.apply(updateHouse(design, { northDeg: x * 10 })),
+          );
+        }
+        any(actions)();
+        const now = undo.current();
+        assert.ok(validateDesign(now).ok, `seed ${seed} step ${step}`);
+        buildScene(now);
+      }
+      while (undo.undo());
+      assert.strictEqual(stringifyDocument(undo.current()), stringifyDocument(start), `seed ${seed}`);
+    }
+  });
+});

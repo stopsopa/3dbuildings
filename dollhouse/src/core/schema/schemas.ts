@@ -4,7 +4,7 @@
  */
 import * as v from "valibot";
 
-export const DESIGN_VERSION = 0;
+export const DESIGN_VERSION = 1;
 export const CONFIG_VERSION = 0;
 
 /** coordinates beyond this are a mistake, not a house */
@@ -13,17 +13,31 @@ const MAX_COORDINATE = 1000;
 const finite = v.pipe(v.number(), v.finite());
 const coordinate = v.pipe(finite, v.minValue(-MAX_COORDINATE), v.maxValue(MAX_COORDINATE));
 const id = v.pipe(v.string(), v.regex(/^[a-z0-9][a-z0-9-]{0,62}$/, "expected an id like room-k3f9q2"));
+const height = v.pipe(finite, v.minValue(0.5), v.maxValue(20));
+const thickness = v.pipe(finite, v.minValue(0.05), v.maxValue(1));
+export const DEFAULT_WALLS = { exteriorThickness: 0.3, partitionThickness: 0.1 };
 const name = v.pipe(v.string(), v.maxLength(200));
+
+/** low = counter or balustrade, none = nothing stands there (open plan) */
+export const WALL_KINDS = ["full", "low", "none"] as const;
 
 export const designSchema = v.strictObject({
   schemaVersion: v.literal(DESIGN_VERSION),
   meta: v.optional(v.strictObject({ note: v.optional(name) }), {}),
+  /** thickness belongs to the role of a wall, not to a room */
+  walls: v.optional(
+    v.strictObject({
+      exteriorThickness: v.optional(thickness, DEFAULT_WALLS.exteriorThickness),
+      partitionThickness: v.optional(thickness, DEFAULT_WALLS.partitionThickness),
+    }),
+    DEFAULT_WALLS,
+  ),
   levels: v.array(
     v.strictObject({
       id,
       name,
       elevation: v.pipe(coordinate, v.minValue(0)),
-      height: v.pipe(finite, v.minValue(0.5), v.maxValue(20)),
+      height,
     }),
   ),
   rooms: v.array(
@@ -31,9 +45,25 @@ export const designSchema = v.strictObject({
       id,
       level: id,
       name: v.optional(name),
+      /** own height when it differs from the level */
+      height: v.optional(height),
+      /** centre line of the walls. An edge has the id of the corner it starts at */
       footprint: v.pipe(
         v.array(v.strictObject({ id, x: coordinate, z: coordinate })),
         v.minLength(3, "an outline needs at least 3 corners"),
+      ),
+      /** settings of single walls, by edge id. Missing = full wall */
+      walls: v.optional(
+        v.record(
+          id,
+          v.strictObject({
+            kind: v.optional(v.picklist(WALL_KINDS), "full"),
+            /** top of a low wall */
+            height: v.optional(v.pipe(finite, v.minValue(0.1), v.maxValue(20))),
+            thickness: v.optional(thickness),
+          }),
+        ),
+        {},
       ),
     }),
   ),
@@ -41,6 +71,8 @@ export const designSchema = v.strictObject({
 });
 
 const elevation = v.pipe(finite, v.minValue(0), v.maxValue(90));
+/** free margin around the house, share of the picture */
+const padding = v.pipe(finite, v.minValue(0), v.maxValue(0.5));
 const zoom = v.pipe(finite, v.minValue(0.1), v.maxValue(20));
 
 /** fields of one config layer: everything optional */
@@ -50,6 +82,15 @@ const layerEntries = {
       azimuthDeg: v.optional(finite),
       elevationDeg: v.optional(elevation),
       distance: v.optional(zoom),
+    }),
+  ),
+  responsive: v.optional(
+    v.strictObject({ fit: v.optional(v.picklist(["contain", "cover"])), padding: v.optional(padding) }),
+  ),
+  quality: v.optional(
+    v.strictObject({
+      tier: v.optional(v.picklist(["auto", "low", "medium", "high"])),
+      maxPixelRatio: v.optional(v.pipe(finite, v.minValue(0.5), v.maxValue(4))),
     }),
   ),
   limits: v.optional(

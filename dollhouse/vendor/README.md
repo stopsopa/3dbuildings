@@ -5,10 +5,10 @@ noted. Replace a file to update it, then run `pnpm run verify` and the e2e suite
 
 | directory | source | version |
 | --- | --- | --- |
-| `ace/ace.js`, `mode-json.js`, `theme-idle_fingers.js`, `ext-searchbox.js` | `https://cdn.jsdelivr.net/npm/ace-builds@1.43.4/src-min-noconflict/` | 1.43.4 |
+| `ace/ace.js`, `mode-json.js`, `mode-html.js`, `theme-idle_fingers.js`, `ext-searchbox.js` | `https://cdn.jsdelivr.net/npm/ace-builds@1.43.4/src-min-noconflict/` | 1.43.4 |
 | `ace/ace-web-component.js` | `https://stopsopa.github.io/ace-editor-webcomponent/ace-web-component.js` (skill `ace-editor-web-component`) | 2027-01-01 |
 | `alert-box/alert-box.js` | `https://stopsopa.github.io/alert-webcomponent/alert-box.js` (skill `alert-webcomponent`) | 2027-01-01 |
-| `gcp-css/` | skill `gcp-css` | 2027-01-01 |
+| `gcp-css/` | skill `gcp-css`, `gcp-css-number.js` from `https://stopsopa.github.io/gcp-css/gcp-css/` | 2027-01-01 |
 | `keys/` | `https://stopsopa.github.io/keys/opus/keys/` (skill `keys-opus56`) | 2027-01-01 |
 | `popover/popover.*`, `modal.*`, `toast.*` | skill `popover` (also covers tooltip, popconfirm, combobox) | 2027-01-01 |
 

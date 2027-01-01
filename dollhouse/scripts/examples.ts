@@ -9,16 +9,41 @@ import { fileURLToPath } from "node:url";
 
 import { buildScene } from "../src/core/build.ts";
 import { createSequentialIds } from "../src/core/ids.ts";
-import type { Config, Design, Level, Room } from "../src/core/schema/index.ts";
-import { CONFIG_VERSION, DESIGN_VERSION, resolveConfig } from "../src/core/schema/index.ts";
+import type { Config, Design, Level, Room, WallSettings } from "../src/core/schema/index.ts";
+import { CONFIG_VERSION, DEFAULT_WALLS, DESIGN_VERSION, resolveConfig } from "../src/core/schema/index.ts";
 import { FsStorage } from "../src/server/fs-storage.ts";
 import { createProjectService } from "../src/server/project-service.ts";
 import { encodePng } from "../tools/png.ts";
 import { renderScene } from "../tools/render.ts";
 
-/** [name, x, z, width, depth] seen from above */
-type Box = [name: string, x: number, z: number, width: number, depth: number];
-type House = { key: string; name: string; floors: Box[][]; view: Config["view"] };
+type Wall = Partial<WallSettings>;
+/** corners seen from above, counter-clockwise, and settings of walls by the number of the corner they start at */
+type Shape = { name: string; corners: [x: number, z: number][]; walls?: Record<number, Wall>; height?: number };
+type House = { key: string; name: string; floors: Shape[][]; view: Config["view"] };
+
+/** walls: 0 = left, 1 = bottom, 2 = right, 3 = top of the plan */
+function box(
+  name: string,
+  x: number,
+  z: number,
+  width: number,
+  depth: number,
+  walls: Record<number, Wall> = {},
+): Shape {
+  return {
+    name,
+    corners: [
+      [x, z],
+      [x, z + depth],
+      [x + width, z + depth],
+      [x + width, z],
+    ],
+    walls,
+  };
+}
+
+const NONE: Wall = { kind: "none" };
+const LOW: Wall = { kind: "low", height: 0.9 };
 
 const FLOORS = ["Ground floor", "First floor", "Second floor"];
 const FLOOR_HEIGHT = 2.7;
@@ -31,48 +56,47 @@ const EXAMPLES: House[] = [
     name: "Cottage",
     floors: [
       [
-        ["Living room", 0, 0, 5, 4.5],
-        ["Kitchen", 5, 0, 3, 4.5],
-        ["Porch", 1.5, 4.5, 2, 1.2],
+        box("Living room", 0, 0, 5, 4.5),
+        box("Kitchen", 5, 0, 3, 4.5),
+        // open porch: balustrades on the sides, nothing in front
+        box("Porch", 1.5, 4.5, 2, 1.2, { 0: LOW, 1: NONE, 2: LOW }),
       ],
     ],
-    view: { azimuthDeg: 150, elevationDeg: 22, distance: 1 },
+    view: { azimuthDeg: 150, elevationDeg: 35, distance: 1 },
   },
   {
     key: "example-family-house",
     name: "Family house",
     floors: [
+      [box("Living room", 0, 0, 6, 5), box("Kitchen", 6, 0, 4, 5), box("Hall", 0, 5, 3, 4), box("Study", 3, 5, 3, 4)],
       [
-        ["Living room", 0, 0, 6, 5],
-        ["Kitchen", 6, 0, 4, 5],
-        ["Hall", 0, 5, 3, 4],
-        ["Study", 3, 5, 3, 4],
-      ],
-      [
-        ["Bedroom", 0, 0, 5, 5],
-        ["Bathroom", 5, 0, 2, 5],
-        ["Child's room", 7, 0, 3, 5],
-        ["Landing", 0, 5, 3, 4],
+        box("Bedroom", 0, 0, 5, 5),
+        box("Bathroom", 5, 0, 2, 5),
+        box("Child's room", 7, 0, 3, 5),
+        box("Landing", 0, 5, 3, 4),
+        box("Terrace", 3, 5, 3, 4, { 1: LOW, 2: LOW }),
       ],
     ],
-    view: { azimuthDeg: 140, elevationDeg: 28, distance: 1 },
+    view: { azimuthDeg: 140, elevationDeg: 38, distance: 1 },
   },
   {
     key: "example-semi-detached",
     name: "Semi-detached",
     floors: [
       [
-        ["Open-plan ground floor", 0, 0, 5.5, 8],
-        ["Neighbour", 5.5, 0, 5.5, 8],
-        ["Conservatory", 0.5, 8, 4, 2.5],
+        // open plan: kitchen and living room without a wall between them
+        box("Living room", 0, 0, 5.5, 4.5, { 1: NONE }),
+        box("Kitchen", 0, 4.5, 5.5, 3.5),
+        box("Neighbour", 5.5, 0, 5.5, 8),
+        box("Conservatory", 0.5, 8, 4, 2.5, { 0: LOW, 1: LOW, 2: LOW }),
       ],
       [
-        ["Front bedroom", 0, 0, 5.5, 4],
-        ["Back bedroom", 0, 4, 5.5, 4],
-        ["Neighbour upstairs", 5.5, 0, 5.5, 8],
+        box("Front bedroom", 0, 0, 5.5, 4),
+        box("Back bedroom", 0, 4, 5.5, 4),
+        box("Neighbour upstairs", 5.5, 0, 5.5, 8),
       ],
     ],
-    view: { azimuthDeg: 205, elevationDeg: 25, distance: 1 },
+    view: { azimuthDeg: 205, elevationDeg: 35, distance: 1 },
   },
   {
     key: "example-empty-plot",
@@ -88,15 +112,36 @@ const SHOWCASE: House = {
   name: "Showcase",
   floors: [
     [
-      ["Big", 0, 0, 7, 6],
-      ["Small beside", 7, 1, 2.5, 3],
-      ["Touching by a corner", 9.5, 4, 2, 2],
-      ["Long", 0, 6, 12, 1.5],
+      {
+        name: "L-shaped",
+        corners: [
+          [0, 0],
+          [0, 6],
+          [3, 6],
+          [3, 3.5],
+          [7, 3.5],
+          [7, 0],
+        ],
+        walls: { 0: { thickness: 0.45 } },
+      },
+      box("Fills the corner", 3, 3.5, 4, 2.5, { 1: LOW }),
+      { ...box("Lower, partly shared wall", 7, 1, 2.5, 3), height: 2.2 },
+      box("Open plan", 0, 6, 5, 2, { 3: NONE }),
+      box("Carport", 5, 6, 4, 3, { 1: NONE, 2: NONE }),
+      {
+        name: "Slanted",
+        corners: [
+          [-4, 1],
+          [-3, 5],
+          [0, 6],
+          [0, 0],
+        ],
+      },
     ],
-    [["Upstairs", 1, 1, 5, 5]],
-    [["Tower", 1, 1, 2, 2]],
+    [box("Upstairs", 0, 0, 5, 3.5), box("Balcony", 0, 3.5, 3, 2.5, { 0: LOW, 1: LOW, 2: LOW })],
+    [box("Tower", 1, 0.5, 2, 2)],
   ],
-  view: { azimuthDeg: 145, elevationDeg: 30, distance: 1 },
+  view: { azimuthDeg: 145, elevationDeg: 40, distance: 1 },
 };
 
 function designOf({ floors }: House): Design {
@@ -107,21 +152,25 @@ function designOf({ floors }: House): Design {
     elevation: index * FLOOR_HEIGHT,
     height: FLOOR_HEIGHT,
   }));
-  const rooms: Room[] = floors.flatMap((boxes, index) =>
-    boxes.map(([name, x, z, width, depth]) => ({
-      id: ids("room"),
-      level: (levels[index] as Level).id,
-      name,
-      // counter-clockwise as seen from above
-      footprint: [
-        { id: ids("v"), x, z },
-        { id: ids("v"), x, z: z + depth },
-        { id: ids("v"), x: x + width, z: z + depth },
-        { id: ids("v"), x: x + width, z },
-      ],
-    })),
+  const rooms: Room[] = floors.flatMap((shapes, index) =>
+    shapes.map(({ name, corners, walls = {}, height }) => {
+      const footprint = corners.map(([x, z]) => ({ id: ids("v"), x, z }));
+      return {
+        id: ids("room"),
+        level: (levels[index] as Level).id,
+        name,
+        ...(height === undefined ? {} : { height }),
+        footprint,
+        walls: Object.fromEntries(
+          Object.entries(walls).map(([corner, wall]) => [
+            (footprint[Number(corner)] as { id: string }).id,
+            { kind: "full", ...wall } satisfies WallSettings,
+          ]),
+        ),
+      };
+    }),
   );
-  return { schemaVersion: DESIGN_VERSION, meta: {}, levels, rooms, site: { northDeg: 0 } };
+  return { schemaVersion: DESIGN_VERSION, meta: {}, walls: { ...DEFAULT_WALLS }, levels, rooms, site: { northDeg: 0 } };
 }
 
 async function write(directory: string, houses: House[]): Promise<void> {

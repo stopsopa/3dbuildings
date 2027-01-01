@@ -5,6 +5,14 @@
  */
 export const SLOTS = {
   "wall.exterior.primary": "#e8dfd0",
+  /** top of walls when nothing stands on them */
+  "wall.cut": "#a79c8c",
+  /** engine-owned: interior has one fixed style, finishes come in stage 6 */
+  "interior.wall": "#f6f1e7",
+  /** engine-owned, used only by the editor: what is selected, what is being edited, what is not */
+  selection: "#1a73e8",
+  "selection.soft": "#a8c7fa",
+  faded: "#dfe1e5",
   /** engine-owned, bright: something is unresolved */
   missing: "#ff00ff",
 } as const satisfies Record<string, string>;

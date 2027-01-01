@@ -14,7 +14,7 @@ import { build } from "../scripts/build.ts";
 import { EDITOR_HELP } from "../src/editor/help.ts";
 import { PAGE_HELP } from "../src/example/help.ts";
 import { leave, toolUrl } from "../src/example/navigation.ts";
-import { projectsPage, toolPage, viewerTourPage } from "../src/example/pages.ts";
+import { projectsPage, toolPage, TOUR, tourPage } from "../src/example/pages.ts";
 import { PROJECTS_HELP } from "../src/projects/help.ts";
 import { ENDPOINT_NAMES, ENDPOINTS } from "../src/settings/endpoints.ts";
 import { SLOTS } from "../src/theme-api/slots.ts";
@@ -46,7 +46,8 @@ describe("bundles", () => {
   it("name no address outside the allow-list", () => {
     // names of XML dialects, and links inside comments and messages. None of them is ever requested
     const ALLOWED = /^https?:\/\/(?:www\.w3\.org\/|www\.apache\.org\/licenses\/|github\.com\/ajaxorg\/ace\/issues\/)/;
-    const pages = [projectsPage, viewerTourPage].map((page) => page({ script: "a.js", styles: "a.css" }));
+    const names = { script: "a.js", styles: "a.css" };
+    const pages = [projectsPage(names), ...Object.keys(TOUR).map((id) => tourPage(names, id) ?? "")];
     const all = [...files, { file: "pages", text: pages.join("") }];
     for (const { file, text } of all) {
       for (const [url] of text.matchAll(/https?:\/\/[^\s"'`)<\\]+/g)) {
@@ -135,7 +136,11 @@ describe("registries cannot drift", () => {
   it("slots: colours are colours, names are in the plan", () => {
     for (const [slot, colour] of Object.entries(SLOTS)) {
       assert.match(colour, /^#[0-9a-f]{6}$/);
-      assert.ok(plan.includes(slot.split(".").slice(0, 2).join(".")), slot);
+      // engine-owned ones are not in the table of themes
+      assert.ok(
+        /^(?:interior\.|selection|faded)/.test(slot) || plan.includes(slot.split(".").slice(0, 2).join(".")),
+        slot,
+      );
     }
   });
 
@@ -197,6 +202,18 @@ describe("example app pages", () => {
   it("project in the address is escaped", () => {
     const html = toolPage(files, "editor", `"><script>alert(1)</script>`);
     assert.doesNotMatch(html, /<script>alert/);
+  });
+
+  it("tour: pages follow each other, items to try are named, unknown page is none", () => {
+    assert.match(tourPage(files, "04") ?? "", /data-previous="02" data-next="05"/);
+    assert.doesNotMatch(tourPage(files, "02") ?? "", /data-previous/);
+    assert.strictEqual(tourPage(files, "99"), null);
+    const ticked = read("src/example/page.ts") + read("src/example/tour-ticks.ts");
+    for (const { tips } of Object.values(TOUR)) {
+      for (const [id] of tips) {
+        assert.ok(ticked.includes(`"${id}"`), `nothing ticks "${id}"`);
+      }
+    }
   });
 
   it("tabs keep the project", () => {

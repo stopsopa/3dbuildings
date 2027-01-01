@@ -3,6 +3,8 @@
  * Real implementation here, a scripted one in tests/helpers/fake-environment.ts, because the DOM used in node tests has
  * no layout and its observers never fire. Decisions stay in pure functions fed by this interface.
  */
+import type { DeviceHints } from "../viewer/quality.ts";
+
 export type Size = { width: number; height: number };
 type Stop = () => void;
 
@@ -12,6 +14,8 @@ export interface Environment {
   nextFrame(run: () => void): Stop;
   after(ms: number, run: () => void): Stop;
   pixelRatio(): number;
+  now(): number;
+  deviceHints(): DeviceHints;
 }
 
 export const browserEnvironment: Environment = {
@@ -43,4 +47,16 @@ export const browserEnvironment: Environment = {
     return () => clearTimeout(id);
   },
   pixelRatio: () => window.devicePixelRatio || 1,
+  now: () => performance.now(),
+  deviceHints() {
+    const device = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
+    const ratio = window.devicePixelRatio || 1;
+    return {
+      pixels: screen.width * screen.height * ratio * ratio,
+      touch: matchMedia("(pointer: coarse)").matches,
+      memoryGb: device.deviceMemory,
+      cores: device.hardwareConcurrency,
+      saveData: device.connection?.saveData ?? false,
+    };
+  },
 };

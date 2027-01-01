@@ -16,7 +16,7 @@ export function describeScene(scene: SceneDescription): string {
     const triangles = trianglesOf(part);
     const bounds = boundsOf([part]);
     const hash = createHash("sha256")
-      .update(JSON.stringify([part.positions, part.indices]))
+      .update(JSON.stringify([part.positions, part.indices, part.groups]))
       .digest("hex")
       .slice(0, 8);
     return {
@@ -25,8 +25,8 @@ export function describeScene(scene: SceneDescription): string {
       triangles: triangles.length,
       text: (area: number, volume: number) =>
         [
-          `${part.kind} ${part.entityId}`,
-          `slot ${part.slot}`,
+          `${part.kind} ${part.label}`,
+          `slots ${[...new Set(part.groups.map(({ slot }) => slot))].sort().join(" ")}`,
           `level ${part.level}`,
           `box ${bounds?.min.map(round).join(" ")} .. ${bounds?.max.map(round).join(" ")}`,
           `area ${round(area)} m2`,
@@ -38,9 +38,9 @@ export function describeScene(scene: SceneDescription): string {
     };
   });
   const total = (pick: (row: (typeof rows)[number]) => number) => rows.reduce((sum, row) => sum + pick(row), 0);
-  const slots = new Set(scene.parts.map(({ slot }) => slot)).size;
+  const slots = new Set(scene.parts.flatMap(({ groups }) => groups.map(({ slot }) => slot))).size;
   const totals = [
-    `entities ${new Set(scene.parts.map(({ entityId }) => entityId)).size}`,
+    `levels ${scene.counts.levels} | rooms ${scene.counts.rooms} | parts ${scene.parts.length}`,
     `triangles ${total(({ triangles }) => triangles)}`,
     `draw groups ${slots}`,
     `area ${round(total(({ area }) => area))} m2`,

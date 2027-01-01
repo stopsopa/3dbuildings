@@ -11,8 +11,9 @@ export type Limits = ResolvedConfig["limits"];
 export type Camera = { position: Vec3; target: Vec3; fovDeg: number; aspect: number; near: number; far: number };
 
 export const FOV_DEG = 35;
-/** free margin around the house */
-const PADDING = 0.08;
+export type Framing = ResolvedConfig["responsive"];
+/** the whole house with a small margin */
+export const DEFAULT_FRAMING: Framing = { fit: "contain", padding: 0.08 };
 /** used when there is nothing to look at yet (empty plot) */
 const EMPTY_BOUNDS: Bounds = { min: [-5, 0, -5], max: [5, 3, 5] };
 /** dragging across the whole width turns the house by this much */
@@ -37,13 +38,21 @@ export function clampView(view: View, limits: Limits): View {
  * The house is framed by the sphere around it: whatever side is seen it stays inside the picture, and the distance does
  * not change while the camera goes round.
  */
-export function cameraFor(view: View, bounds: Bounds | null, northDeg: number, aspect: number): Camera {
+export function cameraFor(
+  view: View,
+  bounds: Bounds | null,
+  northDeg: number,
+  aspect: number,
+  { fit, padding }: Framing = DEFAULT_FRAMING,
+): Camera {
   const { min, max } = bounds ?? EMPTY_BOUNDS;
   const target: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
   const radius = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2;
   const halfVertical = radians(FOV_DEG) / 2;
   const halfHorizontal = Math.atan(Math.tan(halfVertical) * aspect);
-  const fitting = (radius * (1 + PADDING)) / Math.sin(Math.min(halfVertical, halfHorizontal));
+  // contain: the tighter direction decides, cover: the looser one and edges may be cut
+  const pick = fit === "contain" ? Math.min : Math.max;
+  const fitting = (radius * (1 + padding)) / Math.sin(pick(halfVertical, halfHorizontal));
   const distance = fitting * view.distance;
   // compass angle on the plan: 0 = north, clockwise. North itself is turned by northDeg from the top of the plan (-z)
   const azimuth = radians(view.azimuthDeg + northDeg);

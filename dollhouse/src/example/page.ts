@@ -7,6 +7,8 @@
 import "../../vendor/alert-box/alert-box.js";
 import "./page.css";
 import { CLIENT_HEADER } from "../settings/endpoints.ts";
+import { loadAce } from "../ui/ace.ts";
+import type { Design } from "../core/schema/types.ts";
 import { createUi } from "../ui/controls.ts";
 import { h } from "../ui/dom.ts";
 import { useKeys } from "../ui/keys.ts";
@@ -14,6 +16,7 @@ import type { View } from "../viewer/camera.ts";
 import { PAGE_HELP } from "./help.ts";
 import type { ToolName } from "./navigation.ts";
 import { leave, toolUrl, TOOLS } from "./navigation.ts";
+import { tickChange } from "./tour-ticks.ts";
 
 type ToolElement = HTMLElement & { flush?: () => Promise<boolean>; getView?: () => View; ready?: Promise<void> };
 
@@ -100,11 +103,15 @@ function setUpLog(): void {
 }
 
 /** ticks live in page memory only */
-async function setUpTour(): Promise<void> {
+function tick(name: string): void {
+  document.querySelector(`[data-try="${name}"]`)?.classList.add("done");
+}
+
+/** what a visitor does with the viewer is seen by looking at the view afterwards */
+async function watchViewer(): Promise<void> {
   await customElements.whenDefined("dollhouse-viewer");
   await tool.ready;
   const start = tool.getView?.() as View;
-  const tick = (name: string) => document.querySelector(`[data-try="${name}"]`)?.classList.add("done");
   const look = () => {
     const now = tool.getView?.() as View;
     if (now.azimuthDeg !== start.azimuthDeg || now.elevationDeg !== start.elevationDeg) {
@@ -125,10 +132,72 @@ async function setUpTour(): Promise<void> {
   }).observe(tool);
 }
 
+function watchEvents(): void {
+  const area = document.querySelector(".example") as HTMLElement;
+  area.addEventListener("dollhouse:changed", (event) => {
+    const { action, design } = (event as CustomEvent<{ action: string; design: Design }>).detail;
+    tickChange(action, design).forEach(tick);
+  });
+  for (const [name, item] of [
+    ["saved", "saved"],
+    ["conflict", "conflict"],
+    ["restored", "restored"],
+    ["project-created", "create"],
+    ["project-deleted", "delete"],
+  ] as const) {
+    area.addEventListener(`dollhouse:${name}`, () => tick(item));
+  }
+  area.addEventListener("click", (event) => {
+    if ((event.target as Element).closest("[data-testid^='project-export']")) {
+      tick("export");
+    }
+  });
+  new MutationObserver(() => {
+    if (area.querySelector("[data-testid=notice-reload]")) {
+      tick("noticed");
+    }
+  }).observe(area, { childList: true, subtree: true });
+}
+
+function setUpTour(): void {
+  const nav = document.querySelector<HTMLElement>("#tour-nav") as HTMLElement;
+  const { previous, next, project: own } = nav.dataset;
+  const step = (testId: string, label: string, page: string | undefined) => {
+    const button = ui.button({ testId, label, secondary: true, onClick: () => void go(`/tour/${page}`) });
+    button.button.disabled = page === undefined;
+    return button;
+  };
+  if (own) {
+    nav.append(
+      ui.button({
+        testId: "tour-reset",
+        label: "Reset example",
+        secondary: true,
+        onClick: (button) =>
+          ui.confirm(button, "Bring this example back to how it was?", "Reset", async () => {
+            // a change on its way would be written over the fresh copy
+            await tool.flush?.();
+            await fetch(`/example/reset/${own}`, { method: "POST", headers: { [CLIENT_HEADER]: "1" } });
+            location.reload();
+          }),
+      }),
+    );
+  }
+  nav.append(step("tour-previous", "Previous", previous), step("tour-next", "Next", next));
+  watchEvents();
+  if (tool.localName === "dollhouse-viewer") {
+    void watchViewer();
+  }
+}
+
+if (document.querySelector("ace-editor")) {
+  void loadAce();
+}
+
 if (kind === "projects") {
   setUpProjects();
 } else if (kind === "tour") {
-  await setUpTour();
+  setUpTour();
 } else {
   setUpTool(kind);
   if (kind === "viewer") {
