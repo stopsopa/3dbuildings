@@ -33,6 +33,7 @@ Component name: **dollhouse**. Used as prefix everywhere:
 | component settings | `settings` object / `dollhouse.settings.json` — endpoints and other setup for whole component (not per project, do not confuse with project `config.json`) |
 | persistence interface | `DollhouseStorage` (TS interface), reference implementation `FsStorage` |
 | express middleware | `dollhouseMiddleware({storage})` |
+| project list / switcher | `<dollhouse-projects>`, `createDollhouseProjects()` — list, create, copy, rename, delete projects |
 | project directory | `<project-key>/` — product unit in `FsStorage`, see "Projects and storage" |
 | project manifest | `dollhouse.json` (fixed name, marks directory as dollhouse project) |
 | design file | `design.json` (fixed name inside project directory) |
@@ -286,7 +287,8 @@ Each component declares which settings and mount parameters **it** needs, valida
 | `writeConfig` | – | required | – |
 | `listProjects` | – | when no key | when no key |
 | `createProject`, `writeDesign`, `writeAsset`, `deleteAsset`, `listAssets` | – | – | required |
-| `publishProject`, `createCheckpoint`, `duplicateProject`, `exportProject`, `importProject` | – | – | optional (action hidden when absent) |
+| `updateProject`, `deleteProject`, `duplicateProject` | – | – | required when editor runs without a fixed key (picker), and by `<dollhouse-projects>` |
+| `publishProject`, `createCheckpoint`, `exportProject`, `importProject` | – | – | optional (action hidden when absent) |
 | `listHistory`, `readHistory` | – | – | optional (History panel hidden when absent) |
 | `assets.builtinBaseUrl` | – | – | required |
 | `assets.themesBaseUrl` (themes + their `index.json`) | required | required | required |
@@ -362,8 +364,8 @@ browser component ──HTTP (project key in every request)──▶ dollhouseMi
 | `createProject` | `POST /projects` `{key, name}` | `201` manifest; `409` key taken; `422` bad key/name |
 | `readManifest` | `GET /projects/{key}/dollhouse.json` | manifest |
 | `updateProject` | `PATCH /projects/{key}` `{name}` | rename (key never changes) |
-| `deleteProject` | `DELETE /projects/{key}` | remove project (editor guards with popconfirm) |
-| `duplicateProject` | `POST /projects/{key}/duplicate` `{key, name}` | new project with same content under new key — "start a new house from this one" (history not copied; optional) |
+| `deleteProject` | `DELETE /projects/{key}` | remove project (UI guards with popconfirm + second confirmation; `FsStorage` moves it to `.trash/`) |
+| `duplicateProject` | `POST /projects/{key}/duplicate` `{key, name}` | new project with same content under new key — "start a new house from this one" (history not copied; required by project list and editor picker) |
 | `exportProject` | `GET /projects/{key}/export` | whole project as one archive file: documents + its assets + manifest (optional) |
 | `importProject` | `POST /projects/import` `{key?, name?}` + archive | create project from an exported archive; content passes the same checks as any save (optional) |
 | `readDesign` / `writeDesign` | `GET` / `PUT /projects/{key}/design.json` | design |
@@ -431,7 +433,51 @@ export interface DollhouseStorage {
 
 ### `dollhouseMiddleware.ts`
 
-`dollhouse/dollhouseMiddleware.ts` — one file, two roles. **Imported**: exports `dollhouseMiddleware({storage, readOnly?})`, the express middleware implementing the HTTP contract above; host does `app.use("/api/dollhouse", requireAdmin, dollhouseMiddleware({storage}))`. **Run directly** (`import.meta.main`): starts small express app showing full integration: reads env, `dollhouseMiddleware({storage: new FsStorage(dir)})` under `/api/dollhouse`, static `dist/` + `assets/`, demo pages (admin page with editor + tuner in divs, public page with several viewers). Started with native `node --env-file=.env dollhouseMiddleware.ts`. Used for development and by e2e tests; also the copy-paste starting point for real host.
+`dollhouse/dollhouseMiddleware.ts` — one file, two roles. **Imported**: exports `dollhouseMiddleware({storage, readOnly?})`, the express middleware implementing the HTTP contract above; host does `app.use("/api/dollhouse", requireAdmin, dollhouseMiddleware({storage}))`. **Run directly** (`import.meta.main`): starts small express app showing full integration: reads env, `dollhouseMiddleware({storage: new FsStorage(dir)})` under `/api/dollhouse`, static `dist/` + `assets/`, the Projects, Editor, Tuner and Viewer pages (see "Example app" below) and the guided tour. Started with native `node --env-file=.env dollhouseMiddleware.ts`. Used for development and by e2e tests; also the copy-paste starting point for real host.
+
+### Example app: separate pages, navigation, project list
+
+Run directly, `dollhouseMiddleware.ts` is a small but complete working application — what a host's admin panel and public site would look like in their simplest form, and the place where everything is tried by hand. (The guided tour under `/tour/` *teaches* one topic per page; these pages are where one simply *works*.)
+
+**Pages — one per tool, each a plain HTML page mounting exactly one component:**
+
+| page | url | shows |
+| --- | --- | --- |
+| Projects | `/` | list of all projects (cards with `preview.png`, name, key, last change) and the actions below |
+| Editor | `/editor?project=<key>` | `<dollhouse-editor>` filling the page |
+| Tuner | `/tuner?project=<key>` | `<dollhouse-tuner>` filling the page |
+| Viewer | `/viewer?project=<key>` | `<dollhouse-viewer>` as a visitor gets it, in a resizable frame, with a log of events it fires |
+
+**Navigation in two directions, same bar on every page** (top bar of the page, outside the component):
+
+- **Across tools, same project** ("horizontal"): tabs **Editor · Tuner · Viewer** — the current project stays selected. Typical path: edit → *Viewer* to see the result → back to *Editor*; tune → *Viewer* → back to *Tuner*. Browser back/forward work, because each page is a real URL. Leaving a tool waits for its pending save ("Saving… → Saved") before moving on, so the next page always shows the latest state.
+- **Across projects, same tool** ("vertical"): project switcher in the bar (dropdown list of all projects with search, `popover-vanilla-combobox-list`) — choosing another project keeps you in the same tool: editor → editor of the other house, tuner → tuner, viewer → viewer. "All projects" link returns to the list page.
+- Bar also shows project name and key, save status of the mounted tool, and a link to the guided tour.
+- The rule "components never navigate" stays true: the *page* owns the URL and the bar; it passes `project-key` to the component and listens to its events (`dollhouse:open-tuner`, `dollhouse:saved`, `dollhouse:dirty`, `dollhouse:project-created`). A host wires the same events to its own routes. Every link and button has `data-testid`, tooltip, and keybindings for the three tabs (`keys-opus56`).
+
+**Project list as a reusable component: `<dollhouse-projects>`** (`createDollhouseProjects(el, {settings})`) — the fourth small component; the Projects page and the switcher in the bar are built from it, and the editor's built-in picker is the same code. Emits `dollhouse:project-selected {key}`; never navigates itself. Actions:
+
+- **New project** — name + key (key suggested from name, `409` when taken).
+- **New project as copy of another** — "Duplicate" on any project: asks for new name + key, creates a complete copy (design, config, the house's own assets; history not copied), opens it. Also offered inside "New project" as "start from: empty / copy of …". Uses `duplicateProject`.
+- **Rename** — changes the name only; the key never changes.
+- **Delete, guarded twice** — first a popconfirm on the button (`popover-vanilla-popconfirm`, accept = `enter`, cancel = `escape`: "Delete project *Oak Lane 12*?"); accepting it opens a **second confirmation** (modal, `popover-vanilla-modal-dialog`) which states exactly what will go — name, key, number of rooms, number of uploaded files, date of last change, preview picture — and whose delete button becomes active only after the project key is typed. Cancel is the default button in both. A deleted project is moved to `<DOLLHOUSE_PROJECTS_DIR>/.trash/<key>-<date>/` by `FsStorage` (emptied after 30 days), so even a double mistake is recoverable by hand.
+
+Needs from settings: `listProjects`, `createProject`, `updateProject`, `deleteProject`, `duplicateProject` — the last one is therefore **required** for `<dollhouse-projects>` and for the editor's picker (no longer optional there); `exportProject` / `importProject` stay optional.
+
+**Decent examples from the first start.** When `DOLLHOUSE_PROJECTS_DIR` is empty the example app seeds it from `tests/fixtures/examples/`, so nobody starts with a blank list:
+
+| key | what it is | shows off |
+| --- | --- | --- |
+| `example-cottage` | small one-storey house, gable roof, porch, garden with tree and fence | the basics; good first project to copy |
+| `example-family-house` | two-storey L-shaped house, composed roof, chimney, stairs, furnished rooms, car on the drive, icons on rooms | levels, peel, interior, icons with events (this is the *typical house* of the performance budget) |
+| `example-semi-detached` | house sharing a wall with a faded neighbour, conservatory, open-plan ground floor | ghost neighbour, `none`/`low` walls, glass |
+| `example-empty-plot` | ground patch only | blank start with sensible defaults |
+
+- Each comes with a tuned `config.json` (start view, slow spin, pleasant light) and a `preview.png`, so list, tuner and viewer look finished at once.
+- Examples grow with the build stages (in stage 0 they are plain boxes; each stage upgrades them to use what it adds) and double as fixtures for tests and as the subjects of the tour.
+- "Restore examples" on the Projects page re-creates missing or changed examples under their keys (popconfirm); the user's own projects are never touched.
+
+Checked by tests: node (`happy-dom`) — project component lists, creates, duplicates (copy is equal by `assertSameShape`, assets included, history empty), renames, and deletes only after both confirmations with the key typed; page bar keeps project across tool tabs and keeps tool across project switch; navigation waits for a pending save. Playwright — the full loop on real pages: list → copy example → editor → viewer → back → tuner → viewer → switch project in each tool → delete the copy.
 
 ### Environment variables
 
@@ -1541,7 +1587,7 @@ How one suite serves all three:
 | command | does |
 | --- | --- |
 | `build` | build all bundles (viewer, editor, tuner, themes) into `dist/` and print size table |
-| `dev` | build, then start example server (`dollhouseMiddleware.ts`, rebuild on change) and **print the URLs worth visiting**: guided tour start, admin demo page (editor + tuner), public demo page (viewers), API base, last Playwright report |
+| `dev` | build, then start example server (`dollhouseMiddleware.ts`, rebuild on change) and **print the URLs worth visiting**: Projects list, Editor / Tuner / Viewer pages of the first example, guided tour start, API base, last Playwright report |
 | `type` | type check of the **entire codebase** (`tsc --noEmit`); `type watch` = keep checking on every save |
 | `test` | unit tests — all node tests (`npm test`); optional argument = file or name filter |
 | `test plugins` / `test plugin <id>` | plugin conformance suite for all / one plugin |
@@ -1635,10 +1681,10 @@ Rules of the order:
 Goal: empty but complete machine — every tool, every directory, every test type exists and runs, with almost no features. **Work stops after this stage for review before any feature is built.**
 
 1. **Tooling** — `package.json`, `tsconfig.json` (native type stripping rules), `.nvmrc` + `.tool-versions` (exist in repo root, node v26.15.1), `engines` in `package.json` matching them, prettier, esbuild build script, npm scripts (`type`, `test`, `verify`, `renders`, `build`, `dev`, `e2e`), `playwright.config.ts` (headed/headless by env), `xx` menu config, GitHub Actions workflow, Docker image definition for e2e, `.gitignore`, `.env.example` (`DOLLHOUSE_*`). **All skill assets copied into `vendor/`** (ace editor, `alert-box`, `gcp-css`, popover/tooltip/toast/popconfirm/modal helpers, keybinding helper) with `vendor/README.md` listing source and version of each, plus the test that no built page or bundle references an external URL.
-2. **Skeleton** — directory tree from "Architecture" with entry module in each place (top comment stating its role), three custom elements registering and mounting, `dollhouseMiddleware.ts` starting, demo pages (admin page, public page) loading the bundles.
+2. **Skeleton** — directory tree from "Architecture" with entry module in each place (top comment stating its role), four custom elements (viewer, editor, tuner, projects) registering and mounting, `dollhouseMiddleware.ts` starting, Projects, Editor, Tuner and Viewer pages loading the bundles.
 3. **Test scaffolding** — the verification tools themselves, each proven on a trivial subject (a single box): `checkScene()` invariants, `describeScene()` + golden file mechanics, software renderer writing PNGs, seeded random + predictable id generator, temp-directory and free-port server helpers, `happy-dom` + null render backend setup, registries (endpoints, slots, help, keybindings) as empty shared modules with their "cannot drift" tests.
-4. **Walking skeleton** — thinnest real path, deliberately primitive (and the first Playwright test runs over it in all three modes: `xx e2e` headed, `xx e2e headless`, GitHub Actions): schema v0 = project with rectangular rooms only → core builds each room as plain box → middleware + `FsStorage` save/load by project key → client → `<dollhouse-editor>` = project picker + JSON text box (ace editor) with validation messages + live `<dollhouse-viewer>` beside it → viewer draws boxes with orbit/zoom/resize → `<dollhouse-tuner>` mounts and saves one value (start view). All five kinds of evidence exercised once end to end.
-5. **STOP.** Deliverable: `npm run verify` green, renders of the box house, demo pages working. User reviews structure, naming, test style, and how results are presented — cheap to change now, expensive later.
+4. **Walking skeleton** — thinnest real path, deliberately primitive (and the first Playwright test runs over it in all three modes: `xx e2e` headed, `xx e2e headless`, GitHub Actions): schema v0 = project with rectangular rooms only → core builds each room as plain box → middleware + `FsStorage` save/load by project key → client → `<dollhouse-editor>` = project picker + JSON text box (ace editor) with validation messages + live `<dollhouse-viewer>` beside it → viewer draws boxes with orbit/zoom/resize → `<dollhouse-tuner>` mounts and saves one value (start view). Already as the real example app: separate **Projects / Editor / Tuner / Viewer** pages with the navigation bar (across tools and across projects), `<dollhouse-projects>` with create, **copy** and **twice-guarded delete**, and the seeded example projects (as boxes for now) — see "Example app: separate pages, navigation, project list". All five kinds of evidence exercised once end to end.
+5. **STOP.** Deliverable: `npm run verify` green, renders of the box house, Projects / Editor / Tuner / Viewer pages working with navigation between them. User reviews structure, naming, test style, and how results are presented — cheap to change now, expensive later.
 
 The JSON text box stays for the whole project as "raw design" tab of editor: any house can be authored from day one, before its graphical tool exists.
 
