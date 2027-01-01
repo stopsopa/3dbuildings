@@ -3,7 +3,7 @@
   "level": "error",
   "skipped": [],
   "design": {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "levels": [
       {
         "id": "l1",
@@ -41,6 +41,8 @@
         "walls": {}
       }
     ],
-    "openings": []
+    "openings": [],
+    "stairs": [],
+    "railings": []
   }
 }

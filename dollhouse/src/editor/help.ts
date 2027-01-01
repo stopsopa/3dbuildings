@@ -67,6 +67,47 @@ export const EDITOR_HELP: HelpRegistry = {
     what: "Which of the three materials of the style is on this wall.",
     how: "Main, second or accent. What they are is decided by the style.",
   },
+  "tool-stairs": {
+    name: "Stairs",
+    what: "Puts stairs to the next floor, with a hole in it.",
+    how: "Add a floor first. Turn the outline with T, click where it should stand. It clicks against walls.",
+  },
+  "tool-railing": {
+    name: "Railing",
+    what: "Railing standing free, for galleries, balconies and landings.",
+    how: "Click from point to point, end with Enter or a double click. Around stairs it comes by itself.",
+  },
+  "selected-turn": {
+    name: "Turn",
+    what: "Turns stairs a quarter to the right.",
+    how: "While placing them or when they are selected.",
+  },
+  "stairs-type": {
+    name: "Shape",
+    what: "Straight, with one turn (L), or coming back (U).",
+    how: "L and U have a landing in the middle and need less length.",
+  },
+  "stairs-turn": { name: "Second flight", what: "Side it goes to, seen on the way up.", how: "Pick one." },
+  "stairs-length": {
+    name: "Length of steps",
+    what: "All steps together, landings not counted. Longer = deeper, more comfortable steps.",
+    how: "Metres. Empty = comfortable. Straight stairs: also drag the round handle at their end on the plan.",
+  },
+  "stairs-width": { name: "Width", what: "Width of the steps.", how: "Metres, 0.5-3." },
+  "stairs-rotation": {
+    name: "Direction",
+    what: "Where the first step leads: 0 = up on the plan, 90 = right.",
+    how: "Degrees. T turns by a quarter.",
+  },
+  "stairs-rail-left": { name: "Railing left", what: "Railing on the left side, going up.", how: "Switch it." },
+  "stairs-rail-right": { name: "Railing right", what: "Railing on the right side, going up.", how: "Switch it." },
+  "railing-style": { name: "Between the posts", what: "Bars, a closed panel, or glass.", how: "Pick one." },
+  "railing-height": { name: "Height", what: "Height of the handrail.", how: "Metres, 0.3-2." },
+  "level-slab": {
+    name: "Floor thickness",
+    what: "Thickness of this floor, which is the ceiling of the one below.",
+    how: "Metres, 0.05-1. Not seen from outside.",
+  },
   "tool-finish": { name: "Finish", what: "Closes the outline you are drawing.", how: "Needs at least 3 corners." },
   "tool-cancel": { name: "Cancel", what: "Drops what is unfinished, or unselects.", how: "Click it or press Escape." },
   "selected-delete": {

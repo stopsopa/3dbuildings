@@ -41,6 +41,7 @@ export function createFakeEnvironment(size: Size = { width: 800, height: 600 }) 
     },
     pixelRatio: () => 1,
     now: () => time,
+    reducedMotion: () => false,
     importModule: async () => import("../../src/themes/generic/theme.ts"),
     deviceHints: () => ({ pixels: 2_000_000, touch: false, memoryGb: 8, cores: 8, saveData: false }),
   };
@@ -73,6 +74,7 @@ export function createNullBackend() {
     cameras: [] as Camera[],
     sizes: [] as number[][],
     live: 0,
+    lifts: [] as Record<string, number | null>[],
     looks: [] as Look[],
     lightings: [] as Lighting[],
   };
@@ -86,6 +88,7 @@ export function createNullBackend() {
         },
         setLook: (look) => log.looks.push(look),
         setLighting: (lighting) => log.lightings.push(lighting),
+        setLifts: (lifts) => log.lifts.push(Object.fromEntries(lifts)),
         setSize: (...size) => log.sizes.push(size),
         render: (camera) => log.cameras.push(camera),
         dispose: () => {

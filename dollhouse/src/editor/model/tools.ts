@@ -3,20 +3,34 @@
  * Coordinates are metres on the plan. A tool keeps only what is unfinished, the document lives in the context.
  */
 import { along, directionOf, distance, dot, nearestOnSegment, rightOf, subtract } from "../../core/geometry/plane.ts";
+import type { PlannedWall } from "../../core/geometry/walls.ts";
+import type { StairsLayout } from "../../core/interior/stairs.ts";
 import type { IdGenerator } from "../../core/ids.ts";
 import { DEFAULT_FRAME } from "../../core/schema/schemas.ts";
-import type { Design, Opening, Point, Room } from "../../core/schema/types.ts";
+import type { Design, Opening, Point, Room, Stairs } from "../../core/schema/types.ts";
 import { samePoint } from "../../core/tolerances.ts";
-import { addOpening, addRoom, levelBelow, moveCorners, moveRoom, splitEdge, updateOpening } from "./commands.ts";
+import {
+  addOpening,
+  addRailing,
+  addStairs,
+  moveRailing,
+  updateStairs,
+  addRoom,
+  levelBelow,
+  moveCorners,
+  moveRoom,
+  splitEdge,
+  updateOpening,
+} from "./commands.ts";
 import { findEditor } from "../../plugins/editor-registry.ts";
 import { findRuntime } from "../../plugins/registry.ts";
 import type { NewOpening } from "./commands.ts";
 import type { Selection } from "./selection.ts";
-import { endsOf, pick } from "./selection.ts";
+import { endsOf, layoutOf, pick } from "./selection.ts";
 import type { Snapped } from "./snap.ts";
-import { snapOffset, snapPoint, snapSideways } from "./snap.ts";
+import { snapOffset, snapPoint, snapSideways, snapToWalls, toGrid } from "./snap.ts";
 
-export type ToolName = "select" | "polygon" | "rectangle" | "door" | "window" | "passage";
+export type ToolName = "select" | "polygon" | "rectangle" | "door" | "window" | "passage" | "stairs" | "railing";
 
 export type ToolContext = {
   design(): Design;
@@ -32,6 +46,8 @@ export type ToolContext = {
   /** tells what the last point clicked to, null = nothing is being placed any more */
   snapped(snapped: Snapped | null): void;
   selection(): Selection | null;
+  /** as they really stand, for putting things against them */
+  walls(): readonly PlannedWall[];
   select(selection: Selection | null): void;
   /** merge: changes with the same key are one undo step */
   apply(design: Design, merge?: string): void;
@@ -43,6 +59,7 @@ export type ToolContext = {
 export type Draft =
   | { kind: "room"; points: Point[]; closed: boolean }
   /** piece of a wall, and how far it is to both ends of the wall */
+  | { kind: "stairs"; layout: StairsLayout }
   | { kind: "opening"; from: Point; to: Point; before: number; after: number };
 
 export interface Tool {
@@ -57,6 +74,8 @@ export interface Tool {
   /** drops what is unfinished, keeps the selection: another tool is taken, or something is undone */
   reset(): void;
   draft(): Draft | null;
+  /** a quarter to the right, for what is being placed */
+  turn?(): void;
   /** pressed on nothing: the plan moves instead */
   wantsPan?(): boolean;
 }
@@ -91,13 +110,103 @@ function finishRoom(context: ToolContext, points: readonly Point[]): boolean {
   return true;
 }
 
-/** click by click. Closed with Enter, a double click, or a click on the first corner */
-function createPolygonTool(context: ToolContext): Tool {
+function finishRailing(context: ToolContext, points: readonly Point[]): boolean {
+  const railing = { level: context.levelId(), height: 1, style: "bars" as const };
+  const placed = addRailing(context.design(), context.ids, railing, points);
+  if (!placed) {
+    return false;
+  }
+  context.snapped(null);
+  context.apply(placed.design);
+  context.select({ kind: "railing", roomId: null, railingId: placed.railingId });
+  context.done();
+  return true;
+}
+
+/** outline of stairs moved so that it clicks to the grid and to walls */
+function placeStairs(context: ToolContext, stairs: Stairs, design: Design): Stairs {
+  const layout = layoutOf(design, stairs);
+  if (!layout || context.free()) {
+    return stairs;
+  }
+  const onLevel = context.walls().filter(({ level }) => level === stairs.fromLevel);
+  const by = snapToWalls(layout.outline, onLevel, context.attraction());
+  const grid = (value: number, moved: number) => (moved === 0 && context.grid() ? toGrid(value) : value + moved);
+  return { ...stairs, x: grid(stairs.x, by.x), z: grid(stairs.z, by.z) };
+}
+
+/** outline follows the pointer, a click puts the stairs there */
+function createStairsTool(context: ToolContext): Tool {
+  let rotationDeg = 0;
+  let pointer: Point | null = null;
+
+  const current = (): Stairs | null => {
+    const design = context.design();
+    const above = design.levels
+      .filter(({ elevation }) => elevation > (design.levels.find(({ id }) => id === context.levelId())?.elevation ?? 0))
+      .sort((a, b) => a.elevation - b.elevation)[0];
+    if (!pointer || !above) {
+      return null;
+    }
+    const wanted: Stairs = {
+      id: "draft",
+      fromLevel: context.levelId(),
+      toLevel: above.id,
+      type: "straight",
+      turn: "right",
+      ...pointer,
+      rotationDeg,
+      width: 0.9,
+      railing: { left: true, right: true },
+    };
+    return placeStairs(context, wanted, design);
+  };
+  return {
+    down(point) {
+      pointer = point;
+      const wanted = current();
+      const placed = wanted ? addStairs(context.design(), context.ids, wanted) : null;
+      if (placed) {
+        context.apply(placed.design);
+        context.select({ kind: "stairs", roomId: null, stairsId: placed.stairsId });
+        context.done();
+      }
+    },
+    move(point) {
+      pointer = point;
+    },
+    up() {},
+    finish: () => false,
+    cancel() {
+      const had = pointer !== null;
+      pointer = null;
+      return had;
+    },
+    reset() {
+      pointer = null;
+    },
+    turn() {
+      rotationDeg = (rotationDeg + 90) % 360;
+    },
+    draft() {
+      const wanted = current();
+      const layout = wanted ? layoutOf(context.design(), wanted) : null;
+      return layout ? { kind: "stairs", layout } : null;
+    },
+  };
+}
+
+/** click by click. Ended with Enter or a double click, a closed one also with a click on the first corner */
+function createPathTool(
+  context: ToolContext,
+  closed: boolean,
+  end: (context: ToolContext, points: readonly Point[]) => boolean,
+): Tool {
   let points: Point[] = [];
   let hover: Point | null = null;
 
   const finish = (): boolean => {
-    if (!finishRoom(context, points)) {
+    if (!end(context, points)) {
       return false;
     }
     points = [];
@@ -107,7 +216,7 @@ function createPolygonTool(context: ToolContext): Tool {
     down(pointer) {
       const point = snapTo(context, pointer);
       const [first] = points;
-      const closes = first && points.length > 2 && distance(first, pointer) <= context.reach();
+      const closes = closed && first && points.length > 2 && distance(first, pointer) <= context.reach();
       if (closes) {
         finish();
       } else if (!points.some((other) => samePoint(other, point))) {
@@ -324,6 +433,26 @@ function createSelectTool(context: ToolContext): Tool {
   }
 
   function dragged({ design, selection, from }: Drag, pointer: Point): Design {
+    if (selection?.kind === "stairs") {
+      const stairs = design.stairs.find(({ id }) => id === selection.stairsId);
+      const by = subtract(pointer, from);
+      if (stairs && selection.end) {
+        const layout = layoutOf(design, stairs);
+        const [start, end] = layout ? (layout.walk as [Point, Point]) : [from, from];
+        const length = (layout?.length ?? 0) + dot(by, directionOf(start, end));
+        const { min, max } = layout?.lengths ?? { min: 0, max: 0 };
+        const stepped = context.grid() && !context.free() ? toGrid(length) : length;
+        return updateStairs(design, stairs.id, { length: Math.min(max, Math.max(min, stepped)) });
+      }
+      const moved = stairs && placeStairs(context, { ...stairs, x: stairs.x + by.x, z: stairs.z + by.z }, design);
+      return moved ? updateStairs(design, moved.id, moved) : design;
+    }
+    if (selection?.kind === "railing") {
+      const lead = design.railings.find(({ id }) => id === selection.railingId)?.path[0];
+      const by = subtract(pointer, from);
+      const target = lead ? snapTo(context, { x: lead.x + by.x, z: lead.z + by.z }, [], design) : null;
+      return lead && target ? moveRailing(design, selection.railingId, subtract(target, lead)) : design;
+    }
     const room = design.rooms.find(({ id }) => id === selection?.roomId);
     if (!room || !selection) {
       return design;
@@ -363,8 +492,15 @@ function createSelectTool(context: ToolContext): Tool {
 
   return {
     down(pointer) {
-      const selected = context.selection()?.roomId ?? null;
-      const selection = pick(context.design(), context.levelId(), pointer, context.reach(), selected);
+      const before = context.selection();
+      const selection = pick(
+        context.design(),
+        context.levelId(),
+        pointer,
+        context.reach(),
+        before?.roomId ?? null,
+        before?.kind === "stairs" ? before.stairsId : null,
+      );
       context.select(selection);
       lastDrag += 1;
       drag = { from: pointer, design: context.design(), selection, merge: `drag-${lastDrag}`, moved: false };
@@ -426,7 +562,11 @@ export function createTool(name: ToolName, context: ToolContext): Tool {
   }
   switch (name) {
     case "polygon":
-      return createPolygonTool(context);
+      return createPathTool(context, true, finishRoom);
+    case "railing":
+      return createPathTool(context, false, finishRailing);
+    case "stairs":
+      return createStairsTool(context);
     case "rectangle":
       return createRectangleTool(context);
     default:

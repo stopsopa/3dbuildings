@@ -12,10 +12,16 @@ export const SLOTS = {
   sill: "#d9d6d0",
   glass: "#a9c4cf",
   metal: "#9aa0a6",
+  /** edge of floors where a house is open */
+  "slab.edge": "#c4beb4",
+  "railing.exterior": "#4a4f55",
   /** top of walls when nothing stands on them */
   "wall.cut": "#a79c8c",
   /** engine-owned: interior has one fixed style, finishes come in stage 6 */
   "interior.wall": "#f6f1e7",
+  "interior.floor": "#cfae86",
+  "interior.ceiling": "#fbf9f5",
+  "interior.stairs": "#b98f63",
   /** engine-owned, used only by the editor: what is selected, what is being edited, what is not */
   selection: "#1a73e8",
   "selection.soft": "#a8c7fa",
@@ -31,4 +37,13 @@ export function isSlot(name: string): name is SlotName {
 }
 
 /** never styled by a theme: interior has one fixed style, the rest is for tools */
-export const ENGINE_SLOTS = ["interior.wall", "selection", "selection.soft", "faded", "missing"] as const;
+export const ENGINE_SLOTS = [
+  "interior.wall",
+  "interior.floor",
+  "interior.ceiling",
+  "interior.stairs",
+  "selection",
+  "selection.soft",
+  "faded",
+  "missing",
+] as const;

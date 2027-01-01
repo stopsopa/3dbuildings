@@ -8,6 +8,8 @@
  * 3. parts are emitted in a fixed order, never in the order of the file
  */
 import { inspectBuilding } from "./geometry/inspect.ts";
+import type { PlacedStairs } from "./interior/floors.ts";
+import { buildFloors } from "./interior/floors.ts";
 import type { PlacedOpening } from "./geometry/openings.ts";
 import { buildOpening, buildWall, wallLabel } from "./geometry/wall-parts.ts";
 import type { PlannedWall } from "./geometry/walls.ts";
@@ -25,10 +27,13 @@ export type SceneDescription = {
   problems: Finding[];
   /** what is really there, for descriptions read aloud */
   counts: { levels: number; rooms: number };
+  /** floors which have rooms */
+  levels: Pick<Level, "id" | "name" | "elevation">[];
   /** the same walls seen from above, for the plan of the editor */
   walls: PlannedWall[];
   /** openings which are really there, each with its wall */
   openings: { wall: PlannedWall; placed: PlacedOpening }[];
+  stairs: PlacedStairs[];
 };
 
 export class InvalidDesignError extends Error {
@@ -57,7 +62,7 @@ export function buildScene(input: unknown): SceneDescription {
     throw new InvalidDesignError(parsed.findings);
   }
   const design = parsed.value;
-  const { problems, walls: planned, builtRooms, openings } = inspectBuilding(design);
+  const { problems, walls: planned, builtRooms, openings, stairs } = inspectBuilding(design);
   const rooms = new Map(design.rooms.map((room) => [room.id, room]));
   const levels = new Map(design.levels.map((level) => [level.id, level]));
   const heights = new Map(builtRooms.map((room) => [room.id, roomHeight(room, levels.get(room.level) as Level)]));
@@ -86,14 +91,18 @@ export function buildScene(input: unknown): SceneDescription {
   const openingParts = inPlace
     .flatMap(({ wall, placed }) => buildOpening(placed, wall, levels.get(wall.level) as Level) ?? [])
     .sort((a, b) => (a.label < b.label ? -1 : 1));
-  const parts = [...wallParts, ...openingParts];
+  const parts = [...wallParts, ...openingParts, ...buildFloors(design, builtRooms, walls, stairs)];
   return {
     parts,
     bounds: boundsOf(parts),
     northDeg: design.site.northDeg,
     problems,
+    levels: design.levels
+      .filter(({ id }) => builtRooms.some(({ level }) => level === id))
+      .map(({ id, name, elevation }) => ({ id, name, elevation })),
     counts: { levels: new Set(builtRooms.map(({ level }) => level)).size, rooms: builtRooms.length },
     walls,
     openings: inPlace,
+    stairs,
   };
 }

@@ -1036,7 +1036,7 @@ Simple tool in the viewer to look inside: each step removes the topmost remainin
 
 ### Structure needed for an open house
 
-- **Floor slabs** — generated automatically under every room from its footprint (thickness `levels[].slabThickness`), reaching only to the inner face of exterior walls, so they never show on the facade. Underside = ceiling of room below. Top level gets ceiling only while roof is on. A room whose walls are all `low` or `none` and which has no room below = balcony or terrace slab (its edge then uses slot `slab.edge`).
+- **Floor slabs** — generated automatically under every room from its footprint (thickness `levels[].slabThickness`), reaching to the middle of the walls around them, so they never show on the facade. Underside = ceiling of room below. Top level gets ceiling only while roof is on. A room whose walls are all `low` or `none` and which has no room below = balcony or terrace slab (its edge then uses slot `slab.edge`).
 - **Stairs** — `stairs[]: {id, fromLevel, toLevel, type: straight|L|U, position, rotation, width, finish, railing: {left, right}}`. Number and size of steps computed from level height (comfortable step ≈ 18 cm rise). Opening in the slab above (stairwell) cut automatically as 2D hole in slab polygon, with balustrade around it. Spiral stairs: not in v1.
 - **Railings** — on stairs (per side) and free-standing `railings[]: {id, level, path: {id, x, z}[], height, style: bars|panel|glass}` for landings, galleries, balconies. Posts and bars drawn as instances.
 

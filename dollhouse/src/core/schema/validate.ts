@@ -84,6 +84,24 @@ function checkReferences(design: Design): Finding[] {
       findings.push(finding("unknown-reference", `openings[${index}].host.edgeId`, message, id));
     }
   });
+  design.stairs.forEach(({ id, fromLevel, toLevel }, index) => {
+    unique(id, `stairs[${index}].id`);
+    for (const [name, level] of [
+      ["fromLevel", fromLevel],
+      ["toLevel", toLevel],
+    ] as const) {
+      if (!levels.has(level)) {
+        findings.push(finding("unknown-reference", `stairs[${index}].${name}`, `level "${level}" not found`, id));
+      }
+    }
+  });
+  design.railings.forEach(({ id, level, path }, index) => {
+    unique(id, `railings[${index}].id`);
+    path.forEach((point, at) => unique(point.id, `railings[${index}].path[${at}].id`));
+    if (!levels.has(level)) {
+      findings.push(finding("unknown-reference", `railings[${index}].level`, `level "${level}" not found`, id));
+    }
+  });
   return findings;
 }
 

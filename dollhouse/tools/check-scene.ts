@@ -14,7 +14,9 @@ export const MAX_TRIANGLES = 150_000;
 
 export function checkScene(scene: SceneDescription, design: Design): string[] {
   const complaints: string[] = [];
-  const entities = new Set([...design.rooms, ...design.openings].map(({ id }) => id));
+  const entities = new Set(
+    [...design.rooms, ...design.openings, ...design.stairs, ...design.railings].map(({ id }) => id),
+  );
   const levels = new Set(design.levels.map(({ id }) => id));
 
   const standIns = new Set(

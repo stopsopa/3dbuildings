@@ -25,6 +25,7 @@ import { ENDPOINT_NAMES, ENDPOINTS } from "../src/settings/endpoints.ts";
 import { SLOTS } from "../src/theme-api/slots.ts";
 import { TUNER_HELP } from "../src/tuner/help.ts";
 import { KEYBINDINGS } from "../src/ui/keybindings.ts";
+import { VIEWER_METHODS } from "../src/viewer/viewer.ts";
 import { DOLLHOUSE_VERSION } from "../src/version.ts";
 import { withTempDir } from "./helpers/server.ts";
 
@@ -115,6 +116,13 @@ describe("registries cannot drift", () => {
     }
   });
 
+  it("viewer: every method of the element is in the table of the plan", () => {
+    const table = plan.slice(plan.indexOf("### Viewer API"), plan.indexOf("## Performance budget"));
+    for (const method of VIEWER_METHODS) {
+      assert.ok(table.includes(`\`${method}(`), method);
+    }
+  });
+
   it("help: every entry is complete and used, every used id has an entry", () => {
     const code = sources("src/**/*.ts")
       .filter(({ file }) => !/help\.ts$|keybindings\.ts$|\.test\.ts$/.test(file))
@@ -123,7 +131,10 @@ describe("registries cannot drift", () => {
     const all = { ...EDITOR_HELP, ...TUNER_HELP, ...PROJECTS_HELP, ...PAGE_HELP };
     for (const [id, { name, what, how }] of Object.entries(all)) {
       assert.ok(name && what && how, `${id} has an empty text`);
-      assert.ok(code.includes(`"${id}"`) || /^(?:tab|opening)-/.test(id), `help "${id}" belongs to nothing`);
+      assert.ok(
+        code.includes(`"${id}"`) || /^(?:tab|opening|stairs-rail)-/.test(id),
+        `help "${id}" belongs to nothing`,
+      );
     }
     for (const [, id] of code.matchAll(/\btestId: "([^"]+)"/g)) {
       const ownStatus = id === "editor-status" || id === "tuner-status";

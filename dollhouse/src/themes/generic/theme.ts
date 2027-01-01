@@ -11,6 +11,8 @@ export default defineTheme({
     "wall.exterior.primary": { color: "#efdcb8", texture: "plaster", repeatMeters: 2, roughness: 0.95 },
     "wall.exterior.secondary": { color: "#ffffff", texture: "brick", repeatMeters: 1.8, roughness: 0.9 },
     "wall.exterior.accent": { color: "#8fa39b", texture: "plaster", repeatMeters: 2, roughness: 0.95 },
+    "slab.edge": { color: "#c9c2b6", roughness: 0.95 },
+    "railing.exterior": { color: "#3f454b", roughness: 0.45, metalness: 0.6 },
     "wall.cut": { color: "#b9ae9d", roughness: 1 },
     "frame.primary": { color: "#f7f7f5", roughness: 0.35 },
     "door.leaf.primary": { color: "#35505c", roughness: 0.5 },

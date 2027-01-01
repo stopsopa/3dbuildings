@@ -9,12 +9,18 @@ export default defineEditor(runtime, {
   params: v.strictObject({
     panels: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(6), step(1)),
     hinges: v.picklist(["left", "right"]),
+    opens: v.picklist(["inside", "outside"]),
     ownColor: v.boolean(),
     color: color(),
   }),
   help: {
     panels: { label: "Panels", what: "How many raised fields the leaf has.", how: "1-6, from bottom to top." },
     hinges: { label: "Hinges", what: "Side the door hangs on, seen from outside.", how: "The handle is opposite." },
+    opens: {
+      label: "Opens to",
+      what: "Side of the wall the leaf swings to.",
+      how: "Inside = into the room it was placed in. The plan shows the swing.",
+    },
     ownColor: {
       label: "Own colour",
       what: "Off: the colour of the style is used and follows it.",

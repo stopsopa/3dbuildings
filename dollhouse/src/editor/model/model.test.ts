@@ -3,9 +3,10 @@ import { describe, it } from "node:test";
 
 import { createRandom, randomHouse } from "../../../tools/random-house.ts";
 import { buildScene } from "../../core/build.ts";
+import { inspectBuilding } from "../../core/geometry/inspect.ts";
 import { createSequentialIds } from "../../core/ids.ts";
 import type { Design, Point } from "../../core/schema/index.ts";
-import { canonicalizeDesign, emptyDesign, stringifyDocument, validateDesign } from "../../core/schema/index.ts";
+import { canonicalizeDesign, emptyDesign, idsOf, stringifyDocument, validateDesign } from "../../core/schema/index.ts";
 import {
   addLevel,
   deleteRoom,
@@ -33,11 +34,7 @@ const SEEDS = Number(process.env["DOLLHOUSE_FUZZ_SEEDS"] ?? 25);
 /** an editor without a screen */
 function createSession(start: Design = emptyDesign(), levelId = LEVEL) {
   const undo = createUndo(start);
-  const ids = createSequentialIds(
-    [...start.levels, ...start.rooms, ...start.openings, ...start.rooms.flatMap(({ footprint }) => footprint)].map(
-      ({ id }) => id,
-    ),
-  );
+  const ids = createSequentialIds(idsOf(start));
   let selection: Selection | null = null;
   let free = false;
   let tool: Tool;
@@ -51,6 +48,7 @@ function createSession(start: Design = emptyDesign(), levelId = LEVEL) {
     free: () => free,
     snapped: () => {},
     selection: () => selection,
+    walls: () => inspectBuilding(undo.current()).walls,
     select: (next) => {
       selection = next;
     },
@@ -317,6 +315,58 @@ describe("changing", () => {
     assert.deepStrictEqual(validateDesign(copy).findings, []);
   });
 
+  it("stairs: placed against walls, turned, moved, gone with the floor they lead to", () => {
+    const below = two();
+    const { design, levelId } = addLevel(below.design(), below.ids);
+    const session = createSession(design);
+    session.use("stairs");
+    session.tool().turn?.();
+    session.click([0.4, 0.75]);
+    const [stairs] = session.design().stairs;
+    assert.deepStrictEqual([stairs?.rotationDeg, stairs?.toLevel], [90, levelId]);
+    // outside walls are 30 cm thick, stairs 90 cm wide: they touch the inner faces
+    // 3.64 m long in a room of 3.8 m: the far wall is nearer
+    assert.deepStrictEqual([stairs?.x, stairs?.z], [0.31, 0.6]);
+    assert.strictEqual(session.selection()?.kind, "stairs");
+    session.drag([2, 0.6], [2, 2.3]);
+    assert.strictEqual(session.design().stairs[0]?.z, 2.4);
+    assert.strictEqual(removeLevel(session.design(), levelId).stairs.length, 0);
+    // nothing to lead to
+    const top = createSession(design, levelId);
+    top.use("stairs");
+    top.click([1, 1]);
+    assert.strictEqual(top.design(), design);
+  });
+
+  it("stairs: dragging the far end makes them longer, not beyond what can be walked on", () => {
+    const { design, ids } = two();
+    const session = createSession(addLevel(design(), ids).design);
+    session.use("stairs");
+    session.tool().turn?.();
+    session.click([0.4, 0.75]);
+    const [x, z] = [(session.design().stairs[0]?.x ?? 0) + 3.64, 0.6];
+    session.drag([x, z], [x + 1, z]);
+    assert.strictEqual(session.design().stairs[0]?.length, 4.6);
+    assert.strictEqual(session.design().stairs[0]?.x, x - 3.64);
+    session.drag([x + 0.96, z], [0, z]);
+    assert.ok(Math.abs((session.design().stairs[0]?.length ?? 0) - 14 * 0.15) < 1e-9);
+  });
+
+  it("railing: point by point, ended with Enter, moved as a whole", () => {
+    const session = two();
+    session.use("railing");
+    session.click([1, 1], [2, 1], [2, 2]);
+    assert.strictEqual(session.tool().finish(), true);
+    const path = () => session.design().railings[0]?.path.map(({ x, z }) => [x, z]);
+    assert.deepStrictEqual(path(), [
+      [1, 1],
+      [2, 1],
+      [2, 2],
+    ]);
+    session.drag([1.5, 1], [1.5, 1.5]);
+    assert.deepStrictEqual(path()?.[0], [1, 1.5]);
+  });
+
   it("floors: stacked on each other, always", () => {
     const { design, ids } = two();
     const first = addLevel(design(), ids);
@@ -409,7 +459,8 @@ describe(`random sessions (${SEEDS})`, () => {
           () => (session.use("polygon"), session.click(point(), point(), point(), point()), session.tool().finish()),
           () => (session.use("select"), session.drag(corner ? [corner.x, corner.z] : point(), point(), point())),
           () => (session.use("select"), session.drag(point(), point())),
-          () => (session.use(any(["door", "window", "passage"] as const)), session.click(point())),
+          () => (session.use("railing"), session.click(point(), point(), point()), session.tool().finish()),
+          () => (session.use(any(["door", "window", "passage", "stairs"] as const)), session.click(point())),
         ];
         if (room && corner) {
           actions.push(
@@ -427,7 +478,10 @@ describe(`random sessions (${SEEDS})`, () => {
         any(actions)();
         const now = undo.current();
         assert.ok(validateDesign(now).ok, `seed ${seed} step ${step}`);
-        buildScene(now);
+        // problems were looked for above, whole houses are built now and then: it takes ten times longer
+        if (step % 8 === 0) {
+          buildScene(now);
+        }
       }
       while (undo.undo());
       assert.strictEqual(stringifyDocument(undo.current()), stringifyDocument(start), `seed ${seed}`);

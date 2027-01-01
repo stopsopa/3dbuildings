@@ -31,6 +31,8 @@ export function clampView(view: View, limits: Limits): View {
     azimuthDeg: ((view.azimuthDeg % 360) + 360) % 360,
     elevationDeg: clamp(view.elevationDeg, limits.elevationDeg.min, limits.elevationDeg.max),
     distance: clamp(view.distance, limits.zoom.min, limits.zoom.max),
+    // the middle of the picture stays within the house: it can be moved, not lost
+    targetOffset: limits.pan ? (view.targetOffset.map((value) => clamp(value, -1, 1)) as Vec3) : [0, 0, 0],
   };
 }
 
@@ -53,8 +55,10 @@ export function cameraFor(
   { fit, padding }: Framing = DEFAULT_FRAMING,
 ): Camera {
   const { min, max } = bounds ?? EMPTY_BOUNDS;
-  const target: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
   const radius = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2;
+  const target = ([0, 1, 2] as const).map(
+    (axis) => (min[axis] + max[axis]) / 2 + view.targetOffset[axis] * radius,
+  ) as Vec3;
   const halfVertical = radians(FOV_DEG) / 2;
   const halfHorizontal = Math.atan(Math.tan(halfVertical) * aspect);
   // contain: the tighter direction decides, cover: the looser one and edges may be cut
@@ -86,6 +90,48 @@ export function dragView(view: View, dx: number, dy: number, size: { width: numb
     azimuthDeg: view.azimuthDeg + (dx / size.width) * DEGREES_PER_WIDTH,
     elevationDeg: view.elevationDeg + (dy / size.height) * DEGREES_PER_HEIGHT,
   };
+}
+
+/**
+ * House moved by this many pixels, as if it was held by the hand: the camera goes the other way, along the picture.
+ * camera: the one the picture was drawn with
+ */
+export function panView(
+  view: View,
+  dx: number,
+  dy: number,
+  height: number,
+  camera: Camera,
+  bounds: Bounds | null,
+): View {
+  const { min, max } = bounds ?? EMPTY_BOUNDS;
+  const radius = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2;
+  const away = ([0, 1, 2] as const).map((axis) => camera.position[axis] - camera.target[axis]) as Vec3;
+  const distance = Math.hypot(...away);
+  const flat = Math.hypot(away[0], away[2]) || 1;
+  const [x, z] = [away[0] / flat, away[2] / flat];
+  const [rise, out] = [away[1] / distance, flat / distance];
+  const right: Vec3 = [z, 0, -x];
+  const up: Vec3 = [-x * rise, out, -z * rise];
+  const perPixel = (2 * distance * Math.tan(radians(camera.fovDeg) / 2)) / height / radius;
+  return {
+    ...view,
+    targetOffset: view.targetOffset.map(
+      (value, axis) => value - (right[axis] as number) * dx * perPixel + (up[axis] as number) * dy * perPixel,
+    ) as Vec3,
+  };
+}
+
+/** arrows with Shift, in pixels. null = another key */
+export function keyPan(key: string): { dx: number; dy: number } | null {
+  const STEP = 40;
+  const moves: Record<string, { dx: number; dy: number }> = {
+    ArrowLeft: { dx: -STEP, dy: 0 },
+    ArrowRight: { dx: STEP, dy: 0 },
+    ArrowUp: { dx: 0, dy: -STEP },
+    ArrowDown: { dx: 0, dy: STEP },
+  };
+  return moves[key] ?? null;
 }
 
 /** factor above 1 = closer */

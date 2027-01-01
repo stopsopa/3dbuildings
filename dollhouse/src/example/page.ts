@@ -112,11 +112,20 @@ async function watchViewer(): Promise<void> {
   await customElements.whenDefined("dollhouse-viewer");
   await tool.ready;
   const start = tool.getView?.() as View;
+  let before = start;
   const look = () => {
     const now = tool.getView?.() as View;
     if (now.azimuthDeg !== start.azimuthDeg || now.elevationDeg !== start.elevationDeg) {
       tick("turn");
     }
+    const same = (a: View, b: View) => JSON.stringify(a) === JSON.stringify(b);
+    if (now.targetOffset.some((value, axis) => value !== start.targetOffset[axis])) {
+      tick("move");
+    }
+    if (same(now, start) && !same(before, start)) {
+      tick("home");
+    }
+    before = now;
     if (now.distance !== start.distance) {
       tick("zoom");
     }
@@ -150,6 +159,7 @@ function watchEvents(): void {
     ["saved", "saved"],
     ["conflict", "conflict"],
     ["restored", "restored"],
+    ["peel", "peel"],
     ["project-created", "create"],
     ["project-deleted", "delete"],
   ] as const) {

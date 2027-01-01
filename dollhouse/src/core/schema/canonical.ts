@@ -43,6 +43,7 @@ export function canonicalizeDesign(design: Design): Design {
       name: level.name,
       elevation: snap(level.elevation),
       height: snap(level.height),
+      slabThickness: snap(level.slabThickness),
     })),
     rooms: [...design.rooms].sort(byId).map((room) => ({
       id: room.id,
@@ -75,6 +76,26 @@ export function canonicalizeDesign(design: Design): Design {
           .map(([name, value]) => [name, typeof value === "number" ? snap(value) : value]),
       ),
     })),
+    stairs: [...design.stairs].sort(byId).map((stairs) => ({
+      id: stairs.id,
+      fromLevel: stairs.fromLevel,
+      toLevel: stairs.toLevel,
+      type: stairs.type,
+      turn: stairs.turn,
+      x: snap(stairs.x),
+      z: snap(stairs.z),
+      rotationDeg: snap(stairs.rotationDeg, ANGLE_GRID),
+      width: snap(stairs.width),
+      ...(stairs.length === undefined ? {} : { length: snap(stairs.length) }),
+      railing: { left: stairs.railing.left ?? true, right: stairs.railing.right ?? true },
+    })),
+    railings: [...design.railings].sort(byId).map((railing) => ({
+      id: railing.id,
+      level: railing.level,
+      path: railing.path.map(({ id, x, z }) => ({ id, x: snap(x), z: snap(z) })),
+      height: snap(railing.height),
+      style: railing.style,
+    })),
     site: { northDeg: snap(design.site.northDeg ?? 0, ANGLE_GRID) },
   };
 }
@@ -84,6 +105,9 @@ export function canonicalizeConfig(config: Config): Config {
   const ordered = (value: unknown, schema: unknown): unknown => {
     if (typeof value === "number") {
       return snap(value, ANGLE_GRID);
+    }
+    if (Array.isArray(value)) {
+      return value.map((item) => ordered(item, undefined));
     }
     const entries = entriesOf(schema);
     if (!entries || typeof value !== "object" || value === null) {
@@ -100,7 +124,7 @@ export function canonicalizeConfig(config: Config): Config {
 }
 
 function entriesOf(schema: unknown): Record<string, unknown> | undefined {
-  const { entries, wrapped } = schema as { entries?: Record<string, unknown>; wrapped?: unknown };
+  const { entries, wrapped } = (schema ?? {}) as { entries?: Record<string, unknown>; wrapped?: unknown };
   return entries ?? (wrapped === undefined ? undefined : entriesOf(wrapped));
 }
 

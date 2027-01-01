@@ -6,7 +6,18 @@
  */
 import { crossesItself, distance, nearestOnSegment, outlineArea, signedOutline } from "../../core/geometry/plane.ts";
 import type { IdGenerator } from "../../core/ids.ts";
-import type { Design, Level, Opening, Point, Room, Vertex, WallSettings } from "../../core/schema/types.ts";
+import { DEFAULT_SLAB } from "../../core/schema/schemas.ts";
+import type {
+  Design,
+  Level,
+  Opening,
+  Point,
+  Railing,
+  Room,
+  Stairs,
+  Vertex,
+  WallSettings,
+} from "../../core/schema/types.ts";
 import { MIN_AREA, MIN_EDGE, samePoint, snap } from "../../core/tolerances.ts";
 
 const snapped = ({ x, z }: Point): Point => ({ x: snap(x), z: snap(z) });
@@ -256,6 +267,7 @@ export function addLevel(design: Design, ids: IdGenerator): { design: Design; le
     name: LEVEL_NAMES[levels.length] ?? `Floor ${levels.length}`,
     elevation: 0,
     height: levels.at(-1)?.height ?? DEFAULT_LEVEL_HEIGHT,
+    slabThickness: levels.at(-1)?.slabThickness ?? DEFAULT_SLAB,
   };
   return { design: { ...design, levels: stacked([...levels, level]) }, levelId: level.id };
 }
@@ -275,10 +287,16 @@ export function removeLevel(design: Design, levelId: string): Design {
     levels: stacked([{ ...lowest, elevation: ground }, ...rest]),
     rooms,
     openings: design.openings.filter(({ host }) => left.has(host.roomId)),
+    stairs: design.stairs.filter(({ fromLevel, toLevel }) => fromLevel !== levelId && toLevel !== levelId),
+    railings: design.railings.filter(({ level }) => level !== levelId),
   };
 }
 
-export function updateLevel(design: Design, levelId: string, patch: { name?: string; height?: number }): Design {
+export function updateLevel(
+  design: Design,
+  levelId: string,
+  patch: { name?: string; height?: number; slabThickness?: number },
+): Design {
   return {
     ...design,
     levels: stacked(fromBottom(design).map((level) => (level.id === levelId ? { ...level, ...patch } : level))),
@@ -314,4 +332,82 @@ export function updateOpening(design: Design, openingId: string, patch: Partial<
 export function deleteOpening(design: Design, openingId: string): Design {
   const openings = design.openings.filter(({ id }) => id !== openingId);
   return openings.length === design.openings.length ? design : { ...design, openings };
+}
+
+/** null when there is no floor above to lead to */
+export function addStairs(
+  design: Design,
+  ids: IdGenerator,
+  stairs: Omit<Stairs, "id" | "toLevel">,
+): { design: Design; stairsId: string } | null {
+  const levels = fromBottom(design);
+  const index = levels.findIndex(({ id }) => id === stairs.fromLevel);
+  const above = levels[index + 1];
+  if (index === -1 || !above) {
+    return null;
+  }
+  const placed: Stairs = { ...stairs, ...snapped(stairs), id: ids("stairs"), toLevel: above.id };
+  return { design: { ...design, stairs: [...design.stairs, placed] }, stairsId: placed.id };
+}
+
+/** length undefined: back to comfortable steps */
+export function updateStairs(
+  design: Design,
+  stairsId: string,
+  patch: { [K in keyof Stairs]?: Stairs[K] | undefined },
+): Design {
+  return {
+    ...design,
+    stairs: design.stairs.map((stairs) => {
+      const next = { ...stairs, ...patch } as Stairs;
+      if (next.length === undefined) {
+        delete next.length;
+      } else {
+        next.length = snap(next.length);
+      }
+      return stairs.id === stairsId ? { ...next, ...snapped(next) } : stairs;
+    }),
+  };
+}
+
+export function deleteStairs(design: Design, stairsId: string): Design {
+  return { ...design, stairs: design.stairs.filter(({ id }) => id !== stairsId) };
+}
+
+export function addRailing(
+  design: Design,
+  ids: IdGenerator,
+  railing: Omit<Railing, "id" | "path">,
+  points: readonly Point[],
+): { design: Design; railingId: string } | null {
+  const path = points.map((point) => ({ id: ids("v"), ...snapped(point) }));
+  const usable =
+    design.levels.some(({ id }) => id === railing.level) &&
+    path.length > 1 &&
+    path.every((point, index) => index === 0 || distance(point, path[index - 1] as Point) >= MIN_EDGE);
+  if (!usable) {
+    return null;
+  }
+  const placed: Railing = { ...railing, id: ids("railing"), path };
+  return { design: { ...design, railings: [...design.railings, placed] }, railingId: placed.id };
+}
+
+export function updateRailing(design: Design, railingId: string, patch: Partial<Railing>): Design {
+  return {
+    ...design,
+    railings: design.railings.map((railing) => (railing.id === railingId ? { ...railing, ...patch } : railing)),
+  };
+}
+
+export function moveRailing(design: Design, railingId: string, by: Point): Design {
+  const railing = design.railings.find(({ id }) => id === railingId);
+  return railing && (by.x !== 0 || by.z !== 0)
+    ? updateRailing(design, railingId, {
+        path: railing.path.map((point) => ({ ...point, ...snapped({ x: point.x + by.x, z: point.z + by.z }) })),
+      })
+    : design;
+}
+
+export function deleteRailing(design: Design, railingId: string): Design {
+  return { ...design, railings: design.railings.filter(({ id }) => id !== railingId) };
 }

@@ -98,6 +98,8 @@ describe("canonical form", () => {
         rooms: [...design.rooms].reverse(),
         levels: [...design.levels].reverse(),
         openings: [...design.openings].reverse(),
+        stairs: [...design.stairs].reverse(),
+        railings: [...design.railings].reverse(),
         walls: design.walls,
         meta: design.meta,
         schemaVersion: design.schemaVersion,

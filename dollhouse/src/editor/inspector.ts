@@ -3,13 +3,22 @@
  * Fields are made again only when the selection changes, otherwise just filled, so typing is never interrupted.
  */
 import type { PlannedWall } from "../core/geometry/walls.ts";
-import type { Design, Room, WallKind, WallSettings } from "../core/schema/types.ts";
+import type { Design, Railing, Room, Stairs, WallKind, WallSettings } from "../core/schema/types.ts";
 import type { Field, Ui } from "../ui/controls.ts";
 import { h } from "../ui/dom.ts";
 import { formOf } from "../plugin-api/editor.ts";
 import { findEditor } from "../plugins/editor-registry.ts";
 import { findRuntime } from "../plugins/registry.ts";
-import { setWall, updateHouse, updateLevel, updateOpening, updateRoom } from "./model/commands.ts";
+import {
+  setWall,
+  updateHouse,
+  updateLevel,
+  updateOpening,
+  updateRailing,
+  updateRoom,
+  updateStairs,
+} from "./model/commands.ts";
+import { layoutOf } from "./model/selection.ts";
 import type { Selection } from "./model/selection.ts";
 
 type Inspected = { design: Design; levelId: string; selection: Selection | null; walls: readonly PlannedWall[] };
@@ -81,6 +90,15 @@ export function createInspector(
         step: 0.1,
         read: (inspected) => levelOf(inspected)?.height,
         write: (design, value) => updateLevel(design, levelId, { height: value as number }),
+      }),
+      numberField({
+        testId: "level-slab",
+        label: "Floor thickness (m)",
+        min: 0.05,
+        max: 1,
+        step: 0.05,
+        read: (inspected) => levelOf(inspected)?.slabThickness,
+        write: (design, value) => updateLevel(design, levelId, { slabThickness: value as number }),
       }),
     ];
   }
@@ -204,6 +222,137 @@ export function createInspector(
     ];
   }
 
+  function stairsFields(stairsId: string): HTMLElement[] {
+    const stairsOf = ({ design }: Pick<Inspected, "design">) => design.stairs.find(({ id }) => id === stairsId);
+    const change = (patch: Partial<Stairs>, name: string) =>
+      actions.apply(updateStairs(actions.current(), stairsId, patch), `stairs-${name}`);
+    const type = ui.radios(
+      "stairs-type",
+      "Shape",
+      [
+        { value: "straight", label: "Straight" },
+        { value: "L", label: "L" },
+        { value: "U", label: "U" },
+      ],
+      (value) => change({ type: value as Stairs["type"] }, "type"),
+    );
+    const turn = ui.radios(
+      "stairs-turn",
+      "Second flight goes",
+      [
+        { value: "left", label: "Left" },
+        { value: "right", label: "Right" },
+      ],
+      (value) => change({ turn: value as Stairs["turn"] }, "turn"),
+    );
+    const sides = (["left", "right"] as const).map((side) => {
+      const box = ui.toggle(`stairs-rail-${side}`, `Railing on the ${side}`, "checkbox");
+      box.input.addEventListener("input", () => {
+        const railing = stairsOf({ design: actions.current() })?.railing;
+        change({ railing: { left: true, right: true, ...railing, [side]: box.input.checked } }, `rail-${side}`);
+      });
+      fillers.push((inspected) => (box.input.checked = stairsOf(inspected)?.railing[side] !== false));
+      return box.element;
+    });
+    const about = h("p", { "data-testid": "stairs-about" });
+    fillers.push((inspected) => {
+      const stairs = stairsOf(inspected);
+      const layout = stairs ? layoutOf(inspected.design, stairs) : null;
+      type.set(stairs?.type ?? "");
+      turn.set(stairs?.turn ?? "");
+      turn.element.hidden = stairs?.type === "straight";
+      about.textContent = layout
+        ? `${layout.steps} steps, ${(layout.rise * 100).toFixed(1)} cm high and ${(layout.tread * 100).toFixed(1)} cm deep. Their number and height follow from the floors.`
+        : "";
+    });
+    return [
+      h("h2", {}, "Stairs"),
+      about,
+      type.element,
+      turn.element,
+      numberField({
+        testId: "stairs-length",
+        label: "Length of steps (m)",
+        min: 0.5,
+        max: 15,
+        step: 0.05,
+        optional: true,
+        read: (inspected) => {
+          const stairs = stairsOf(inspected);
+          const length = stairs ? layoutOf(inspected.design, stairs)?.length : undefined;
+          return length === undefined ? undefined : Number(length.toFixed(2));
+        },
+        write: (design, value) => updateStairs(design, stairsId, { length: value }),
+      }),
+      numberField({
+        testId: "stairs-width",
+        label: "Width (m)",
+        min: 0.5,
+        max: 3,
+        step: 0.05,
+        read: (inspected) => stairsOf(inspected)?.width,
+        write: (design, value) => updateStairs(design, stairsId, { width: value as number }),
+      }),
+      numberField({
+        testId: "stairs-rotation",
+        label: "Direction (°)",
+        min: 0,
+        max: 360,
+        step: 5,
+        read: (inspected) => stairsOf(inspected)?.rotationDeg,
+        write: (design, value) => updateStairs(design, stairsId, { rotationDeg: value as number }),
+      }),
+      ...sides,
+    ];
+  }
+
+  function railingFields(railingId: string): HTMLElement[] {
+    const railingOf = ({ design }: Inspected) => design.railings.find(({ id }) => id === railingId);
+    const style = ui.radios(
+      "railing-style",
+      "Between the posts",
+      [
+        { value: "bars", label: "Bars" },
+        { value: "panel", label: "Panel" },
+        { value: "glass", label: "Glass" },
+      ],
+      (value) =>
+        actions.apply(
+          updateRailing(actions.current(), railingId, { style: value as Railing["style"] }),
+          "railing-style",
+        ),
+    );
+    fillers.push((inspected) => style.set(railingOf(inspected)?.style ?? ""));
+    return [
+      h("h2", {}, "Railing"),
+      style.element,
+      numberField({
+        testId: "railing-height",
+        label: "Height (m)",
+        min: 0.3,
+        max: 2,
+        step: 0.05,
+        read: (inspected) => railingOf(inspected)?.height,
+        write: (design, value) => updateRailing(design, railingId, { height: value as number }),
+      }),
+    ];
+  }
+
+  function fieldsOf(selection: Selection): HTMLElement[] {
+    switch (selection.kind) {
+      case "opening":
+        return openingFields(selection.openingId);
+      case "stairs":
+        return stairsFields(selection.stairsId);
+      case "railing":
+        return railingFields(selection.railingId);
+      case "wall":
+        return [...wallFields(selection.roomId, selection.edgeId), ...roomFields(selection.roomId)];
+      default:
+        return roomFields(selection.roomId);
+    }
+  }
+
   function openingFields(openingId: string): HTMLElement[] {
     const openingOf = ({ design }: Inspected) => design.openings.find(({ id }) => id === openingId);
     const first = openingOf({ design: actions.current(), levelId: "", selection: null, walls: [] });
@@ -303,13 +452,7 @@ export function createInspector(
         shown = next;
         fillers = [];
         element.replaceChildren(
-          ...(selection === null
-            ? [...floor(inspected.levelId), ...house()]
-            : selection.kind === "opening"
-              ? openingFields(selection.openingId)
-              : selection.kind === "wall"
-                ? [...wallFields(selection.roomId, selection.edgeId), ...roomFields(selection.roomId)]
-                : roomFields(selection.roomId)),
+          ...(selection === null ? [...floor(inspected.levelId), ...house()] : fieldsOf(selection)),
         );
       }
       fillers.forEach((fillIn) => fillIn(inspected));

@@ -137,6 +137,113 @@ export function extrude(
   return part;
 }
 
+/**
+ * Flat slab with holes. rings: outline first, then holes, in the directions of polygon-clipping or any other: they are
+ * turned as needed. Edges of outline and holes get the same surface.
+ */
+export function slab(
+  info: PartInfo,
+  rings: readonly (readonly Point[])[],
+  bottom: number,
+  top: number,
+  slots: { top: SlotName; bottom: SlotName; edge: SlotName },
+): Part {
+  const part: Part = { ...info, ...emptyShape() };
+  const area = (ring: readonly Point[]) =>
+    ring.reduce((sum, a, index) => {
+      const b = ring[(index + 1) % ring.length] as Point;
+      return sum + a.x * b.z - a.z * b.x;
+    }, 0);
+  // outline counter-clockwise (negative), holes the other way: then solid is always on the left
+  const turned = rings.map((ring, index) => (area(ring) < 0 === (index === 0) ? [...ring] : [...ring].reverse()));
+  const points = turned.flat();
+  const holes = turned.slice(1).map((_, index) => turned.slice(0, index + 1).flat().length);
+  const triangles = earcut(
+    points.flatMap(({ x, z }) => [x, z]),
+    holes,
+  );
+  for (const [height, up, slot] of [
+    [top, true, slots.top],
+    [bottom, false, slots.bottom],
+  ] as const) {
+    const first = part.positions.length / 3;
+    addVertices(
+      part,
+      points.map(({ x, z }) => [x, height, z]),
+      [0, up ? 1 : -1, 0],
+      points.map(({ x, z }) => [x, z]),
+    );
+    for (let index = 0; index < triangles.length; index += 3) {
+      const corners = triangles.slice(index, index + 3) as Vec3;
+      const facesUp = area(corners.map((corner) => points[corner] as Point)) < 0;
+      part.indices.push(...(facesUp === up ? corners : corners.reverse()).map((corner) => first + corner));
+    }
+    addGroup(part, slot, triangles.length);
+  }
+  for (const ring of turned) {
+    ring.forEach((from, index) => {
+      const to = ring[(index + 1) % ring.length] as Point;
+      const length = Math.hypot(to.x - from.x, to.z - from.z);
+      addFace(
+        part,
+        slots.edge,
+        [
+          [from.x, bottom, from.z],
+          [to.x, bottom, to.z],
+          [to.x, top, to.z],
+          [from.x, top, from.z],
+        ],
+        [-(to.z - from.z) / length, 0, (to.x - from.x) / length],
+        [
+          [0, bottom],
+          [length, bottom],
+          [length, top],
+          [0, top],
+        ],
+      );
+    });
+  }
+  return part;
+}
+
+/** straight bar between two points, upright cut ends, for handrails which may go up. Points: middle of its underside */
+export function beam(slot: SlotName, from: Vec3, to: Vec3, width: number, height: number): Shape {
+  const shape = emptyShape();
+  const length = Math.hypot(to[0] - from[0], to[2] - from[2]);
+  const along: Vec3 = [(to[0] - from[0]) / length, 0, (to[2] - from[2]) / length];
+  const side: Vec3 = [-along[2], 0, along[0]];
+  const corner = (end: Vec3, right: number, up: number): Vec3 => [
+    end[0] + side[0] * right * (width / 2),
+    end[1] + up * height,
+    end[2] + side[2] * right * (width / 2),
+  ];
+  const rise = (to[1] - from[1]) / length;
+  const steep = Math.hypot(1, rise);
+  const upright: Vec3 = [(-along[0] * rise) / steep, 1 / steep, (-along[2] * rise) / steep];
+  const back = (vector: Vec3): Vec3 => [-vector[0], -vector[1], -vector[2]];
+  const long: [number, number][] = [
+    [0, 0],
+    [length, 0],
+    [length, height],
+    [0, height],
+  ];
+  const end: [number, number][] = [
+    [0, 0],
+    [width, 0],
+    [width, height],
+    [0, height],
+  ];
+  const face = (corners: Vec3[], normal: Vec3, uvs: [number, number][]) =>
+    addFace(shape, slot, corners.reverse(), normal, [...uvs].reverse());
+  face([corner(from, 1, 0), corner(to, 1, 0), corner(to, 1, 1), corner(from, 1, 1)].reverse(), side, long);
+  face([corner(from, -1, 0), corner(to, -1, 0), corner(to, -1, 1), corner(from, -1, 1)], back(side), long);
+  face([corner(from, -1, 1), corner(to, -1, 1), corner(to, 1, 1), corner(from, 1, 1)], upright, long);
+  face([corner(from, 1, 0), corner(to, 1, 0), corner(to, -1, 0), corner(from, -1, 0)], back(upright), long);
+  face([corner(from, 1, 0), corner(from, -1, 0), corner(from, -1, 1), corner(from, 1, 1)], back(along), end);
+  face([corner(to, -1, 0), corner(to, 1, 0), corner(to, 1, 1), corner(to, -1, 1)], along, end);
+  return shape;
+}
+
 /** box between two corners, textures in real size on every side */
 export function box(slot: SlotName, min: Vec3, max: Vec3, color?: string): Shape {
   const shape = emptyShape();

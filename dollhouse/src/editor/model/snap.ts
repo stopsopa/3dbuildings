@@ -6,7 +6,8 @@
  *   3. being in line with a corner, for each direction on its own: keeps walls straight
  *   4. the grid
  */
-import { distance, nearestOnSegment } from "../../core/geometry/plane.ts";
+import { directionOf, distance, dot, nearestOnSegment, rightOf, subtract } from "../../core/geometry/plane.ts";
+import type { PlannedWall } from "../../core/geometry/walls.ts";
 import type { Design, Point } from "../../core/schema/types.ts";
 import { samePoint } from "../../core/tolerances.ts";
 
@@ -135,4 +136,32 @@ export function snapOffset(
     .filter((place) => Math.abs(place - wanted) <= reach)
     .sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))[0];
   return inside(near ?? (grid ? toGrid(wanted) : wanted));
+}
+
+/**
+ * Moves an outline so that its sides lie against walls near them, one wall for each direction. Used for stairs, later
+ * for furniture. Returns how far it has to move.
+ */
+export function snapToWalls(outline: readonly Point[], walls: readonly PlannedWall[], reach: number): Point {
+  const moves = walls.flatMap(({ from, to, thickness }) => {
+    const along = directionOf(from, to);
+    const away = rightOf(along);
+    const far = outline.map((point) => dot(subtract(point, from), away));
+    const places = outline.map((point) => dot(subtract(point, from), along));
+    const beside = Math.max(...places) > 0 && Math.min(...places) < distance(from, to);
+    const onRight = Math.min(...far) > -reach;
+    const onLeft = Math.max(...far) < reach;
+    if (!beside || (!onRight && !onLeft)) {
+      return [];
+    }
+    const by = onRight ? thickness / 2 - Math.min(...far) : -thickness / 2 - Math.max(...far);
+    return Math.abs(by) <= reach ? [{ by, away }] : [];
+  });
+  const sorted = moves.sort((a, b) => Math.abs(a.by) - Math.abs(b.by));
+  const [first] = sorted;
+  const second = first && sorted.find(({ away }) => Math.abs(dot(away, first.away)) < 0.5);
+  return [first, second].reduce<Point>(
+    (sum, move) => (move ? { x: sum.x + move.away.x * move.by, z: sum.z + move.away.z * move.by } : sum),
+    { x: 0, z: 0 },
+  );
 }

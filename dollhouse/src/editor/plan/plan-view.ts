@@ -8,6 +8,7 @@
 import type { Environment, Size } from "../../component/environment.ts";
 import type { SceneDescription } from "../../core/build.ts";
 import { along, cross, directionOf, distance, leftOf, rightOf, subtract } from "../../core/geometry/plane.ts";
+import type { StairsLayout } from "../../core/interior/stairs.ts";
 import type { PlannedWall } from "../../core/geometry/walls.ts";
 import type { Design, Opening, Point } from "../../core/schema/types.ts";
 import { svg } from "../../ui/dom.ts";
@@ -23,6 +24,7 @@ export type PlanContent = {
   levelId: string;
   walls: readonly PlannedWall[];
   openings: readonly PlacedInWall[];
+  stairs: SceneDescription["stairs"];
   /** rooms and openings left out because of a building problem */
   broken: ReadonlySet<string>;
   selection: Selection | null;
@@ -140,12 +142,13 @@ export function createPlanView(
     if (kind === "window") {
       symbol.push(line(start, end));
     } else if (kind === "door") {
-      // hinge as seen from outside, door opens inwards
+      // hinge as seen from outside
+      const swing = placed.opening.params["opens"] === "outside" ? 1 : -1;
       const out = placed.reversed ? leftOf(forward) : rightOf(forward);
       const [first, last] = placed.reversed ? [end, start] : [start, end];
       const [hinge, free] = placed.opening.params["hinges"] === "right" ? [last, first] : [first, last];
       const width = placed.end - placed.start;
-      const open = along(hinge, out, -width);
+      const open = along(hinge, out, swing * width);
       const sweep = cross(subtract(free, hinge), subtract(open, hinge)) > 0 ? 1 : 0;
       symbol.push(
         line(hinge, open),
@@ -184,7 +187,27 @@ export function createPlanView(
     ];
   }
 
+  /** steps, and an arrow showing the way up */
+  function drawStairs({ treads, outline, walk }: StairsLayout, kind: string, id?: string): SVGElement {
+    const [end, before] = [walk.at(-1), walk.at(-2)] as [Point, Point];
+    const direction = directionOf(before, end);
+    const head = [rightOf(direction), leftOf(direction)].map((side) =>
+      along(along(end, direction, -px(9)), side, px(5)),
+    );
+    return svg(
+      "g",
+      { class: `dh-stairs ${kind}`, "data-testid": id ? `plan-stairs:${id}` : null },
+      svg("polygon", { class: "dh-outline", points: list(outline) }),
+      ...treads.map(({ corners }) => svg("polygon", { points: list(corners) })),
+      svg("polyline", { class: "dh-walk", points: list(walk) }),
+      svg("polyline", { class: "dh-walk", points: list([head[0] as Point, end, head[1] as Point]) }),
+    );
+  }
+
   function drawDraft(draft: Draft, halfWall: number): SVGElement[] {
+    if (draft.kind === "stairs") {
+      return [drawStairs(draft.layout, "dh-draft-stairs")];
+    }
     if (draft.kind === "opening") {
       const { from, to, before, after } = draft;
       const away = rightOf(directionOf(from, to));
@@ -234,7 +257,7 @@ export function createPlanView(
     if (!content || size.width === 0 || size.height === 0) {
       return;
     }
-    const { design, levelId, walls, openings, broken, selection, draft, halfWall, snapped } = content;
+    const { design, levelId, walls, openings, stairs, broken, selection, draft, halfWall, snapped } = content;
     const [width, height] = [px(size.width), px(size.height)];
     const [left, top] = [center.x - width / 2, center.z - height / 2];
     root.setAttribute("viewBox", `${left} ${top} ${width} ${height}`);
@@ -260,6 +283,36 @@ export function createPlanView(
       ...walls
         .filter((wall) => wall.level === levelId)
         .map(({ outline, kind }) => svg("polygon", { class: `dh-wall dh-${kind}`, points: list(outline) })),
+      // stairs coming up from below are a hole in this floor
+      ...stairs
+        .filter(({ to }) => to.id === levelId)
+        .map(({ hole }) => svg("polygon", { class: "dh-hole", points: list(hole) })),
+      ...stairs
+        .filter(({ from }) => from.id === levelId)
+        .flatMap(({ stairs: { id, type }, layout }) => {
+          const chosen = selection?.kind === "stairs" && selection.stairsId === id;
+          const end = layout.walk.at(-1) as Point;
+          const handle = svg("circle", {
+            class: "dh-corner",
+            "data-testid": "plan-stairs-end",
+            cx: end.x,
+            cy: end.z,
+            r: px(7),
+          });
+          return [
+            drawStairs(layout, chosen ? "dh-selected" : "", id),
+            ...(chosen && type === "straight" ? [handle] : []),
+          ];
+        }),
+      ...design.railings
+        .filter(({ level: own }) => own === levelId)
+        .map(({ id, path }) =>
+          svg("polyline", {
+            class: `dh-railing${selection?.kind === "railing" && selection.railingId === id ? " dh-selected" : ""}`,
+            points: list(path),
+            "data-testid": `plan-railing:${id}`,
+          }),
+        ),
       ...openings
         .filter(({ wall }) => wall.level === levelId)
         .map((placed) =>
@@ -354,7 +407,7 @@ export function createPlanView(
     "pointerdown",
     (event) => {
       root.setPointerCapture?.(event.pointerId);
-      if (event.button === 1) {
+      if (event.button === 1 || event.button === 2) {
         event.preventDefault();
         panning = { x: event.clientX, y: event.clientY };
       } else if (event.button === 0) {
@@ -389,13 +442,15 @@ export function createPlanView(
       type,
       (event) => {
         panning = null;
-        if (event.button !== 1) {
+        if (event.button !== 1 && event.button !== 2) {
           handlers.up(toPlan(event));
         }
       },
       { signal },
     );
   }
+  // right button moves the plan
+  root.addEventListener("contextmenu", (event) => event.preventDefault(), { signal });
   root.addEventListener("dblclick", (event) => handlers.doubleClick(toPlan(event)), { signal });
   root.addEventListener(
     "wheel",

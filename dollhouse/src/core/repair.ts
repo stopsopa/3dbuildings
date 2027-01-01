@@ -33,6 +33,11 @@ export function repairDesign(
 
   const holders: [Document, string][] = [
     ...levels.map((level): [Document, string] => [level, "level"]),
+    ...listOf(design["stairs"]).map((stairs): [Document, string] => [stairs, "stairs"]),
+    ...listOf(design["railings"]).flatMap((railing): [Document, string][] => [
+      [railing, "railing"],
+      ...listOf(railing["path"]).map((point): [Document, string] => [point, "v"]),
+    ]),
     ...listOf(design["openings"]).map((opening): [Document, string] => [opening, "opening"]),
     ...rooms.flatMap((room): [Document, string][] => [
       [room, "room"],

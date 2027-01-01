@@ -1,0 +1,232 @@
+{
+  "schemaVersion": 3,
+  "meta": {},
+  "walls": {
+    "exteriorThickness": 0.3,
+    "partitionThickness": 0.1
+  },
+  "levels": [
+    {
+      "id": "level-1",
+      "name": "Ground floor",
+      "elevation": 0,
+      "height": 2.7,
+      "slabThickness": 0.25
+    }
+  ],
+  "rooms": [
+    {
+      "id": "room-1",
+      "level": "level-1",
+      "name": "Living room",
+      "footprint": [
+        {
+          "id": "v-1",
+          "x": 0,
+          "z": 0
+        },
+        {
+          "id": "v-2",
+          "x": 0,
+          "z": 4.5
+        },
+        {
+          "id": "v-3",
+          "x": 5,
+          "z": 4.5
+        },
+        {
+          "id": "v-4",
+          "x": 5,
+          "z": 0
+        }
+      ],
+      "walls": {}
+    },
+    {
+      "id": "room-2",
+      "level": "level-1",
+      "name": "Kitchen",
+      "footprint": [
+        {
+          "id": "v-5",
+          "x": 5,
+          "z": 0
+        },
+        {
+          "id": "v-6",
+          "x": 5,
+          "z": 4.5
+        },
+        {
+          "id": "v-7",
+          "x": 8,
+          "z": 4.5
+        },
+        {
+          "id": "v-8",
+          "x": 8,
+          "z": 0
+        }
+      ],
+      "walls": {}
+    },
+    {
+      "id": "room-3",
+      "level": "level-1",
+      "name": "Porch",
+      "footprint": [
+        {
+          "id": "v-9",
+          "x": 1.5,
+          "z": 4.5
+        },
+        {
+          "id": "v-10",
+          "x": 1.5,
+          "z": 5.7
+        },
+        {
+          "id": "v-11",
+          "x": 3.5,
+          "z": 5.7
+        },
+        {
+          "id": "v-12",
+          "x": 3.5,
+          "z": 4.5
+        }
+      ],
+      "walls": {
+        "v-9": {
+          "kind": "low",
+          "height": 0.9
+        },
+        "v-10": {
+          "kind": "none"
+        },
+        "v-11": {
+          "kind": "low",
+          "height": 0.9
+        }
+      }
+    }
+  ],
+  "openings": [
+    {
+      "id": "opening-1",
+      "host": {
+        "roomId": "room-1",
+        "edgeId": "v-2"
+      },
+      "offset": 2,
+      "sill": 0,
+      "width": 0.95,
+      "height": 2.1,
+      "type": "door.panel",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {
+        "color": "#2f5d50",
+        "ownColor": true
+      }
+    },
+    {
+      "id": "opening-2",
+      "host": {
+        "roomId": "room-1",
+        "edgeId": "v-1"
+      },
+      "offset": 1.2,
+      "sill": 0.9,
+      "width": 1.8,
+      "height": 1.2,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {
+        "sashes": 3
+      }
+    },
+    {
+      "id": "opening-3",
+      "host": {
+        "roomId": "room-1",
+        "edgeId": "v-2"
+      },
+      "offset": 3.7,
+      "sill": 0.9,
+      "width": 0.9,
+      "height": 1.2,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "opening-4",
+      "host": {
+        "roomId": "room-1",
+        "edgeId": "v-3"
+      },
+      "offset": 1.5,
+      "sill": 0,
+      "width": 1,
+      "height": 2.1,
+      "type": "opening.passage",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "opening-5",
+      "host": {
+        "roomId": "room-2",
+        "edgeId": "v-6"
+      },
+      "offset": 0.9,
+      "sill": 0.9,
+      "width": 1.2,
+      "height": 1.2,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "opening-6",
+      "host": {
+        "roomId": "room-2",
+        "edgeId": "v-7"
+      },
+      "offset": 1.6,
+      "sill": 0.9,
+      "width": 1.2,
+      "height": 1.2,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "opening-7",
+      "host": {
+        "roomId": "room-1",
+        "edgeId": "v-4"
+      },
+      "offset": 1.5,
+      "sill": 0.9,
+      "width": 1.6,
+      "height": 1.2,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    }
+  ],
+  "stairs": [],
+  "railings": [],
+  "site": {
+    "northDeg": 0
+  }
+}

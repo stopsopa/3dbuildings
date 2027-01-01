@@ -9,10 +9,11 @@ import { fileURLToPath } from "node:url";
 
 import { buildScene } from "../src/core/build.ts";
 import { createSequentialIds } from "../src/core/ids.ts";
-import type { Config, Design, Level, Opening, Room, WallSettings } from "../src/core/schema/index.ts";
+import type { Config, Design, Level, Opening, Railing, Room, Stairs, WallSettings } from "../src/core/schema/index.ts";
 import {
   CONFIG_VERSION,
   DEFAULT_FRAME,
+  DEFAULT_SLAB,
   DEFAULT_WALLS,
   DESIGN_VERSION,
   resolveConfig,
@@ -29,7 +30,17 @@ type Shape = { name: string; corners: [x: number, z: number][]; walls?: Record<n
 type Hole = { in: string; wall: number; at: number; width?: number; height?: number; sill?: number } & (
   { door: Opening["params"] } | { window: Opening["params"] } | { passage: true }
 );
-type House = { key: string; name: string; floors: Shape[][]; holes?: Hole[]; view: Config["view"] };
+type Steps = Omit<Stairs, "id" | "fromLevel" | "toLevel"> & { floor: number };
+type Rail = Pick<Railing, "style" | "height"> & { floor: number; points: [x: number, z: number][] };
+type House = {
+  key: string;
+  name: string;
+  floors: Shape[][];
+  holes?: Hole[];
+  stairs?: Steps[];
+  railings?: Rail[];
+  view: Config["view"];
+};
 
 /** walls: 0 = left, 1 = bottom, 2 = right, 3 = top of the plan */
 function box(
@@ -102,8 +113,8 @@ const EXAMPLES: House[] = [
       ],
     ],
     holes: [
-      { in: "Hall", wall: 1, at: 1, door: { panels: 4 } },
-      { in: "Hall", wall: 3, at: 1, passage: true },
+      { in: "Hall", wall: 1, at: 1.92, door: { panels: 4 } },
+      { in: "Hall", wall: 3, at: 0.15, passage: true },
       { in: "Hall", wall: 2, at: 1.5, width: 0.9, door: {} },
       { in: "Living room", wall: 2, at: 1.5, width: 2, passage: true },
       { in: "Living room", wall: 0, at: 0.8, width: 1.4, window: {} },
@@ -118,9 +129,21 @@ const EXAMPLES: House[] = [
       { in: "Child's room", wall: 2, at: 1.6, width: 1.6, window: {} },
       { in: "Child's room", wall: 1, at: 0.9, window: {} },
       { in: "Bedroom", wall: 2, at: 2, width: 0.9, door: {} },
-      { in: "Landing", wall: 3, at: 1, width: 0.9, door: {} },
+      { in: "Landing", wall: 3, at: 0.15, width: 0.9, door: {} },
       { in: "Landing", wall: 2, at: 1.5, width: 0.95, door: {} },
       { in: "Landing", wall: 0, at: 1.4, window: {} },
+    ],
+    stairs: [
+      {
+        floor: 0,
+        type: "U",
+        turn: "left",
+        x: 1.5,
+        z: 8,
+        rotationDeg: 0,
+        width: 0.8,
+        railing: { left: false, right: true },
+      },
     ],
     view: { azimuthDeg: 140, elevationDeg: 38, distance: 1 },
   },
@@ -171,6 +194,7 @@ const TOUR: House[] = [
   forTour("tour-02", "Viewer basics", "example-family-house"),
   forTour("tour-05", "Rooms and walls", "example-empty-plot"),
   forTour("tour-06", "Doors and windows", "example-cottage", { holes: [] }),
+  forTour("tour-07", "Levels and stairs", "example-cottage"),
   forTour("tour-12", "Saving and history", "example-cottage"),
   forTour("tour-13", "Tuner: view and limits", "example-family-house"),
 ];
@@ -208,7 +232,7 @@ const SHOWCASE: House = {
       },
     ],
     [box("Upstairs", 0, 0, 5, 3.5), box("Balcony", 0, 3.5, 3, 2.5, { 0: LOW, 1: LOW, 2: LOW })],
-    [box("Tower", 1, 0.5, 2, 2)],
+    [box("Tower", 0, 0, 5, 3.5)],
   ],
   holes: [
     { in: "L-shaped", wall: 0, at: 1, window: {} },
@@ -221,16 +245,60 @@ const SHOWCASE: House = {
     { in: "Slanted", wall: 2, at: 2, width: 1.5, passage: true },
     { in: "Tower", wall: 0, at: 0.6, width: 0.8, window: {} },
   ],
+  stairs: [
+    {
+      floor: 0,
+      type: "L",
+      turn: "right",
+      x: 1,
+      z: 3.2,
+      rotationDeg: 0,
+      width: 0.9,
+      railing: { left: true, right: true },
+    },
+    {
+      floor: 1,
+      type: "straight",
+      turn: "right",
+      x: 4.4,
+      z: 2.5,
+      rotationDeg: 270,
+      width: 0.8,
+      railing: { left: false, right: true },
+    },
+  ],
+  railings: [
+    {
+      floor: 0,
+      style: "glass",
+      height: 1,
+      points: [
+        [5.5, 7],
+        [7.5, 7],
+        [7.5, 8],
+      ],
+    },
+    {
+      floor: 1,
+      style: "panel",
+      height: 0.9,
+      points: [
+        [1, 5],
+        [2.5, 5],
+      ],
+    },
+  ],
   view: { azimuthDeg: 145, elevationDeg: 40, distance: 1 },
 };
 
-function designOf({ floors, holes = [] }: House): Design {
+function designOf({ floors, holes = [], stairs = [], railings = [] }: House): Design {
   const ids = createSequentialIds();
   const levels: Level[] = floors.map((_rooms, index) => ({
     id: ids("level"),
     name: FLOORS[index] as string,
     elevation: index * FLOOR_HEIGHT,
     height: FLOOR_HEIGHT,
+    slabThickness: DEFAULT_SLAB,
   }));
   const rooms: Room[] = floors.flatMap((shapes, index) =>
     shapes.map(({ name, corners, walls = {}, height }) => {
@@ -271,8 +339,28 @@ function designOf({ floors, holes = [] }: House): Design {
       params: { ...params },
     };
   });
-  const walls = { ...DEFAULT_WALLS };
-  return { schemaVersion: DESIGN_VERSION, meta: {}, walls, levels, rooms, openings, site: { northDeg: 0 } };
+  const levelOf = (floor: number) => (levels[floor] as Level).id;
+  return {
+    schemaVersion: DESIGN_VERSION,
+    meta: {},
+    walls: { ...DEFAULT_WALLS },
+    levels,
+    rooms,
+    openings,
+    stairs: stairs.map(({ floor, ...rest }) => ({
+      id: ids("stairs"),
+      fromLevel: levelOf(floor),
+      toLevel: levelOf(floor + 1),
+      ...rest,
+    })),
+    railings: railings.map(({ floor, points, ...rest }) => ({
+      id: ids("railing"),
+      level: levelOf(floor),
+      path: points.map(([x, z]) => ({ id: ids("v"), x, z })),
+      ...rest,
+    })),
+    site: { northDeg: 0 },
+  };
 }
 
 async function write(directory: string, houses: House[]): Promise<void> {

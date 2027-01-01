@@ -24,7 +24,7 @@ const PICTURE_TOLERANCE = 0.001;
 
 const box: Design = {
   ...emptyDesign(),
-  levels: [{ id: "l", name: "Ground", elevation: 0, height: 2.5 }],
+  levels: [{ id: "l", name: "Ground", elevation: 0, height: 2.5, slabThickness: 0.25 }],
   rooms: [
     {
       id: "r",
@@ -95,7 +95,7 @@ describe(`random houses (${SEEDS})`, () => {
     for (const seed of seeds) {
       const design = randomHouse(seed);
       const scene = buildScene(design);
-      const openings = new Set(design.openings.map(({ id }) => id));
+      const openings = new Set([...design.openings, ...design.stairs].map(({ id }) => id));
       assert.deepStrictEqual(ofRooms(scene.problems, openings), [], `seed ${seed}`);
       assert.strictEqual(scene.counts.rooms, design.rooms.length, `seed ${seed}`);
       assert.deepStrictEqual(checkScene(scene, design), [], `seed ${seed}`);
@@ -106,7 +106,7 @@ describe(`random houses (${SEEDS})`, () => {
     for (const seed of seeds) {
       const design = randomHouse(seed, true);
       const scene = buildScene(design);
-      const openings = new Set(design.openings.map(({ id }) => id));
+      const openings = new Set([...design.openings, ...design.stairs].map(({ id }) => id));
       const leftOut = new Set(ofRooms(scene.problems, openings).map(({ entityId }) => entityId));
       assert.strictEqual(scene.counts.rooms + leftOut.size, design.rooms.length, `seed ${seed}`);
       assert.deepStrictEqual(checkScene(scene, design), [], `seed ${seed}`);

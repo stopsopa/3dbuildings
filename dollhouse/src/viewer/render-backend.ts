@@ -19,6 +19,8 @@ export interface RenderBackend {
   setParts(parts: readonly Part[]): void;
   setLook(look: Look): void;
   setLighting(lighting: Lighting): void;
+  /** metres each floor is lifted above its place, null = hidden. Nothing is built again for it */
+  setLifts(lifts: ReadonlyMap<string, number | null>): void;
   setSize(width: number, height: number, pixelRatio: number): void;
   render(camera: Camera): void;
   /** frees GPU memory and the 3D context */

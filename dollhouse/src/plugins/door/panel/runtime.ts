@@ -12,10 +12,11 @@ export default defineOpening({
   id: "door.panel",
   kind: "door",
   version: 1,
-  defaults: { panels: 3, hinges: "left", ownColor: false, color: "#7a2e2e" },
-  build({ panels, hinges, ownColor, color }, { width, height, thickness, frame }): Shape[] {
-    // flush with the outer third of the wall, never outside of it
-    const middle = Math.max(0, thickness / 2 - frame.depth / 2 - 0.04);
+  defaults: { panels: 3, hinges: "left", opens: "inside", ownColor: false, color: "#7a2e2e" },
+  build({ panels, hinges, opens, ownColor, color }, { width, height, thickness, frame }): Shape[] {
+    // near the side it opens to, never outside of the wall
+    const side = opens === "outside" ? 1 : -1;
+    const middle = side * Math.max(0, thickness / 2 - frame.depth / 2 - 0.04);
     const [back, front] = [middle - frame.depth / 2, middle + frame.depth / 2];
     const paint = ownColor ? color : undefined;
     const [left, right, top] = [frame.width, width - frame.width, height - frame.width];
@@ -40,6 +41,20 @@ export default defineOpening({
           box("door.leaf.primary", [left + MARGIN, from, leafBack - PANEL], [right - MARGIN, to, leafBack], paint),
         );
       }
+    }
+
+    // hinges are seen on the side it opens to
+    const hingeX = hinges === "left" ? left : right;
+    const face = side === 1 ? front : back;
+    for (const height of [0.12, 0.5, 0.88]) {
+      const y = THRESHOLD + (top - THRESHOLD) * height;
+      shapes.push(
+        box(
+          "metal",
+          [hingeX - 0.012, y - 0.05, Math.min(face, face + side * 0.02)],
+          [hingeX + 0.012, y + 0.05, Math.max(face, face + side * 0.02)],
+        ),
+      );
     }
 
     const at = hinges === "left" ? right - MARGIN / 2 : left + MARGIN / 2;

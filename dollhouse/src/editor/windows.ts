@@ -32,6 +32,13 @@ export function openShortcuts(ui: Ui): void {
       h("td", {}, h("kbd", {}, platform === "mac" ? "⌥" : "Alt")),
     ),
   );
+  const gestures: [string, string][] = [
+    ["Turn the house", "drag, or arrows"],
+    ["Move the house or the plan", "right or middle button, two fingers; house also Shift + drag or arrows"],
+    ["Zoom", "wheel, pinch, + and -"],
+    ["Back to the start view", "Home"],
+  ];
+  rows.push(...gestures.map(([what, how]) => h("tr", {}, h("td", {}, what), h("td", {}, how))));
   const close = ui.button({ testId: "shortcuts-close", label: "Close", onClick: () => window.close() });
   const window = ui.modal("shortcuts", "Keyboard shortcuts", [h("table", { class: "dh-table" }, ...rows)], [close]);
 }

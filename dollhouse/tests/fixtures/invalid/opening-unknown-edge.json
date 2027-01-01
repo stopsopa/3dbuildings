@@ -4,7 +4,7 @@
   "skipped": [],
   "skippedOpenings": 0,
   "design": {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "levels": [
       {
         "id": "l1",
@@ -55,6 +55,8 @@
         "height": 1.2,
         "type": "window.casement"
       }
-    ]
+    ],
+    "stairs": [],
+    "railings": []
   }
 }

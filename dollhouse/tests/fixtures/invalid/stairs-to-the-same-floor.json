@@ -1,0 +1,63 @@
+{
+  "code": "stairs-lead-nowhere",
+  "level": "problem",
+  "skipped": [],
+  "design": {
+    "schemaVersion": 3,
+    "levels": [
+      {
+        "id": "l1",
+        "name": "Ground",
+        "elevation": 0,
+        "height": 2.5
+      },
+      {
+        "id": "l2",
+        "name": "First",
+        "elevation": 2.5,
+        "height": 2.5
+      }
+    ],
+    "rooms": [
+      {
+        "id": "good",
+        "level": "l1",
+        "footprint": [
+          {
+            "id": "a1",
+            "x": 0,
+            "z": 0
+          },
+          {
+            "id": "a2",
+            "x": 0,
+            "z": 3
+          },
+          {
+            "id": "a3",
+            "x": 4,
+            "z": 3
+          },
+          {
+            "id": "a4",
+            "x": 4,
+            "z": 0
+          }
+        ],
+        "walls": {}
+      }
+    ],
+    "openings": [],
+    "stairs": [
+      {
+        "id": "s",
+        "fromLevel": "l1",
+        "toLevel": "l1",
+        "type": "straight",
+        "x": 2,
+        "z": 1.5
+      }
+    ],
+    "railings": []
+  }
+}

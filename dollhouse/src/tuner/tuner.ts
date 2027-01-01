@@ -146,12 +146,16 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
           "tuner-use-view",
           "Use current view as start",
           () => {
-            const { azimuthDeg, elevationDeg, distance } = viewer.getView();
+            const { azimuthDeg, elevationDeg, distance, targetOffset } = viewer.getView();
             change(
               changeStart({
                 azimuthDeg: here(azimuthDeg),
                 elevationDeg: here(elevationDeg),
                 distance: here(distance),
+                ...(targetOffset.some((value) => here(value) !== 0) ||
+                merged().view.targetOffset.some((value) => value !== 0)
+                  ? { targetOffset: targetOffset.map(here) as View["targetOffset"] }
+                  : {}),
               }),
             );
             showValues();
@@ -185,6 +189,12 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
         (distance) => changeStart({ distance }),
       ),
     ];
+    const toggle = (testId: string, label: string, read: () => boolean, write: (on: boolean) => void) => {
+      const { element, input } = ui.toggle(testId, label, "checkbox");
+      input.addEventListener("input", () => write(input.checked));
+      fills.push(() => (input.checked = read()));
+      return element;
+    };
     const SMALLEST_ZOOM = 0.1;
     const limitsTab = [
       h(
@@ -231,11 +241,51 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
         ({ limits }) => limits.elevationDeg.max,
         (max) => changeHeight({ max }),
       ),
+      toggle(
+        "tuner-pan",
+        "House can be moved",
+        () => merged().limits.pan,
+        (pan) => change({ ...config, limits: { ...config.limits, pan } }),
+      ),
       action("tuner-limits-reset", "Back to inherited limits", () => {
         const { limits: _own, ...rest } = config;
         change(rest);
         showValues();
       }),
+    ];
+
+    const floors = design.data.levels
+      .filter(({ id }) => design.data.rooms.some(({ level }) => level === id))
+      .sort((a, b) => b.elevation - a.elevation);
+    const changePeel = (peel: NonNullable<NonNullable<Config["interior"]>["peel"]>) =>
+      change({ ...config, interior: { ...config.interior, peel: { ...config.interior?.peel, ...peel } } });
+    const start = ui.radios(
+      "tuner-peel-start",
+      "Visitor starts with",
+      floors.map(({ name, id }, index) => ({
+        value: String(index),
+        label: index === 0 ? "Whole house" : `Open down to ${name || id}`,
+      })),
+      (value) => {
+        changePeel({ start: Number(value) });
+        viewer.setPeel(Number(value));
+      },
+    );
+    fills.push(() => start.set(String(Math.min(merged().interior.peel.start, Math.max(0, floors.length - 1)))));
+    const interiorTab = [
+      start.element,
+      toggle(
+        "tuner-peel-control",
+        "Visitor can take floors off",
+        () => merged().interior.peel.control === "stepper",
+        (on) => changePeel({ control: on ? "stepper" : "none" }),
+      ),
+      toggle(
+        "tuner-peel-animate",
+        "Floors lift off slowly",
+        () => merged().interior.peel.animate,
+        (animate) => changePeel({ animate }),
+      ),
     ];
 
     const preview = h("div", { "data-testid": "tuner-preview" });
@@ -270,11 +320,18 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
               ...[
                 ["tuner-tab-view", "Start view"],
                 ["tuner-tab-limits", "Limits"],
+                ["tuner-tab-interior", "Inside"],
               ].map(([testId, label]) =>
                 h("button", { type: "button", class: "dh-tab", "data-testid": testId as string }, label as string),
               ),
             ),
-            h("div", { "data-tabs": true }, h("div", {}, ...viewTab), h("div", {}, ...limitsTab)),
+            h(
+              "div",
+              { "data-tabs": true },
+              h("div", {}, ...viewTab),
+              h("div", {}, ...limitsTab),
+              h("div", {}, ...interiorTab),
+            ),
           ),
         ),
       ),

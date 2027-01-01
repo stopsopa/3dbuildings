@@ -148,7 +148,10 @@
   }
 
   .dh-footer {
+    display: flex;
     flex: none;
+    flex-wrap: wrap;
+    gap: 4px 24px;
     padding: 4px 16px;
     border-top: 1px solid #dadce0;
     color: #5f6368;
@@ -229,6 +232,45 @@
         fill: #d2e3fc;
         stroke: var(--gcp-css-primary);
         stroke-width: 2;
+      }
+    }
+
+    .dh-stairs {
+      polygon {
+        fill: #fff;
+        stroke: #9aa0a6;
+      }
+
+      .dh-outline {
+        stroke: #5f6368;
+      }
+
+      .dh-walk {
+        fill: none;
+        stroke: #1967d2;
+        stroke-width: 1.5;
+      }
+
+      &.dh-selected .dh-outline,
+      &.dh-draft-stairs .dh-outline {
+        stroke: var(--gcp-css-primary);
+        stroke-width: 4;
+      }
+    }
+
+    .dh-hole {
+      fill: #e8eaed;
+      stroke: #9aa0a6;
+      stroke-dasharray: 6 4;
+    }
+
+    .dh-railing {
+      fill: none;
+      stroke: #3f454b;
+      stroke-width: 4;
+
+      &.dh-selected {
+        stroke: var(--gcp-css-primary);
       }
     }
 

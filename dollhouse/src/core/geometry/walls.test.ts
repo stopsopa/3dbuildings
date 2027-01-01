@@ -40,7 +40,7 @@ function buildWith(rooms: Room[], openings: Opening[]): SceneDescription {
   const design: Design = {
     ...emptyDesign(),
     walls: { exteriorThickness: 0.3, partitionThickness: 0.1 },
-    levels: [{ id: "l", name: "Ground", elevation: 0, height: HEIGHT }],
+    levels: [{ id: "l", name: "Ground", elevation: 0, height: HEIGHT, slabThickness: 0.25 }],
     rooms,
     openings,
   };
@@ -50,7 +50,8 @@ function buildWith(rooms: Room[], openings: Opening[]): SceneDescription {
   return scene;
 }
 
-const volume = (scene: SceneDescription) => scene.parts.reduce((sum, part) => sum + volumeOf(trianglesOf(part)), 0);
+const wallsOf = (scene: SceneDescription) => scene.parts.filter(({ kind }) => kind === "wall");
+const volume = (scene: SceneDescription) => wallsOf(scene).reduce((sum, part) => sum + volumeOf(trianglesOf(part)), 0);
 const near = (actual: number, expected: number) =>
   assert.ok(Math.abs(actual - expected) < 1e-6, `${actual} is not ${expected}`);
 
@@ -75,7 +76,7 @@ describe("walls", () => {
 
   it("fully shared wall: one thin partition with both owners", () => {
     const scene = build(box("a", 0, 0, 4, 5), box("b", 4, 0, 4, 5));
-    assert.strictEqual(scene.parts.length, 7);
+    assert.strictEqual(wallsOf(scene).length, 7);
     const shared = scene.walls.filter(({ edges }) => edges.length === 2);
     assert.deepStrictEqual(
       shared.map(({ edges, thickness, rooms }) => ({ edges, thickness, sides: [rooms.left, rooms.right].sort() })),
@@ -111,10 +112,10 @@ describe("walls", () => {
 
   it("none on either side removes a shared wall, none outside leaves the house open", () => {
     const open = build(box("a", 0, 0, 4, 5), box("b", 4, 0, 4, 5, { 0: { kind: "none" } }));
-    assert.strictEqual(open.parts.length, 6);
+    assert.strictEqual(wallsOf(open).length, 6);
     near(volume(open), (8.3 * 5.3 - 7.7 * 4.7) * HEIGHT);
     const carport = build(box("a", 0, 0, 4, 5, { 1: { kind: "none" } }));
-    assert.strictEqual(carport.parts.length, 3);
+    assert.strictEqual(wallsOf(carport).length, 3);
     near(volume(carport), (4.3 * 5.15 - 3.7 * 4.85) * HEIGHT);
   });
 
@@ -218,7 +219,7 @@ describe("openings", () => {
     near(wallVolume(scene), full - 2 * 1.2 * 0.3);
     const close = buildScene({
       ...emptyDesign(),
-      levels: [{ id: "l", name: "", elevation: 0, height: 2.5 }],
+      levels: [{ id: "l", name: "", elevation: 0, height: 2.5, slabThickness: 0.25 }],
       rooms: [room],
       openings: pair(1.52),
     });

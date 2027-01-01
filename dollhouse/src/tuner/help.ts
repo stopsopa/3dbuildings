@@ -45,10 +45,30 @@ export const TUNER_HELP: HelpRegistry = {
   "tuner-zoom-max": { name: "Farthest", what: "Biggest distance allowed.", how: "1 = the house just fits." },
   "tuner-low": { name: "Lowest eye", what: "How low a visitor may look from.", how: "Degrees, 0 = eye level." },
   "tuner-high": { name: "Highest eye", what: "How high a visitor may look from.", how: "Degrees, 90 = from above." },
+  "tuner-pan": {
+    name: "House can be moved",
+    what: "Visitors can move the house sideways, not only turn it.",
+    how: "Right button, or Shift and drag. Off = the house always stays in the middle.",
+  },
   "tuner-limits-reset": {
     name: "Back to inherited limits",
     what: "Drops the limits of this house, those set for all houses count again.",
     how: "Click it.",
+  },
+  "tuner-peel-start": {
+    name: "Visitor starts with",
+    what: "How much of the house is taken off when the page opens.",
+    how: "Pick one, the house shows it at once.",
+  },
+  "tuner-peel-control": {
+    name: "Visitor can take floors off",
+    what: "Shows the two small arrows in the corner of the picture.",
+    how: "Switch it off when your page has its own buttons for it.",
+  },
+  "tuner-peel-animate": {
+    name: "Floors lift off slowly",
+    what: "Floors rise before they disappear, instead of at once.",
+    how: "Who asked the system for less movement never sees it.",
   },
   "tuner-distance": {
     name: "Distance",

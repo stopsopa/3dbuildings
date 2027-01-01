@@ -119,6 +119,8 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
   let look = plainLook();
   let lighting: Lighting | null = null;
   let meshes: Mesh[] = [];
+  const levelOf = new WeakMap<Mesh, string>();
+  let lifts: ReadonlyMap<string, number | null> = new Map();
   let disposed = false;
   /** by address: shared by all surfaces which use them */
   const textures = new Map<string, Promise<Texture | null>>();
@@ -237,26 +239,44 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     materials.clear();
   }
 
+  function addMesh(level: string, mesh: Mesh): void {
+    levelOf.set(mesh, level);
+    meshes.push(mesh);
+  }
+
+  function applyLifts(): void {
+    for (const mesh of meshes) {
+      const lift = lifts.get(levelOf.get(mesh) as string);
+      mesh.visible = lift !== null;
+      mesh.position.y = lift ?? 0;
+    }
+  }
+
   function buildMeshes(): void {
     clearMeshes();
     if (!lighting) {
       return;
     }
-    const surfaces = new Map(
-      parts.flatMap(({ groups }) =>
-        groups.map(({ slot, color }) => [`${slot} ${color ?? ""}`, { slot, color }] as const),
-      ),
-    );
-    for (const { slot, color } of surfaces.values()) {
-      if (slot !== "glass") {
-        meshes.push(new Mesh(mergeSurface(parts, slot, color), materialOf(slot, color)));
+    // every floor is a group of its own, so taking it off is only hiding
+    for (const level of new Set(parts.map((part) => part.level))) {
+      const own = parts.filter((part) => part.level === level);
+      const surfaces = new Map(
+        own.flatMap(({ groups }) =>
+          groups.map(({ slot, color }) => [`${slot} ${color ?? ""}`, { slot, color }] as const),
+        ),
+      );
+      for (const { slot, color } of surfaces.values()) {
+        if (slot !== "glass") {
+          addMesh(level, new Mesh(mergeSurface(own, slot, color), materialOf(slot, color)));
+        }
+      }
+      for (const { positions, normals } of groupGlass(own)) {
+        const pane = new Mesh(geometryOf(positions, normals), glassMaterial());
+        pane.renderOrder = GLASS_ORDER;
+        addMesh(level, pane);
       }
     }
-    for (const { positions, normals } of groupGlass(parts)) {
-      const pane = new Mesh(geometryOf(positions, normals), glassMaterial());
-      pane.renderOrder = GLASS_ORDER;
-      meshes.push(pane);
-    }
+    applyLifts();
     for (const mesh of meshes) {
       scene.add(mesh);
     }
@@ -292,6 +312,10 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
         materials.delete("glass");
         buildMeshes();
       }
+    },
+    setLifts(next) {
+      lifts = next;
+      applyLifts();
     },
     setSize(width, height, pixelRatio) {
       renderer.setPixelRatio(pixelRatio);

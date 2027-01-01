@@ -4,7 +4,7 @@
  */
 import * as v from "valibot";
 
-export const DESIGN_VERSION = 2;
+export const DESIGN_VERSION = 3;
 export const CONFIG_VERSION = 0;
 
 /** coordinates beyond this are a mistake, not a house */
@@ -15,6 +15,9 @@ const coordinate = v.pipe(finite, v.minValue(-MAX_COORDINATE), v.maxValue(MAX_CO
 const id = v.pipe(v.string(), v.regex(/^[a-z0-9][a-z0-9-]{0,62}$/, "expected an id like room-k3f9q2"));
 const height = v.pipe(finite, v.minValue(0.5), v.maxValue(20));
 const thickness = v.pipe(finite, v.minValue(0.05), v.maxValue(1));
+export const DEFAULT_SLAB = 0.25;
+export const STAIR_TYPES = ["straight", "L", "U"] as const;
+export const RAILING_STYLES = ["bars", "panel", "glass"] as const;
 export const DEFAULT_WALLS = { exteriorThickness: 0.3, partitionThickness: 0.1 };
 const name = v.pipe(v.string(), v.maxLength(200));
 
@@ -43,6 +46,7 @@ export const designSchema = v.strictObject({
       name,
       elevation: v.pipe(coordinate, v.minValue(0)),
       height,
+      slabThickness: v.optional(thickness, DEFAULT_SLAB),
     }),
   ),
   rooms: v.array(
@@ -89,6 +93,37 @@ export const designSchema = v.strictObject({
       params: v.optional(v.record(v.string(), v.union([finite, v.string(), v.boolean()])), {}),
     }),
   ),
+  stairs: v.array(
+    v.strictObject({
+      id,
+      fromLevel: id,
+      toLevel: id,
+      type: v.picklist(STAIR_TYPES),
+      /** side the second flight goes to, for L and U */
+      turn: v.optional(v.picklist(["left", "right"]), "right"),
+      /** middle of the first step, and where it leads: compass of the plan, 0 = up, 90 = right */
+      x: coordinate,
+      z: coordinate,
+      rotationDeg: v.optional(finite, 0),
+      width: v.optional(v.pipe(finite, v.minValue(0.5), v.maxValue(3)), 0.9),
+      /** of all steps together, without landings. Missing = comfortable steps */
+      length: v.optional(v.pipe(finite, v.minValue(0.5), v.maxValue(15))),
+      railing: v.optional(
+        v.strictObject({ left: v.optional(v.boolean(), true), right: v.optional(v.boolean(), true) }),
+        {},
+      ),
+    }),
+  ),
+  /** standing free, for landings, galleries and balconies */
+  railings: v.array(
+    v.strictObject({
+      id,
+      level: id,
+      path: v.pipe(v.array(v.strictObject({ id, x: coordinate, z: coordinate })), v.minLength(2)),
+      height: v.optional(v.pipe(finite, v.minValue(0.3), v.maxValue(2)), 1),
+      style: v.optional(v.picklist(RAILING_STYLES), "bars"),
+    }),
+  ),
   site: v.optional(v.strictObject({ northDeg: v.optional(finite, 0) }), {}),
 });
 
@@ -96,6 +131,7 @@ const elevation = v.pipe(finite, v.minValue(0), v.maxValue(90));
 /** free margin around the house, share of the picture */
 const padding = v.pipe(finite, v.minValue(0), v.maxValue(0.5));
 const percent = v.pipe(finite, v.minValue(0), v.maxValue(1));
+const offset = v.pipe(finite, v.minValue(-1), v.maxValue(1));
 const zoom = v.pipe(finite, v.minValue(0.1), v.maxValue(20));
 
 /** fields of one config layer: everything optional */
@@ -105,6 +141,8 @@ const layerEntries = {
       azimuthDeg: v.optional(finite),
       elevationDeg: v.optional(elevation),
       distance: v.optional(zoom),
+      /** how far from the middle of the house the camera looks, in sizes of the house: right / left, up, front / back */
+      targetOffset: v.optional(v.strictTuple([offset, offset, offset])),
     }),
   ),
   responsive: v.optional(
@@ -114,6 +152,18 @@ const layerEntries = {
     v.strictObject({
       tier: v.optional(v.picklist(["auto", "low", "medium", "high"])),
       maxPixelRatio: v.optional(v.pipe(finite, v.minValue(0.5), v.maxValue(4))),
+    }),
+  ),
+  interior: v.optional(
+    v.strictObject({
+      peel: v.optional(
+        v.strictObject({
+          /** how many floors are off at the start */
+          start: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+          control: v.optional(v.picklist(["stepper", "none"])),
+          animate: v.optional(v.boolean()),
+        }),
+      ),
     }),
   ),
   theme: v.optional(v.strictObject({ id: v.optional(id) })),
@@ -139,6 +189,8 @@ const layerEntries = {
   ),
   limits: v.optional(
     v.strictObject({
+      /** moving the house sideways */
+      pan: v.optional(v.boolean()),
       zoom: v.optional(v.strictObject({ min: v.optional(zoom), max: v.optional(zoom) })),
       elevationDeg: v.optional(v.strictObject({ min: v.optional(elevation), max: v.optional(elevation) })),
     }),

@@ -117,12 +117,14 @@ export const TOUR: Record<string, TourPage> = {
     note: "What a visitor of a public page gets: a house which can be turned and zoomed.",
     tips: [
       ["turn", "Drag the house to turn it (or focus it and use the arrow keys)."],
+      ["move", "Move it: drag with the right button, or with Shift held (fingers: two at once)."],
       ["zoom", "Zoom with the wheel, by pinching, or with + and -."],
+      ["home", "Get back to the beginning with the Home key."],
       ["resize", "Drag the lower right corner of the frame: the house keeps fitting."],
     ],
     judge:
       "Does turning follow your hand, is the house always completely visible at the start, is anything jumping while the frame changes size?",
-    limits: "No floors (stage 3) and no roofs (stage 4) yet, so you look into the rooms.",
+    limits: "No roofs yet (stage 4), so you look into the rooms.",
     load: "viewer",
     example: `<div class="frame" data-testid="viewer-frame">${component("viewer", VIEWER_PROJECT)}</div>
         <h2>The code which put it here</h2>
@@ -161,7 +163,7 @@ export const TOUR: Record<string, TourPage> = {
     ],
     judge:
       "Does drawing feel natural, does snapping help or get in the way? Are the sizes shown the ones you need? Is the problem text understandable? Is it clear which part of the house you are changing?",
-    limits: "Doors and windows are on the next page, no ceilings and stairs between floors (stage 3).",
+    limits: "Doors and windows are on the next page, stairs on the one after it.",
     load: "editor",
     example: `<div class="fill">${component("editor", "tour-05")}</div>`,
     project: "tour-05",
@@ -183,6 +185,26 @@ export const TOUR: Record<string, TourPage> = {
     load: "editor",
     example: `<div class="fill">${component("editor", "tour-06")}</div>`,
     project: "tour-06",
+  },
+  "07": {
+    heading: "Levels and stairs",
+    note: "Floors stand on each other, stairs join them and cut their own hole. In the viewer a house is opened from the top, floor by floor.",
+    tips: [
+      ["floor", "Add a floor and draw a room over the ones below: their walls attract."],
+      ["stairs", "Choose Ground floor, take Stairs (B), turn them with T and click against a wall."],
+      ["shape", "Change their shape to L or U and watch the hole in the floor above."],
+      ["railing", "Put a railing (Shift+B) somewhere, ended with Enter."],
+      ["peel", "Below, take floors off and put them back with the arrows (or PageUp / PageDown)."],
+    ],
+    judge:
+      "Are stairs easy to place? Is it clear that the hole belongs to them? Is opening the house floor by floor what you expected?",
+    limits:
+      "No roof to take off yet (stage 4), rooms are empty (stage 6). Stairs go only one floor up, no spiral ones.",
+    load: "editor viewer",
+    example: `<div class="fill most">${component("editor", "tour-07")}</div>
+        <h2>The same as a visitor sees it, with an example house</h2>
+        <div class="frame" data-testid="viewer-frame">${component("viewer", "example-family-house", "second")}</div>`,
+    project: "tour-07",
   },
   "12": {
     heading: "Saving and history",

@@ -122,6 +122,10 @@ main {
 
     .fill {
       height: 100%;
+
+      &.most {
+        height: 85%;
+      }
     }
   }
 }

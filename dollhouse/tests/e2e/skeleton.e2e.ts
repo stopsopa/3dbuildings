@@ -26,6 +26,11 @@ test("viewer: drag turns, wheel zooms, resizing keeps it filled", async ({ page 
   await page.mouse.up();
   await expect.poll(async () => (await canvas.screenshot()).equals(before)).toBe(false);
   const turned = await canvas.screenshot();
+  // the right button moves it, without a menu
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(middle.x + 40, middle.y - 60, { steps: 5 });
+  await page.mouse.up({ button: "right" });
+  await expect.poll(async () => (await canvas.screenshot()).equals(turned)).toBe(false);
   await page.mouse.wheel(0, -400);
   await expect.poll(async () => (await canvas.screenshot()).equals(turned)).toBe(false);
 
@@ -267,6 +272,7 @@ test("tour-06: door, windows, passage, brick", async ({ page }, info) => {
     await page.mouse.click(x, y);
   };
   const done = (name: string) => expect(page.getByTestId(`try-${name}`)).toHaveClass("done");
+  await expect(page.locator('[data-testid="plan-room:room-1"]')).toBeVisible();
   await plan.focus();
 
   await page.keyboard.press("d");
@@ -294,6 +300,63 @@ test("tour-06: door, windows, passage, brick", async ({ page }, info) => {
   await page.waitForLoadState("networkidle");
   await page.screenshot({ path: info.outputPath("doors-and-windows.png") });
   await expect(page.getByTestId("wall-texture:secondary")).toBeChecked();
+});
+
+test("tour-07: stairs, railing, taking a floor off", async ({ page }, info) => {
+  test.slow();
+  await page.goto("/tour/07");
+  const plan = page.getByTestId("plan");
+  const done = (name: string) => expect(page.getByTestId(`try-${name}`)).toHaveClass("done");
+  const inRoom = async (id: string, x: number, y: number) => {
+    const area = await page.locator(`[data-testid="plan-room:${id}"]`).boundingBox();
+    if (!area) {
+      throw new Error("no such room");
+    }
+    return [area.x + x * area.width, area.y + y * area.height] as const;
+  };
+  await expect(page.locator('[data-testid="plan-room:room-1"]')).toBeVisible();
+  const [left, top] = await inRoom("room-1", 0, 0);
+  const [right, bottom] = await inRoom("room-2", 1, 1);
+  await page.getByTestId("level-add").click();
+  await page.getByTestId("tool-rectangle").click();
+  await page.mouse.move(left, top);
+  await page.mouse.down();
+  await page.mouse.move(right, bottom, { steps: 5 });
+  await page.mouse.up();
+  await done("floor");
+
+  await page.getByTestId("levels").locator("li").last().click();
+  await expect(page.locator('[data-testid="plan-room:room-1"]')).toBeVisible();
+  await plan.focus();
+  await page.keyboard.press("b");
+  await page.keyboard.press("t");
+  await page.mouse.click(...(await inRoom("room-1", 0.1, 0.5)));
+  await done("stairs");
+  await page.getByTestId("stairs-type:U").check();
+  await done("shape");
+
+  await plan.focus();
+  await page.keyboard.press("Shift+B");
+  await page.mouse.click(...(await inRoom("room-2", 0.3, 0.2)));
+  await page.mouse.click(...(await inRoom("room-2", 0.3, 0.7)));
+  await page.keyboard.press("Enter");
+  await done("railing");
+  await page.screenshot({ path: info.outputPath("stairs.png") });
+
+  await page.getByTestId("levels").locator("li").first().click();
+  await expect(page.getByTestId("house-caption")).toHaveText("First floor");
+  await page.getByTestId("view-house").click();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: info.outputPath("hole.png") });
+
+  const viewer = page.getByTestId("viewer-frame");
+  await viewer.scrollIntoViewIfNeeded();
+  await viewer.getByTestId("peel-off").click();
+  await expect(viewer.getByTestId("peel-label")).toHaveText("Ground floor");
+  await done("peel");
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(500);
+  await viewer.screenshot({ path: info.outputPath("peeled.png") });
 });
 
 test("textures and theme arrive, glass shines without complaints", async ({ page }) => {

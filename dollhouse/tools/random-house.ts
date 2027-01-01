@@ -6,8 +6,16 @@ import polygonClipping from "polygon-clipping";
 
 import { signedOutline } from "../src/core/geometry/plane.ts";
 import { createSequentialIds } from "../src/core/ids.ts";
-import type { Design, Opening, Point, Room, WallSettings } from "../src/core/schema/index.ts";
-import { DEFAULT_FRAME, DEFAULT_WALLS, DESIGN_VERSION, WALL_KINDS } from "../src/core/schema/index.ts";
+import type { Design, Opening, Point, Railing, Room, Stairs, WallSettings } from "../src/core/schema/index.ts";
+import {
+  DEFAULT_SLAB,
+  RAILING_STYLES,
+  STAIR_TYPES,
+  DEFAULT_FRAME,
+  DEFAULT_WALLS,
+  DESIGN_VERSION,
+  WALL_KINDS,
+} from "../src/core/schema/index.ts";
 
 /** mulberry32: small, good enough, same numbers everywhere */
 export function createRandom(seed: number): () => number {
@@ -66,7 +74,13 @@ export function randomHouse(seed: number, nearTolerance = false): Design {
   const rooms: Room[] = [];
   let elevation = 0;
   for (let index = 0; index < 1 + Math.floor(random() * 3); index += 1) {
-    const level = { id: ids("level"), name: `Level ${index}`, elevation, height: between(2.2, 3.5) };
+    const level = {
+      id: ids("level"),
+      name: `Level ${index}`,
+      elevation,
+      height: between(2.2, 3.5),
+      slabThickness: DEFAULT_SLAB,
+    };
     levels.push(level);
     elevation += level.height;
     const taken = new Set<string>();
@@ -139,5 +153,38 @@ export function randomHouse(seed: number, nearTolerance = false): Design {
       ];
     }),
   );
-  return { schemaVersion: DESIGN_VERSION, meta: {}, walls: { ...DEFAULT_WALLS }, levels, rooms, openings, site };
+  const stairs = levels.slice(1).map((level, index): Stairs => ({
+    id: ids("stairs"),
+    fromLevel: (levels[index] as Design["levels"][number]).id,
+    toLevel: level.id,
+    type: STAIR_TYPES[Math.floor(random() * 3)] as Stairs["type"],
+    turn: random() < 0.5 ? "left" : "right",
+    x: between(-4, 4),
+    z: between(-4, 4),
+    rotationDeg: random() < 0.7 ? Math.floor(random() * 4) * 90 : between(0, 360),
+    width: between(0.6, 1.4),
+    railing: { left: random() < 0.7, right: random() < 0.7 },
+  }));
+  const railings = levels.map((level): Railing => ({
+    id: ids("railing"),
+    level: level.id,
+    path: Array.from({ length: 2 + Math.floor(random() * 3) }, () => ({
+      id: ids("v"),
+      x: between(-6, 6),
+      z: between(-6, 6),
+    })),
+    height: between(0.6, 1.2),
+    style: RAILING_STYLES[Math.floor(random() * 3)] as Railing["style"],
+  }));
+  return {
+    schemaVersion: DESIGN_VERSION,
+    meta: {},
+    walls: { ...DEFAULT_WALLS },
+    levels,
+    rooms,
+    openings,
+    stairs,
+    railings,
+    site,
+  };
 }

@@ -5,6 +5,8 @@
  *
  * Of two rooms which cannot stand together the one with the later id is left out: the order in the file means nothing.
  */
+import type { PlacedStairs } from "../interior/floors.ts";
+import { placeStairs } from "../interior/floors.ts";
 import { byId } from "../schema/canonical.ts";
 import type { DesignCode } from "../schema/codes.ts";
 import { finding } from "../schema/codes.ts";
@@ -21,6 +23,7 @@ export type Inspection = {
   walls: PlannedWall[];
   builtRooms: Room[];
   openings: Map<PlannedWall, PlacedOpening[]>;
+  stairs: PlacedStairs[];
 };
 
 /** people know rooms by name, ids are for files */
@@ -40,7 +43,11 @@ function ownProblem(room: Room): { code: DesignCode; message: string } | null {
   return null;
 }
 
-function inspectLevel(design: Design, level: Level, pathOf: (room: Room) => string): Omit<Inspection, "openings"> {
+function inspectLevel(
+  design: Design,
+  level: Level,
+  pathOf: (room: Room) => string,
+): Omit<Inspection, "openings" | "stairs"> {
   const problems: Finding[] = [];
   const leaveOut = (room: Room, code: DesignCode, message: string) => {
     const inside = design.openings.filter(({ host }) => host.roomId === room.id).length;
@@ -94,5 +101,6 @@ export function inspectBuilding(design: Design): Inspection {
   const walls = inspected.flatMap((level) => level.walls);
   const builtRooms = inspected.flatMap((level) => level.builtRooms);
   const { placed, problems: misplaced } = placeOpenings(design, walls, new Set(builtRooms.map(({ id }) => id)));
-  return { problems: [...problems, ...misplaced], walls, builtRooms, openings: placed };
+  const { placed: stairs, problems: lost } = placeStairs(design, builtRooms);
+  return { problems: [...problems, ...misplaced, ...lost], walls, builtRooms, openings: placed, stairs };
 }

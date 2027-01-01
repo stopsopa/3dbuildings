@@ -34,6 +34,37 @@ const CSS = `
     pointer-events: none;
   }
 
+  & > .dh-peel {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 6px;
+    border-radius: 8px;
+    background: rgb(255 255 255 / 0.85);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
+
+    &[hidden] { display: none; }
+
+    button {
+      width: 40px;
+      height: 32px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: #3c4043;
+      font: inherit;
+      cursor: pointer;
+
+      &:hover:enabled { background: #e8f0fe; }
+      &:disabled { opacity: 0.3; cursor: default; }
+      &:focus-visible { outline: 2px solid var(--dollhouse-accent, #1a73e8); }
+    }
+  }
+
   & > .dh-error {
     position: absolute;
     inset: auto 0 0 0;

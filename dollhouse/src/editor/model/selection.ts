@@ -2,14 +2,19 @@
  * What is under the pointer and what is selected. Small things win over big ones: corner, opening, wall, room.
  */
 import { distance, isInside, nearestOnSegment } from "../../core/geometry/plane.ts";
-import type { Design, Opening, Point, Room } from "../../core/schema/types.ts";
+import type { StairsLayout } from "../../core/interior/stairs.ts";
+import { layStairs } from "../../core/interior/stairs.ts";
+import type { Design, Opening, Point, Room, Stairs } from "../../core/schema/types.ts";
 
 /** edgeId is also the id of the corner the wall starts at */
 export type Selection =
   | { kind: "room"; roomId: string }
   | { kind: "wall"; roomId: string; edgeId: string }
   | { kind: "corner"; roomId: string; edgeId: string }
-  | { kind: "opening"; roomId: string; openingId: string };
+  | { kind: "opening"; roomId: string; openingId: string }
+  /** end: its far end is held, dragging it makes the stairs longer */
+  | { kind: "stairs"; roomId: null; stairsId: string; end?: true }
+  | { kind: "railing"; roomId: null; railingId: string };
 
 export function endsOf(room: Room, edgeId: string): [Point, Point] | null {
   const index = room.footprint.findIndex(({ id }) => id === edgeId);
@@ -33,6 +38,12 @@ function openingAt(design: Design, rooms: readonly Room[], pointer: Point, reach
   });
 }
 
+/** null when they lead to no floor */
+export function layoutOf(design: Design, stairs: Stairs): StairsLayout | null {
+  const [from, to] = [stairs.fromLevel, stairs.toLevel].map((level) => design.levels.find(({ id }) => id === level));
+  return from && to && to.elevation > from.elevation ? layStairs(stairs, to.elevation - from.elevation) : null;
+}
+
 /** preferred: the selected room wins where two rooms share a wall or a corner */
 export function pick(
   design: Design,
@@ -40,7 +51,13 @@ export function pick(
   pointer: Point,
   reach: number,
   preferred: string | null,
+  selectedStairs: string | null = null,
 ): Selection | null {
+  const held = design.stairs.find(({ id }) => id === selectedStairs);
+  const end = held?.type === "straight" && held.fromLevel === levelId ? layoutOf(design, held)?.walk.at(-1) : undefined;
+  if (held && end && distance(end, pointer) <= reach * 1.5) {
+    return { kind: "stairs", roomId: null, stairsId: held.id, end: true };
+  }
   const rooms = design.rooms
     .filter(({ level }) => level === levelId)
     .sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred));
@@ -64,12 +81,36 @@ export function pick(
   if (found) {
     return { kind: found.kind, roomId: found.roomId, edgeId: found.edgeId };
   }
+  const railing = design.railings.find(
+    ({ level, path }) =>
+      level === levelId &&
+      path.slice(1).some((to, index) => {
+        const near = nearestOnSegment(pointer, path[index] as Point, to).point;
+        return distance(near, pointer) <= reach;
+      }),
+  );
+  if (railing) {
+    return { kind: "railing", roomId: null, railingId: railing.id };
+  }
+  const stairs = design.stairs.find((candidate) => {
+    const layout = candidate.fromLevel === levelId ? layoutOf(design, candidate) : null;
+    return layout !== null && isInside(pointer, layout.outline);
+  });
+  if (stairs) {
+    return { kind: "stairs", roomId: null, stairsId: stairs.id };
+  }
   const room = rooms.find(({ footprint }) => isInside(pointer, footprint));
   return room ? { kind: "room", roomId: room.id } : null;
 }
 
 /** null when what was selected does not exist any more (undo, delete, change from elsewhere) */
 export function stillThere(design: Design, selection: Selection | null): Selection | null {
+  if (selection?.kind === "stairs") {
+    return design.stairs.some(({ id }) => id === selection.stairsId) ? selection : null;
+  }
+  if (selection?.kind === "railing") {
+    return design.railings.some(({ id }) => id === selection.railingId) ? selection : null;
+  }
   const room = selection && design.rooms.find(({ id }) => id === selection.roomId);
   if (!room) {
     return null;

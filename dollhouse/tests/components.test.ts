@@ -104,6 +104,39 @@ describe("viewer", () => {
     assert.strictEqual(fake.frame(), 1);
   });
 
+  it("moved with the right button, with Shift, two fingers and Shift + arrows, unless switched off", async () => {
+    const { el, viewer } = mount();
+    await viewer.ready;
+    const canvas = byTestId("viewer-canvas", el);
+    const start = viewer.getView();
+    const send = (name: string, id: number, x: number, more = {}) =>
+      canvas.dispatchEvent(new PointerEvent(name, { pointerId: id, button: 0, clientX: x, clientY: 0, ...more }));
+    const moved = () => {
+      const now = viewer.getView();
+      viewer.setView(start);
+      assert.deepStrictEqual([now.azimuthDeg, now.elevationDeg], [start.azimuthDeg, start.elevationDeg]);
+      return now.targetOffset.some((value) => value !== 0);
+    };
+    for (const more of [{ button: 2 }, { button: 1 }, { shiftKey: true }, { metaKey: true }]) {
+      send("pointerdown", 1, 0, more);
+      send("pointermove", 1, 50);
+      send("pointerup", 1, 50);
+      assert.ok(moved(), JSON.stringify(more));
+    }
+    send("pointerdown", 1, 0);
+    send("pointerdown", 2, 100);
+    send("pointermove", 1, 30);
+    send("pointermove", 2, 130);
+    send("pointerup", 1, 30);
+    send("pointerup", 2, 130);
+    assert.ok(moved(), "two fingers");
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true }));
+    assert.ok(moved(), "keys");
+    viewer.setConfig({ limits: { pan: false } });
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true }));
+    assert.ok(!moved());
+  });
+
   it("follows the size of its container in the same frame", async () => {
     const { fake, backend, viewer } = mount();
     await viewer.ready;
@@ -129,6 +162,52 @@ describe("viewer", () => {
     assert.ok(viewer.getView().distance < turned.distance);
     canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "Home" }));
     assert.deepStrictEqual(viewer.getView(), start);
+  });
+
+  it("peel: floors come off from the top with the stepper, keys and the api", async () => {
+    const { el, fake, backend, viewer } = mount();
+    await viewer.ready;
+    const events = collect(el, "peel");
+    const label = () => byTestId("peel-label", el).textContent;
+    const last = () => backend.log.lifts.at(-1);
+    assert.deepStrictEqual([viewer.getPeel(), label()], [0, "First floor"]);
+    byTestId("peel-off", el).click();
+    assert.deepStrictEqual([viewer.getPeel(), label()], [1, "Ground floor"]);
+    fake.advance(150);
+    fake.frame();
+    const rising = last()?.["level-2"] ?? 0;
+    assert.ok(rising > 0 && last()?.["level-1"] === 0);
+    fake.advance(150);
+    fake.frame();
+    assert.strictEqual(last()?.["level-2"], null);
+    fake.frame();
+    assert.strictEqual(fake.frame(), 0);
+    assert.strictEqual(byTestId<HTMLButtonElement>("peel-off", el).disabled, true);
+    byTestId("viewer-canvas", el).dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown" }));
+    assert.strictEqual(viewer.getPeel(), 0);
+    viewer.setPeel(99);
+    assert.strictEqual(viewer.getPeel(), 1);
+    assert.deepStrictEqual(
+      events.map(({ step, topLevelId }) => [step, topLevelId]),
+      [
+        [1, "level-1"],
+        [0, "level-2"],
+        [1, "level-1"],
+      ],
+    );
+  });
+
+  it("peel from the config: starts open, without the stepper, without movement", async () => {
+    const { el, fake, backend, viewer } = mount({
+      config: { interior: { peel: { start: 1, control: "none", animate: false } } },
+    });
+    await viewer.ready;
+    assert.strictEqual(viewer.getPeel(), 1);
+    assert.strictEqual(byTestId("peel", el).hidden, true);
+    assert.strictEqual(backend.log.lifts.at(-1)?.["level-2"], null);
+    viewer.setPeel(0);
+    assert.strictEqual(backend.log.lifts.at(-1)?.["level-2"], 0);
+    assert.ok(fake.frame() > 0);
   });
 
   it("theme: loaded after the house is visible, unknown one falls back with a warning", async () => {
@@ -201,7 +280,8 @@ describe("viewer", () => {
     const awkward = mount({ design: overlapping.design });
     await awkward.viewer.ready;
     assert.strictEqual(awkward.warnings[0]?.["code"], "building-problems");
-    assert.strictEqual(awkward.backend.log.parts.length, 4);
+    // four walls and the floor of the room which is left
+    assert.strictEqual(awkward.backend.log.parts.length, 5);
   });
 
   it("text of a design never becomes markup", async () => {
@@ -484,7 +564,10 @@ describe("editor", () => {
         backend.log.parts
           .filter((part) => part.kind === kind)
           .map(({ groups }) => groups.map(({ slot }) => slot).join());
-      assert.deepStrictEqual(slots("marker"), ["selection"]);
+      assert.deepStrictEqual(
+        slots("slab").map((slot) => slot.split(",")[0]),
+        ["selection"],
+      );
       assert.deepStrictEqual(new Set(slots("wall")), new Set(["selection.soft"]));
       drag([4, 1.5], [4, 1.5]);
       assert.strictEqual(slots("wall").filter((slot) => /(?:^|,)selection(?:,|$)/.test(slot)).length, 1);
@@ -521,6 +604,7 @@ describe("editor", () => {
       assert.ok(byTestId("plan", el).querySelector("[data-testid^='plan-opening:']"));
       assert.strictEqual(byTestId<HTMLInputElement>("param-hinges:left", el).checked, true);
       byTestId("param-hinges:right", el).click();
+      byTestId("param-opens:outside", el).click();
       const own = byTestId<HTMLInputElement>("param-ownColor", el);
       own.checked = true;
       own.dispatchEvent(new Event("input"));
@@ -537,12 +621,50 @@ describe("editor", () => {
       const { data } = await createClient(server.settings).readDesign(key);
       assert.strictEqual(data.openings[0]?.width, 1.2);
       assert.strictEqual(data.openings[0]?.params["hinges"], "right");
+      assert.strictEqual(data.openings[0]?.params["opens"], "outside");
       assert.deepStrictEqual(buildScene(data).problems, []);
       // deleted after a question
       drag([1, 3], [1, 3]);
       press("selected-delete");
       press("confirm-yes");
       assert.strictEqual(byTestId("plan", el).querySelector("[data-testid^='plan-opening:']"), null);
+    });
+
+    it("stairs: placed, turned, changed to U, hole above, deleted", async () => {
+      const { el, backend, editor, key, drag, press } = await empty();
+      press("tool-rectangle");
+      drag([0, 0], [7, 5]);
+      press("level-add");
+      press("tool-rectangle");
+      drag([0.05, 0.05], [7, 5]);
+      (byTestId("levels", el).lastElementChild as HTMLElement).click();
+      press("tool-stairs");
+      assert.strictEqual(byTestId<HTMLButtonElement>("selected-turn", el).disabled, false);
+      press("selected-turn");
+      drag([1.5, 2.5], [1.5, 2.5]);
+      assert.match(byTestId("stairs-about", el).textContent ?? "", /15 steps, 18\.0 cm high and 26\.0 cm deep/);
+      type(byTestId<HTMLInputElement>("stairs-length", el), "4.2");
+      press("tool-select");
+      assert.match(byTestId("stairs-about", el).textContent ?? "", /30\.0 cm deep/);
+      // floor above, seen in the editor, has the hole
+      (byTestId("levels", el).firstElementChild as HTMLElement).click();
+      press("plan-grid");
+      const above = backend.log.parts.find(({ kind, level }) => kind === "slab" && level !== "level-ground");
+      const top = above?.groups.find(({ slot }) => slot.startsWith("selection"));
+      assert.ok((top?.count ?? 0) > 6, "a floor without a hole has two triangles");
+      (byTestId("levels", el).lastElementChild as HTMLElement).click();
+      press("plan-grid");
+      drag([1.5, 2.5], [1.5, 2.5]);
+      press("stairs-type:U");
+      assert.strictEqual(byTestId("stairs-turn", el).hidden, false);
+      assert.ok(backend.log.parts.some(({ kind }) => kind === "stairs"));
+      assert.strictEqual(await editor.flush(), true);
+      const { data } = await createClient(server.settings).readDesign(key);
+      assert.deepStrictEqual([data.stairs[0]?.type, data.stairs[0]?.rotationDeg], ["U", 90]);
+      assert.deepStrictEqual(buildScene(data).problems, []);
+      press("selected-delete");
+      press("confirm-yes");
+      assert.ok(!backend.log.parts.some(({ kind }) => kind === "stairs"));
     });
 
     it("removing a floor asks first, takes its rooms, the last one stays, undo brings it back", async () => {
@@ -659,6 +781,23 @@ describe("tuner", () => {
     byTestId("tuner-limits-reset", el).click();
     await tuner.flush();
     assert.strictEqual((await client.readConfig(key))?.data.limits, undefined);
+  });
+
+  it("inside: start opened, saved, shown at once", async () => {
+    const key = await newProject();
+    const el = mountPoint();
+    const backend = createNullBackend();
+    const options = { environment: createFakeEnvironment().environment, createBackend: backend.create };
+    const tuner = keep(createDollhouseTuner(el, { projectKey: key, settings: server.settings, ...options }));
+    await tuner.ready;
+    byTestId("tuner-peel-start:1", el).click();
+    assert.strictEqual(byTestId("peel-label", el).textContent, "Ground floor");
+    byTestId("tuner-peel-control", el).click();
+    assert.strictEqual(byTestId("peel", el).hidden, true);
+    await tuner.flush();
+    assert.deepStrictEqual((await createClient(server.settings).readConfig(key))?.data.interior, {
+      peel: { start: 1, control: "none" },
+    });
   });
 
   it("number out of range is refused next to the field", async () => {

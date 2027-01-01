@@ -20,6 +20,8 @@ const STEPS: ((design: Document) => Document)[] = [
   }),
   // 1 -> 2: openings in walls
   (design) => ({ ...design, openings: [] }),
+  // 2 -> 3: slabs (their thickness has a default), stairs, railings
+  (design) => ({ ...design, stairs: [], railings: [] }),
 ];
 
 /** anything which is not an older design is returned as it is, validation speaks about it */
