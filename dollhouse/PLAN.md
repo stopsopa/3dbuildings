@@ -302,18 +302,34 @@ Units meters, Y up, right-handed. Every entity has stable `id`. Top level:
 ```
 
 - **levels** — `{id, elevation, height}`; rooms stacked by level ("above each other").
-- **rooms** — `{id, level, footprint: [x,z][] (any simple polygon), wallThickness, walls: per-edge overrides {texture inside/outside, height}, floor, ceiling, ghost?: bool}`. `ghost: true` = neighbour house part (semi-detached/terraced), rendered faded.
-- **openings** — `{id, host: {roomId, edgeIndex} | {roofId, planeIndex}, type: pluginId, offset, sill, width, height, params}`. Covers doors, windows, roof windows. `joinGroup` id merges adjacent windows into one frame with mullions.
+- **rooms** — `{id, level, footprint: {id, x, z}[] (any simple polygon, every vertex has stable id), wallThickness, walls: overrides keyed by edge id `{[edgeId]: {texture inside/outside, height}}`, floor, ceiling, ghost?: bool}`. `ghost: true` = neighbour house part (semi-detached/terraced), rendered faded.
+- **openings** — `{id, host: {roomId, edgeId} | {roofId, planeId}, type: pluginId, offset (metres from start vertex of edge), sill, width, height, params}`. Covers doors, windows, roof windows. `joinGroup` id merges adjacent windows into one frame with mullions.
 - **conservatories** — footprint polygon + `frame: {type, color, profile}` + glazing grid + own glass roof params.
-- **roofs** — `{id, footprint | coverRooms[], type: flat|mono|gable|hip|custom, edges: per-edge {pitchDeg, overhang, gable?}, texture, planes: per-plane {glass?: bool, texture?}}`.
+- **roofs** — `{id, footprint: {id, x, z}[], type: flat|mono|gable|hip|custom, edges: keyed by edge id `{[edgeId]: {pitchDeg, overhang, gable?}}`, texture, planes: keyed by plane id `{[planeId]: {glass?: bool, texture?}}`, customPlanes?: {id, …}[]}`. Editor action "roof over selected rooms" generates the footprint once; roof then owns it (no live `coverRooms` link).
 - **porches** — footprint + `support: walls|pillars|glass` (+ pillar params, textures) + embedded roof object (same roof schema and textures).
 - **chimneys** — `{roofId, position, width, depth, height above ridge, texture, cap}`.
-- **icons** — `{id, anchor: {entityId, faceRef, uv | localPoint, normalOffset}, svg: assetRef, size, event: eventName, label}`.
+- **icons** — `{id, anchor: {entityId, localPoint, normal, normalOffset}, svg: assetRef, size, event: eventName, label}`.
 - **site** — ground patches (polygon + material: grass/concrete/driveway/gravel/water), fences (polyline + type), props (`{pluginId, position, rotation, params}`): trees, bushes, pool, swing, tank, shed, car, van… (vehicles: `params.color` = body paint colour)
 - **events** — declared list of event names available for icons.
 - **catalog** — snapshot of used textures (url or data URI) + list of external plugin module URLs.
 
 Every `texture` field above holds a **material role** (`primary`, `secondary`, `accent`, or id of project custom material), not a concrete texture — concrete look comes from selected theme, see "Themes".
+
+**Stable references (never "the 3rd wall")** — nothing in the design points at a thing by its position in a list or by generated triangles; every reference is an id which survives editing:
+
+- **Vertex id** — each footprint corner `{id, x, z}` (rooms, roofs, conservatories, porches, ground patches, fence polylines).
+- **Edge id** = id of the vertex the edge starts at (footprint order, counter-clockwise). Wall overrides, roof edge settings and opening hosts use it. Inserting or removing *other* corners changes nothing for this edge.
+- **Roof plane id** = id of the footprint edge the plane rises from (each pitched plane comes from exactly one edge); flat roof plane = `"top"`; hand-drawn planes of `custom` roof carry own ids. Pitch changes never renumber planes.
+- **Opening position** = `offset` in metres from the start vertex of its edge (or local 2D point on roof plane) → moving a corner keeps window the same distance from that corner.
+- **Icon anchor** = `entityId` + point and normal in that entity's local space; nothing tied to generated faces or UVs.
+- Ids are short generated strings, unique within the design, never reused, never derived from position; generator is injectable (tests use predictable counter).
+
+Editor keeps references valid when topology changes:
+
+- **Split edge** (new corner `N` inserted on edge `A`): edge `A` keeps its id and settings for first part, new edge `N` copies the settings; openings lying beyond `N` are re-homed to edge `N` with recalculated `offset` — nothing moves in the world.
+- **Remove corner** `B` (edges `A` and `B` merge into `A`): attachments of `B` re-homed to `A` with `offset` increased by old length of `A`; when merged wall is no longer straight so an opening cannot stay where it was → listed in a confirmation dialog before the change ("2 windows will be removed").
+- **Delete entity** → things attached to it (openings, icons, chimneys) deleted with it, listed in the delete popconfirm.
+- Schema validation: every reference must resolve; dangling reference = named validation error (`openings[w12].host.edgeId "v7" not found in room "kitchen"`), never a silent jump to another wall.
 
 ### `config.json` (how it is presented)
 
@@ -410,8 +426,26 @@ Editor save also writes `events.ts` (+ `.d.ts`) into project directory: `export 
 Principle: **solve in 2D first, CSG only where 2D cannot**.
 
 1. **Wall graph** — collect room edges per level, snap endpoints, detect shared/overlapping edges between rooms → single wall (inner partition) instead of two. `polygon-clipping` union of footprints gives exterior outline.
+   **Shared wall rules** (two rooms touching = one physical wall with two owners; who wins is fixed here, not left to chance):
+   - **Split first** — edges overlapping only partly (short wall against long one, T-junction in the middle of a wall) are cut at overlap ends, so wall graph contains only segments which are *fully shared* by exactly two rooms or *fully exterior/single*. Design data is untouched — splitting happens in the build, edge ids stay as authored.
+   - **Thickness** of shared segment = larger of the two rooms' values, centred on the shared line.
+   - **Height** = each side keeps its own room's height; wall body built to the higher one, the part rising above lower room is exterior wall of the taller room (gets its exterior material).
+   - **Materials** = each face belongs to the room it looks into: side facing room A uses A's interior material for that edge, side facing B uses B's. No conflict possible.
+   - **Openings** = an opening is authored on one edge of one room, but cuts the whole merged wall (door between kitchen and hall exists once, seen from both). Frame/leaf built once.
+   - **Validation** (editor inline + schema): two openings overlapping on same merged segment (even when authored from opposite rooms) → error naming both; opening reaching past the shared part into a differently-owned segment → error; rooms overlapping by area (not just touching edges) on same level → error.
+   - **Ghost neighbour** sharing a wall with real house: wall belongs to real house (full look); ghost side only fades.
+   - Unit fixtures cover exactly these: fully shared wall, partial overlap, T-junction, different thickness, different height, door in shared wall, conflicting openings from both sides.
 2. **Corner joins** — per graph node compute miter polygon from incident wall thicknesses (L, T, X junctions) → no overlaps, no gaps, no z-fighting.
-3. **Openings** — each wall face is 2D shape in wall-elevation plane; openings are holes in `THREE.Shape` → extrude by thickness. No CSG for doors/windows. Opening plugin then fills hole with frame + glass + leaf.
+3. **Wall bodies and openings — built from plan pieces, extruded upward** (not a front-view shape with holes pushed through: that always gives square wall ends and cannot meet a mitered corner).
+   - Start from the wall segment's **plan polygon** (seen from above): a strip as thick as the wall, its two ends already cut diagonally by the corner joins of step 2.
+   - Cut that strip **along its length** at the left and right side of every opening → alternating pieces: *pier* (solid wall between openings), *opening bay* (where an opening sits).
+   - Each piece is its plan polygon **extruded upward** between two heights: pier = floor → wall top; opening bay = two pieces, *below sill* (floor → sill; missing for doors) and *above head* (opening top → wall top).
+   - End pieces keep the diagonal miter ends; all cuts between pieces are square → corners meet exactly, no gaps, no overlaps, no z-fighting, and no holes and no CSG anywhere in a wall.
+   - Faces between neighbouring pieces of same wall are not generated (interior faces), outer faces share one continuous world-scale UV mapping → wall reads as one surface, texture does not restart at each piece.
+   - Opening reveals (the inner sides of the hole: jambs, sill top, head underside) are generated as faces of the neighbouring pieces and get the wall's material.
+   - **Sloped tops** (gable walls, walls under mono-pitch roof): piece is extruded to per-corner heights given by the roof plane above it — still a simple prism with a slanted top, see step 5.
+   - Opening plugin then fills the empty bay with frame + glass + leaf.
+   - Limit in v1: openings are rectangular. Arched/round holes would need a curved cut → not supported as real holes; themes may suggest an arch with a decorator frame (see "Themes").
 4. **Roofs** — rect/L/T footprints: analytic planes from per-edge pitch (edge marked `gable` = vertical). Arbitrary polygons: straight-skeleton (own implementation or lib, evaluate in phase 3). Overhang = offset footprint outward before plane build. Roof thickness + fascia/soffit.
 5. **CSG (`three-bvh-csg`)** — only for: clipping gable walls to roof underside, roof∩roof valleys between separate roofs, chimney through roof, roof window holes in roof planes, conservatory glass against house wall.
 6. **Glass** — separate transparent material pass; glass panels inset into frames; roof planes flagged `glass` get frame grid instead of tiles.
@@ -580,7 +614,56 @@ Same machinery later serves any new theme: `new-theme` script → fill directory
 - **Icons**: real DOM `<button>` elements in overlay layer, positioned each frame by projecting anchor; occlusion by raycast (hide/dim). Crisp SVG, native click/keyboard/focus, `data-testid="icon-<id>"`. Click → `CustomEvent("dollhouse:event", {detail: {event, iconId}})` on host + registered `.on()` handlers.
 - **Lighting tricks**: sun directional light with soft shadows (PCSS/VSM), hemisphere + baked-look AO (GTAO pass optional by quality), ACES tone mapping, three sun modes (fixed direction, time of day, animated day) with sky/ambient derived from sun, night window glow, glass which shines and reflects depending on viewing angle (see `config.json` → Lighting, Glass). All driven by `config.lighting`; overridable at mount via attributes/API.
 
-PERF_BLOCK
+## Performance budget (general principle)
+
+Rule for every decision in this project: **the viewer must not choke the GPU of a regular phone.** Reference device = mid-range Android phone a few years old (integrated mobile GPU, ~4 GB RAM). If it runs well there, it runs everywhere. Achievable for a single house with garden — but only if budget is respected from first line of code, because performance lost in many small places cannot be bought back at the end.
+
+### Budget (showcase project, reference phone, `generic` theme)
+
+| what | limit | why it matters |
+| --- | --- | --- |
+| frame rate while rotating | ≥ 30 fps on reference phone, 60 fps on laptop | below this spin looks broken |
+| idle cost | 0 frames rendered when nothing moves | battery, heat |
+| triangles on screen | ≤ 150 k total, ≤ 5 k per prop instance | main GPU load on phones |
+| draw calls | ≤ 100 | each one is CPU work per frame |
+| texture memory | ≤ 64 MB GPU; textures ≤ 1024 px, ≤ 512 px on low tier | phones kill tabs which use too much memory |
+| shadow map | 1 light, ≤ 2048 px (1024 px low tier), redrawn only when sun moved | most expensive single effect |
+| full-screen passes | 0 on low tier, ≤ 1 on medium (AO), more only on high | each pass redraws every pixel |
+| pixels drawn | pixel ratio capped (≤ 2, ≤ 1.5 low tier) | 3× phone screens triple the work for no visible gain |
+| time to first picture | ≤ 2 s after files arrive, building geometry ≤ 500 ms | page must not freeze on load |
+| download | `dollhouse-viewer.js` ≤ 250 KB gzip, one theme ≤ 3 MB | mobile data |
+
+Numbers are starting values — adjusted once measured on real device, but never silently: budget table is the contract.
+
+### How the engine stays inside it
+
+- **Merge by material** — after build, all static meshes sharing a material become one mesh → a house is tens of draw calls, not thousands. Picking still works through per-triangle entity ids.
+- **Instancing** — repeated things (fence posts, roof ridge tiles, trees of same kind, window frames of same type, decorator pieces) drawn as instances of one geometry.
+- **Few materials** — slot registry is closed list, theme materials shared across all meshes; no per-object material copies (user colours via instance/vertex colour, not new material).
+- **Detail from textures, not triangles** — bricks, tiles, board grooves are normal maps on flat surfaces; real geometry only where silhouette needs it.
+- **Render on demand** — nothing drawn unless camera, sun or size changed; auto-rotate and animated sun are the only continuous modes, paused off screen and in hidden tab.
+- **Static shadows** — shadow map rendered once and kept while sun stands still (spinning camera costs nothing extra).
+- **Quality tiers** `low | medium | high`, picked automatically (device hints + measured frame time in first second) and **adapting while running**: sustained slow frames → step down (pixel ratio first, then AO, then shadow size); never steps up mid-interaction. Host/config may pin a tier.
+- **Texture discipline** — webp now, GPU-compressed (KTX2) as later option; mipmaps; anisotropy capped; low tier loads half-size variants.
+- **No work on main thread during interaction** — geometry build once at load (moved to worker if measured above budget); icon positions updated by transform only, occlusion test throttled.
+- **Clean-up** — `destroy()` frees all GPU memory; handles lost WebGL context (phones drop it under memory pressure) by rebuilding.
+
+### What it forbids / limits elsewhere in this plan
+
+- **Themes**: conformance suite enforces triangle, draw-call, texture and weight budgets per theme (see "Themes") — a beautiful theme over budget does not pass. Decorators must use instancing.
+- **Props**: each plugin declares triangle count; GLB models must be low-poly, one material set per model, no embedded 4K textures.
+- **Glass and reflections**: one small shared environment map, no real-time mirror passes, no per-pane refraction.
+- **Lighting**: single shadow-casting sun; night window glow = emissive material, not extra lights.
+- **Blueprint/lines mode**: edges precomputed once as one line mesh, not per object.
+- **Ghost neighbours, transparency**: limited layers, no order-independent transparency tricks.
+- **Editor and tuner** are desktop/tablet tools and may spend more (gizmos, helpers), but tuner canvas runs the real viewer → has a **"simulate low tier"** switch and a live stats readout (fps, draw calls, triangles, texture memory) with red marks when over budget, so admin sees a heavy design before visitors do.
+
+### How it is verified
+
+- **Unit tests (node, no GPU)**: build showcase project → assert triangle count, mesh/draw-call count after merge, material count, texture bytes against budget table. Runs on every change; fails the moment a feature blows the budget.
+- **Editor warning**: design over budget (too many props, huge garden) → inline warning with numbers, not a silent slow viewer.
+- **Real device check**: demo page with stats overlay, opened by user on actual phone at end of each phase which touches rendering; measured numbers recorded next to budget table.
+- **E2E**: software-GL Playwright run measures only relative regressions (frame time vs baseline), not absolute phone speed.
 
 ## Tuner (light config tool)
 

@@ -1,0 +1,39 @@
+# SOLVED — decided items from SUGGESTIONS.md
+
+Each section: original problem and proposed solution, followed by the decision taken and where it was applied.
+
+---
+
+## 1. Things are addressed by position number, which changes on edit
+
+**Problem.** Openings point at `{roomId, edgeIndex}`, wall overrides are "per-edge", roof windows point at `planeIndex`, icons at `faceRef + uv`. These are all "the 3rd wall", "the 2nd roof plane". Add one corner to a room and "3rd wall" becomes a different wall — windows, textures and icons silently jump to the wrong place. Roof plane numbers are even worse: they are produced by an algorithm, so a small pitch change can renumber them.
+
+**Solution.** Give stable ids to everything that can be referenced:
+
+- footprint becomes a list of vertices with ids: `[{id, x, z}]`; an edge is identified by the id of its start vertex (survives inserting/removing other corners).
+- roof plane id = id of the footprint edge it rises from (every plane of a pitched roof comes from exactly one edge).
+- icons store only `entityId + localPoint + normal` (already in the plan as an alternative) — drop `faceRef`/`uv`, they depend on generated triangles.
+- editor rule: deleting a vertex/edge deletes or re-homes what was attached to it, with a warning.
+
+**Decision (2027-01-01).** Accepted as proposed. Applied in `PLAN.md` → `design.json` (vertices `{id, x, z}`, edge id = start vertex id, plane id = source edge id, icon anchor without `faceRef`/`uv`) and new paragraph "Stable references" (incl. split edge / remove corner / delete rules, dangling reference validation). Extra beyond proposal: roof owns explicit footprint, `coverRooms` is one-time editor action.
+
+## 2. A shared wall has two owners
+
+**Problem.** When two rooms touch, the plan merges their two edges into one inner wall. But each room has its own thickness, height, textures and openings for that edge. Nothing says who wins. A door between kitchen and hall could be defined on either room, or on both (two doors in one wall). Partial overlap (short wall against a long one) and different wall heights are not covered either.
+
+**Solution.** Write the rules into the schema section now:
+
+- thickness of merged wall = max of the two; height = max, each side textured by its own room (inside texture of room A on A's side, of B on B's side).
+- an opening lives on one edge only; after merge it cuts the whole merged wall. Validation rejects overlapping openings on the same merged wall.
+- partial overlap: split edges at the overlap ends so the wall graph only ever has "fully shared" or "fully exterior" segments.
+- add unit fixtures for exactly these cases (T-junction, partial overlap, different thickness).
+
+**Decision (2027-01-01).** Accepted as proposed. Applied in `PLAN.md` → Geometry core → Wall graph → "Shared wall rules". Refinement vs proposal: height is not simply max — each side keeps own room height, part above lower room is exterior wall of taller room. Added: area-overlap validation, ghost neighbour rule.
+
+## 3. Mitered corners and "extrude wall with holes" contradict each other
+
+**Problem.** Step 2 says corners are cut diagonally (miter) so walls meet cleanly. Step 3 says a wall is a flat front-view shape with holes, pushed through by its thickness. A shape pushed straight through always has square ends — it cannot have a diagonal end. One of the two will not work as written.
+
+**Solution.** Build each wall from pieces seen from above instead: the mitered plan polygon of the wall is cut along its length at every opening into "pier" pieces (full height), "below sill" and "above head" pieces. Each piece is a plan polygon extruded upward — miter comes for free, no holes, no CSG, UVs stay simple. Arched/round openings (if ever wanted) are the only case needing a real hole; leave them out of v1.
+
+**Decision (2027-01-01).** Accepted as proposed. Applied in `PLAN.md` → Geometry core → step 3 "Wall bodies and openings": wall = plan polygon cut along its length into piers / below-sill / above-head pieces, each extruded upward; miter ends kept, no holes, no CSG. Added: continuous UV across pieces, reveals, sloped tops by per-corner heights. Consequence recorded: v1 openings rectangular only.
