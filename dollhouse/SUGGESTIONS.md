@@ -4,12 +4,6 @@ Ordered roughly by impact. Each section: what is wrong (plain words) → what to
 
 ---
 
-## 14. Geometry hash snapshots will be flaky and unreadable
-
-**Problem.** "Same design → same bytes" is compared by hash. Decimal math can differ in the last digit between machines, Node versions or library updates, so tests fail for no real reason — and a hash mismatch tells nothing about what changed.
-
-**Solution.** Round all coordinates (0.1 mm) before comparing. Make readable checks the main ones: triangle count, bounding box, wall area, volume, watertightness per entity. Keep the hash as a secondary tripwire, stored next to a small human-readable summary so a diff explains itself.
-
 ## 15. Editor e2e test compares JSON that contains generated ids
 
 **Problem.** "Build a house by UI, compare export with fixture" fails every run if ids are random.
