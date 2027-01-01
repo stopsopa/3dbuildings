@@ -446,6 +446,43 @@ Editor keeps references valid when topology changes:
 - **Delete entity** → things attached to it (openings, icons, chimneys) deleted with it, listed in the delete popconfirm.
 - Schema validation: every reference must resolve; dangling reference = named validation error (`openings[w12].host.edgeId "v7" not found in room "kitchen"`), never a silent jump to another wall.
 
+**Conventions and tolerances (one answer to "which way round" and "how close is close")**
+
+Two small things which, left undefined, produce the most confusing bugs: walls textured on the wrong side, and hairline gaps between parts.
+
+*Axes and direction*
+
+- Metres; `x` = east, `z` = south, `y` = up. 2D plan in editor shows exactly what is seen looking straight down: `x` to the right, `z` downwards, north at the top.
+- Every closed outline (room, roof, slab, ground patch) lists its corners **counter-clockwise as seen from above**. Precisely: the number `Σ (xᵢ·zᵢ₊₁ − xᵢ₊₁·zᵢ)` over its corners is negative. Consequence used everywhere: walking along an edge in list order, the inside of the room is on the left and the outside on the right → "inside face" and "outside face" of a wall never need guessing.
+- **Wrong direction is refused, not silently flipped.** Reversing a list would change which corner each edge starts at — and edges are named by their start corner (see above), so every wall setting and window would move to a neighbouring wall. Therefore: editor always writes correct direction; validation rejects a clockwise outline with a named error; the *import/repair* tool offers "fix direction", which reverses the list **and** re-homes everything keyed by edge (settings move to the new start corner, opening `offset` becomes `length − offset − width`) so nothing moves in the world.
+- Open lines (fences, railings, custom roof plane edges) have no required direction; "left/right side" options refer to walking along the list.
+- Angles: degrees; compass angles clockwise from north (0 = north, 90 = east) — same convention for `view.azimuthDeg`, sun azimuth, `north`, fall direction of roof planes.
+
+*Tolerances — one module, named constants* (`core/tolerances.ts`; no other file in `core/` may contain its own "small number"):
+
+| constant | value | meaning |
+| --- | --- | --- |
+| `GRID` | 0.1 mm | every output coordinate is snapped to this (determinism) |
+| `SAME_POINT` | 1 mm | two corners closer than this are the same corner (wall graph joins them) |
+| `ON_LINE` | 1 mm | point this close to a line lies on it (shared-wall detection, T-junctions) |
+| `SAME_ANGLE` | 0.05° | directions closer than this are parallel |
+| `MIN_EDGE` | 10 mm | shortest allowed edge |
+| `MIN_PIER` | 50 mm | least solid wall between an opening and a corner or another opening |
+| `MIN_AREA` | 100 cm² | smaller polygon pieces left by cutting are dropped |
+
+Comparisons use helpers (`samePoint`, `onLine`, `parallel`) built on these, never raw `===` or `<` on coordinates. Editor snapping distances (how near the mouse must be) are a separate, UI-side setting in screen pixels — not geometry tolerances.
+
+*What validation refuses* (same rules in editor as you draw, in middleware on save, in core before build — each with a named error pointing at the entity and corner):
+
+- outline with fewer than 3 corners, repeated corner, edge shorter than `MIN_EDGE`, lines crossing themselves, clockwise direction;
+- numbers which are not finite, or coordinates beyond ±1000 m;
+- room narrower than twice its wall thickness; wall height ≤ 0; level heights overlapping;
+- opening not fitting its wall: closer than `MIN_PIER` to wall end, higher than the wall, overlapping another opening;
+- pitched roof footprint which is not a rectangle within `SAME_ANGLE`; pitch outside 1°–80°;
+- furniture or prop whose footprint lies outside its room / outside the site (warning, not error).
+
+Checked by tests: every rule has a failing fixture in `tests/fixtures/invalid/` with expected error code; import/repair round trip on clockwise fixtures gives a scene report identical to the hand-made counter-clockwise twin; scan of `core/` sources for numeric literals smaller than 0.01 outside `tolerances.ts`; fuzz generator produces corners deliberately near the tolerances (0.9 mm and 1.1 mm apart) to prove joins and gaps behave as the table says.
+
 ### `config.json` (how it is presented)
 
 ```
@@ -473,7 +510,7 @@ Editor keeps references valid when topology changes:
   icons: { scale, occlusion: hide|dim|always }, quality: { maxPixelRatio, antialias } }
 ```
 
-**View** — where user looks from at start. Stored as angles around the house, not as raw camera coordinates: `azimuthDeg` (compass direction camera stands in, 0 = looking at front), `elevationDeg` (0 = eye level, 90 = straight from above), `distance` (zoom, as multiple of house bounding radius: 1 = house just fits), `targetOffset` (what point of the house is in screen centre). Relative values survive later edits of the house (extension added → view still frames it).
+**View** — where user looks from at start. Stored as angles around the house, not as raw camera coordinates: `azimuthDeg` (compass direction camera stands in: 0 = camera north of the house, 90 = east — see "Conventions and tolerances"), `elevationDeg` (0 = eye level, 90 = straight from above), `distance` (zoom, as multiple of house bounding radius: 1 = house just fits), `targetOffset` (what point of the house is in screen centre). Relative values survive later edits of the house (extension added → view still frames it).
 
 **Limits** — `zoom.min/max` in same units as `distance`; `elevationDeg.min/max` (default min 2° → never under ground); `pan` off by default (house stays centred). Usually same for all houses of one site → set once in component `settings.defaults.limits`, project `config.json` holds them only when this house needs different ones (see "Config layers").
 

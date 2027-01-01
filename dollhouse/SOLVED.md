@@ -176,3 +176,11 @@ Each section: original problem and proposed solution, followed by the decision t
 **Solution.** Store camera as values relative to the house bounding sphere (direction + distance as multiple of radius). Tuner also records the design hash; viewer/tuner warn when it differs.
 
 **Decision (2027-01-01).** Accepted as proposed. Applied in `PLAN.md` → `config.json` → new paragraph "Config follows the house" (+ `tunedFor` field): all view values relative to house size (already done with tuner work), viewer self-corrects config at load (fit, clamps), config records shape it was tuned on, shape change above 10 % / level count change triggers editor toast + `dollhouse:retune-suggested` event and tuner banner with "Looks good"; public viewer stays silent. Differs from proposal: records house size + level count instead of a full design hash, so small edits (moving a window) do not raise false alarms. Added: `preview.png` per project for before/after comparison.
+
+## 18. Polygon direction and tolerances are undefined
+
+**Problem.** Footprints are `[x, z]` with Y up. Seen from above, clockwise and counter-clockwise swap compared with a normal 2D screen. If the order is not fixed, "inside" and "outside" of walls flip and textures land on the wrong side. Snapping also needs one agreed "close enough" distance; scattered magic numbers cause gaps.
+
+**Solution.** Schema rule: counter-clockwise seen from above; loader normalises. Validation rejects self-crossing polygons, zero-length edges, rooms smaller than wall thickness. One `tolerances.ts` with named constants (snap 1 mm, merge 0.1 mm) used everywhere.
+
+**Decision (2027-01-01).** User left it to my judgement ("if you see this as a problem and have solution - do it") → applied. `PLAN.md` → Data formats → new block "Conventions and tolerances": axes and plan orientation, counter-clockwise outlines with exact formula, compass angle convention, `core/tolerances.ts` table of named constants, list of what validation refuses, tests. **Changed vs proposal:** loader does *not* normalise direction — reversing a list would shift edge ids (edge = start corner) and move every wall setting and window to a neighbouring wall; wrong direction is refused, and an import/repair tool fixes it with re-homing.
