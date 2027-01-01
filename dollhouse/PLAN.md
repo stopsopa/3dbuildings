@@ -72,7 +72,7 @@ dollhouse/            # everything of this component lives here, repo root stays
     editor/          # 2D plan + 3D preview + inspector + catalogs -> design.json
     tour/            # guided demo tour pages (also the subjects of Playwright tests)
   tools/             # node-only helpers: software renderer, scene report, random house generator, GLB reader
-  scripts/           # new-plugin.ts, new-theme.ts, asset.ts (texture/model conversion), publish.ts
+  scripts/           # new-plugin.ts, new-theme.ts, asset.ts (texture/model conversion), publish.ts, migrate.ts, repair.ts
   vendor/            # local copies of skill assets (ace editor, alert-box, gcp-css, popover helpers) — nothing from a CDN
   theme-references/  # reference pictures: working material only, never copied into src/ or dist/
   tests/             # cross-cutting only: fixtures/, contract suites, __renders__/, e2e/ (Playwright)
@@ -141,7 +141,7 @@ Guard tests: a small test imports every entry module in plain node (catches anyt
 
 ### Delivery / request count
 
-- `dist/dollhouse-viewer.js` — one ESM file, three.js tree-shaken and inlined. No shadow DOM; viewer CSS is tiny and inlined in JS (injected once into `<head>`), so still no extra request. Editor and tuner ship `dist/dollhouse-editor.css` / `dist/dollhouse-tuner.css`.
+- `dist/public/dollhouse-viewer.<hash>.js` (loaded through the stable `dollhouse.js` loader, see "Installing in a host project") — one ESM file, three.js tree-shaken and inlined. No shadow DOM; viewer CSS is tiny and inlined in JS (injected once into `<head>`), so still no extra request. Editor and tuner ship `dist/dollhouse-editor.css` / `dist/dollhouse-tuner.css`.
 - `dollhouse.json` manifest + `design.json` + `config.json` — three small GET requests to read endpoints from settings (or design/config passed inline as objects → zero requests).
 - Textures, icons, models: only those a house uses, addressed by key through asset catalog; delivered as separate files or, after **"Optimise for publish"**, as a few binary packs → whole house in 2–3 requests, next house on same site in 1 (see "Asset delivery"). Nothing is inlined into JSON as text.
 - GLTFLoader + GLB models: lazy chunk, fetched only when design uses GLB props.
@@ -239,6 +239,7 @@ How editing works under that rule:
 - **Undo/redo** = in memory, for current session only; each undo is a normal change and is saved like any other. Reload = clean start from server state, with empty undo list.
 - **Going back further** = **History**: storage keeps previous saved versions inside the project directory (`.dollhouse/history/`), **thinned by time, not by count** (saving every second would otherwise fill any fixed number within a minute): every version of the last 10 minutes, then one per 10 minutes for a day, one per day for a month, older ones dropped. Plus named **checkpoints** the admin creates on purpose ("before extension") — never thinned. Editor and tuner panel lists them (time, size, what changed in short), preview, "Restore" = load old version and save it as the newest. History is part of the project directory, not of the browser.
 - **Two tabs / two people**: every save carries the revision it was based on (`If-Match`). If project changed elsewhere meanwhile → save refused (`412`) → clear choice: "Reload latest" or "Overwrite with mine" — never a silent mix.
+- **Noticing a change made elsewhere before it hurts**: when its window regains focus, and every 30 s while visible, an open editor or tuner asks "has my document changed?" (conditional request — the answer is "not modified" or the new revision). Tuner also watches the design it is tuning. A change made elsewhere shows a bar "House was changed in another window — reload"; nothing is merged, nothing stored in the browser. No live collaboration, just no surprises.
 - **UI comfort state** (panel sizes, last tool, zoom of 2D plan) is not remembered across reloads in v1 — deliberately, to keep the rule absolute. If ever wanted, it goes through the API like everything else.
 - Slower editing is accepted (a save round trip after each pause); it costs nothing for visitors — viewer only reads, and reads are plain cacheable `GET`s (see "Asset delivery").
 
@@ -285,7 +286,7 @@ Each component declares which settings and mount parameters **it** needs, valida
 | `writeConfig` | – | required | – |
 | `listProjects` | – | when no key | when no key |
 | `createProject`, `writeDesign`, `writeAsset`, `deleteAsset`, `listAssets` | – | – | required |
-| `publishProject`, `createCheckpoint` | – | – | optional (action hidden when absent) |
+| `publishProject`, `createCheckpoint`, `duplicateProject`, `exportProject`, `importProject` | – | – | optional (action hidden when absent) |
 | `listHistory`, `readHistory` | – | – | optional (History panel hidden when absent) |
 | `assets.builtinBaseUrl` | – | – | required |
 | `assets.themesBaseUrl` (themes + their `index.json`) | required | required | required |
@@ -305,6 +306,45 @@ Each component declares which settings and mount parameters **it** needs, valida
 - Same principle server side: `dollhouseMiddleware()` validates its options, `FsStorage` validates `DOLLHOUSE_PROJECTS_DIR` (set, exists or creatable, writable) at start — not at first request.
 - Validation implemented once in `src/settings/` with per-component requirement lists; unit tested per component (each missing field → named in message).
 
+### Installing in a host project (how the files get there and get served)
+
+The hand-over to the real site is part of the product, not left to each host to work out.
+
+**1. One package, four entry points** (`package.json` `exports`):
+
+| import | for | runs in |
+| --- | --- | --- |
+| `dollhouse/viewer` | public pages | browser |
+| `dollhouse/editor`, `dollhouse/tuner` | admin panel | browser |
+| `dollhouse/middleware` | `dollhouseMiddleware()`, `dollhouseStatic()`, `FsStorage`, `DollhouseStorage` type, `defaultSettings()` | node |
+
+Host using a bundler imports the browser entries like any module; host without one uses the ready files below with plain `<script type="module">`.
+
+**2. One folder to expose: `dist/public/`.** Everything a web server must serve lives there and nowhere else: entry bundles, lazy chunks, themes (code, packs, `index.json`), builtin models, vendored styles, `THIRD_PARTY.md`. Nothing outside it ever needs to be public.
+
+**3. One line to serve it** (express):
+
+```ts
+app.use("/static/dollhouse", dollhouseStatic());                       // files, with correct cache + safety headers
+app.use("/api/dollhouse", requireAdmin, dollhouseMiddleware({ storage })); // admin side
+app.use("/api/dollhouse", dollhouseMiddleware({ storage, readOnly: true })); // public side (or serve project directories statically)
+```
+
+`dollhouseStatic()` sends content-hashed files as "cache forever", the loader and manifests as "always revalidate", compression on, and the headers from "Untrusted content". A host not on express copies `dist/public/` to its own static hosting; the two cache rules are documented in the README (and as ready snippets for nginx and a CDN).
+
+**4. Upgrades reach visitors at once.** Bundles and chunks have content-hashed names (`dollhouse-viewer.4f2a91.js`); `dist/public/manifest.json` maps stable names to the current files; a tiny stable loader **`dollhouse.js`** (a few lines, never cached long) reads it and loads what the page asks for:
+
+```html
+<script type="module" src="/static/dollhouse/dollhouse.js" data-load="viewer"></script>
+<dollhouse-viewer project-key="oak-lane-12" settings="/dollhouse.settings.json"></dollhouse-viewer>
+```
+
+After an upgrade only the loader's answer changes; old bundles may stay on disk for pages still open. Hosts with a bundler get the same effect from their own hashed output.
+
+**5. Two lines of settings for a standard install**: `defaultSettings({ staticBase: "/static/dollhouse", apiBase: "/api/dollhouse" })` returns the complete settings object (endpoints, `builtinBaseUrl`, `themesBaseUrl`, `chunksBaseUrl`); host overrides single fields when its routes differ. Same helper exists in the browser bundle for hosts building settings client-side.
+
+**6. Checked**: the example app and the tour (page 03 shows this exact embed code) use only these public pieces — no private import paths; a test installs the packed package (`npm pack`) into an empty temp project, mounts middleware and static helper, and loads a viewer through the loader on null backend; another asserts every file referenced by `manifest.json` exists in `dist/public/` and nothing there is referenced by a fixed un-hashed name except the loader and manifests.
+
 ## Persistence API
 
 Three layers, each replaceable without touching the others:
@@ -323,6 +363,9 @@ browser component ──HTTP (project key in every request)──▶ dollhouseMi
 | `readManifest` | `GET /projects/{key}/dollhouse.json` | manifest |
 | `updateProject` | `PATCH /projects/{key}` `{name}` | rename (key never changes) |
 | `deleteProject` | `DELETE /projects/{key}` | remove project (editor guards with popconfirm) |
+| `duplicateProject` | `POST /projects/{key}/duplicate` `{key, name}` | new project with same content under new key — "start a new house from this one" (history not copied; optional) |
+| `exportProject` | `GET /projects/{key}/export` | whole project as one archive file: documents + its assets + manifest (optional) |
+| `importProject` | `POST /projects/import` `{key?, name?}` + archive | create project from an exported archive; content passes the same checks as any save (optional) |
 | `readDesign` / `writeDesign` | `GET` / `PUT /projects/{key}/design.json` | design |
 | `readConfig` / `writeConfig` | `GET` / `PUT /projects/{key}/config.json` | presentation config (`404` until tuner saved first time → viewer uses defaults) |
 | `readEvents` | `GET /projects/{key}/events.ts` | events module, **generated by the server** on every design save (for host's build; viewer does not need it) |
@@ -333,7 +376,7 @@ browser component ──HTTP (project key in every request)──▶ dollhouseMi
 | `publishProject` | `POST /projects/{key}/publish` | "Optimise for publish": build packs + hashed files + catalog into project `dist/` (optional, see "Asset delivery") |
 
 - Read endpoints are plain `GET` of whole documents → cacheable, servable statically, easy to reimplement in any backend.
-- **One save = one request.** Browser sends only the design (`writeDesign`). Middleware then, in the same atomic step, generates `events.ts` from it and updates the manifest → a project can never be half saved, and the browser never uploads program code (a generated TypeScript file written by whoever can call the API would be a way to plant code in the host's build). The generator is a small pure function in `core/`; its output format is documented for hosts implementing the contract without node.
+- **One save = one request.** Browser sends only the design (`writeDesign`). Middleware then generates `events.ts` from it and updates the manifest. **The design is the only truth; events module and manifest entries are derived from it and carry the design's revision stamp.** A disk can replace one file safely, not three together, so the order is: design first (atomic replace), derived files after; whenever storage reads a derived file whose stamp does not match the design, it regenerates it on the spot. A crash between the writes therefore heals itself at the next read, and a project can never stay half saved. One lock per project inside the middleware keeps two saves from interleaving. The browser never uploads program code (a generated TypeScript file written by whoever can call the API would be a way to plant code in the host's build). The generator is a small pure function in `core/`; its output format is documented for hosts implementing the contract without node.
 - **Lost update protection**: reads return `ETag` (revision); writes send `If-Match`; stale → `412` → editor shows "changed elsewhere: reload / overwrite".
 - Errors always JSON `{error: {code, message, details?}}` with proper status; client turns them into toasts + `dollhouse:error`.
 - Middleware validates before storage is touched: key pattern, document bodies against schemas from `src/core/schema` (only *structure errors* refuse a save — see "What validation does"), asset path (no `..`, allowed extensions), size limits.
@@ -379,8 +422,9 @@ export interface DollhouseStorage {
 }
 ```
 
+- Duplicate, export and import need no storage methods of their own: middleware builds them from the calls above (read every document and asset, write them under another key or into an archive), so they work unchanged for any backend — and are the way to move a project between backends.
 - Interface speaks in project keys, document names and asset paths only — no file paths, no HTTP. Middleware knows nothing about directories; storage knows nothing about express.
-- **`FsStorage`** (reference): project key → `<DOLLHOUSE_PROJECTS_DIR>/<key>/`, documents → fixed file names from "Directory is the product", every write first copies previous version into `.dollhouse/history/` (thinned by time, named checkpoints kept — see "Single source of truth"), revision = content hash, writes atomic (temp file + rename).
+- **`FsStorage`** (reference): project key → `<DOLLHOUSE_PROJECTS_DIR>/<key>/`, documents → fixed file names from "Directory is the product", every write first copies previous version into `.dollhouse/history/` (thinned by time, named checkpoints kept — see "Single source of truth"), revision = content hash, each file replaced atomically (temp file + rename), design before its derived files, stale derived files regenerated on read, one lock per project. Other backends must give the same guarantee (a database simply uses a transaction).
 - **Future backends** (database rows, S3 objects, cloud storage): implement the interface, pass to `dollhouseMiddleware({storage})`. Frontend, settings, HTTP contract untouched.
 - **Contract test suite** `tests/unit/storage.contract.ts`: one set of `node:test` cases taking a storage factory; `FsStorage` runs it now, every future backend must pass the same suite.
 - Host not using express (or not node at all) implements the HTTP contract table directly — it is the stable boundary; middleware + storage are the example of doing it.
@@ -401,6 +445,17 @@ All env vars of this component use prefix **`DOLLHOUSE_`**. Loaded only with nat
 
 New variables added later follow same prefix and get a row here.
 
+### Upgrading the component (what happens to existing houses)
+
+Designs, configs, manifests, plugins and themes each carry a version. One policy ties them together:
+
+1. **Read old, write new.** Viewer, tuner and editor migrate what they load in memory, so a new installation shows every older project correctly without touching its files.
+2. **Files change only when saved.** A project is rewritten in the new format at its next save, or all at once by `scripts/migrate.ts` (previous version goes to history first, as a named checkpoint "before upgrade to X").
+3. **Newer than me → say so.** A project saved by a newer component than the one loading it is refused with `dollhouse:error` code `newer-format` ("saved with version X, this is version Y") — never a guess. Hence the rule for hosts: upgrade the public site before, or together with, the admin side.
+4. **Migrations are kept** for every released format and each is tested on stored fixtures of that version (design, config, plugin params, theme options); removing one is a deliberate breaking change.
+5. **Frozen contracts** (after build stage 10) change additively: new optional fields and endpoints only; anything else bumps the format version and ships its migration.
+6. Component version is visible: `createdWith` / `savedWith` in manifest, `DOLLHOUSE_VERSION` export, shown in editor's about box and in every error report.
+
 ## Asset delivery (catalog, loader, packs)
 
 Goal: pictures, icons and models reach the browser fast — ideally in one go — without tying the rest of the system to *how* they are delivered.
@@ -420,6 +475,7 @@ Goal: pictures, icons and models reach the browser fast — ideally in one go �
 
 - Three catalogs, merged at load (project wins on key clash): **project** (in `dollhouse.json`: icons, wallpapers, pictures, custom textures), **theme** (one per theme), **builtin models**.
 - Catalog is generated, never hand-written: middleware updates project catalog on every asset upload/delete; build script writes theme and builtin catalogs. Test: every key used by a design/theme exists in a catalog, every catalogued file exists and matches its hash.
+- **Life cycle of uploads**: (a) deleting an asset which the current design or config still uses is refused (`409`) with the list of users; (b) otherwise "delete" moves the file to `.dollhouse/trash/`, where it stays as long as any history version or checkpoint refers to it → restoring an old version always finds its pictures; (c) editor's asset panel marks uploads nobody uses and offers "clean up"; middleware empties trash that nothing references any more. Replacing an asset = new key or new content hash, never silent overwrite of a file history still points at.
 
 ### One loader, swappable sources
 
@@ -476,7 +532,7 @@ First visit = viewer code + theme pack + project pack. Another house on same sit
 Ten themes need dozens of texture sets and the catalogue needs models. An agent cannot model a car in a 3D program, and files downloaded as they are do not meet the rules of this plan (webp, power-of-two size, half-size variant, parts named like `body`). So the supply chain is fixed before stage 2:
 
 1. **Procedural first.** Whatever can be made by code is made by code: furniture, fences, railings, simple trees and bushes, figures and cats (as builders), and textures such as plaster, render, boards, tiles, bricks, gravel (small generator scripts producing albedo + normal + roughness). No downloads, no licences, fully testable, tiny files.
-2. **Named CC0 sources for the rest**: ambientCG and Poly Haven for photographic textures; Kenney, Quaternius and CC0 items of Poly Pizza for models (cars, detailed trees). Nothing else without asking. Every file recorded in the owner's `ASSETS.md`: name, source URL, licence, date.
+2. **Named CC0 sources for the rest**: ambientCG and Poly Haven for photographic textures; Kenney, Quaternius and CC0 items of Poly Pizza for models (cars, detailed trees). Nothing else without asking. Every file recorded in the owner's `ASSETS.md`: name, source URL, licence, date. The build collects all `ASSETS.md` files and the licences of bundled libraries into one `THIRD_PARTY.md` shipped in `dist/`.
 3. **One conversion tool — `scripts/asset.ts`** — the only way a binary file enters the project: downloads by URL, resizes to power-of-two within the resolution cap, writes webp + `half` variant, for models renames parts/materials to the expected names, merges to one material set, counts triangles, strips embedded oversized textures, and writes the catalog entry and the `ASSETS.md` line. Agents call the tool; nobody hand-edits binary files.
 4. **When no acceptable model exists**: a simple procedural stand-in ships (it must pass the same conformance suite), and the item appears in `xx catalogue` as "stand-in — better model wanted" for the user to supply or approve.
 5. **User-supplied files** go through the same tool (`xx asset add <file> --for prop.car`).
@@ -578,11 +634,11 @@ Comparisons use helpers (`samePoint`, `onLine`, `parallel`) built on these, neve
 
 - edge shorter than `MIN_EDGE`, outline crossing itself, rooms overlapping by area;
 - room narrower than twice its wall thickness; level heights overlapping;
-- opening not fitting its wall: closer than `MIN_PIER` to a wall end, higher than the wall, overlapping another opening;
+- opening not fitting its wall: closer than `MIN_PIER` to a wall end, higher than the wall, overlapping another opening; opening placed on a wall of kind `none` (or taller than a `low` wall);
 - pitched roof footprint which is not a rectangle within `SAME_ANGLE`; pitch outside 1°–80°;
 - furniture or prop whose footprint lies outside its room / outside the site.
 
-For every building problem the build has a defined, harmless outcome instead of a failure: the **one** affected entity is skipped or simplified (opening left out → plain wall; roof left out; overlapping room drawn without its clashing walls), everything else is built normally, and the problem list travels with the build result. Editor marks the entity and lists the problems in a panel (click = select it); tuner shows a count; public viewer draws the house without the skipped piece and emits one `dollhouse:warning`. The "Optimise for publish" action refuses to publish while problems exist unless admin confirms.
+For every building problem the build has a defined, harmless outcome instead of a failure: the **one** affected entity is skipped or simplified (opening left out → plain wall; roof left out; overlapping room drawn without its clashing walls), everything else is built normally, and the problem list travels with the build result. **Attachments follow their host**: what hangs on a skipped entity is skipped with it and listed under the same problem ("roof R2 skipped — also hidden: chimney C1, roof window W7"; furniture and icons of a skipped room likewise) — nothing disappears without a line in the problems panel. Editor marks the entity and lists the problems in a panel (click = select it); tuner shows a count; public viewer draws the house without the skipped piece and emits one `dollhouse:warning`. The "Optimise for publish" action refuses to publish while problems exist unless admin confirms.
 
 Checked by tests: every rule has a fixture in `tests/fixtures/invalid/` with expected code and level; every building problem fixture still builds, passes `checkScene()` on what was built, and reports exactly that problem; import/repair round trip on clockwise fixtures gives a scene report identical to the hand-made counter-clockwise twin; scan of `core/` sources for numeric literals smaller than 0.01 outside `tolerances.ts`; fuzz generator produces corners deliberately near the tolerances (0.9 mm and 1.1 mm apart) to prove joins and gaps behave as the table says.
 
@@ -625,7 +681,7 @@ Checked by tests: every rule has a fixture in `tests/fixtures/invalid/` with exp
   - *editor*, on save of such a change when project has a config: toast "House shape changed since presentation was tuned — review in tuner" + event `dollhouse:retune-suggested {key, was, now}` so host admin panel can mark the project;
   - *tuner*, on open: banner (`alert-box` type `important`) "Tuned for 8.0 × 6.2 × 10.0 m, 2 levels — house is now 12.4 × 6.2 × 10.0 m, 2 levels" with list of things worth a look (start view, zoom limits, motion, breakpoints, start peel) each with "Show" button jumping to its tab; **"Looks good"** button accepts current state and updates `tunedFor`;
   - *viewer* (public page): silent — it only applies the self-correction above; no warnings for visitors. With `debug` setting it logs the mismatch.
-- **Picture per project** — tuner save also renders a small preview from start view (software renderer, stage 1 colours) stored as project asset `preview.png`; after a shape change the project picker shows old and new preview side by side → admin sees at a glance whether retuning is needed.
+- **Picture per project** — tuner save also stores `preview.png`: a real capture of the tuned start view taken from the live canvas (theme, light and all), with the flat-colour software drawing only as fallback when no capture exists yet (editor save before first tuning); after a shape change the project picker shows old and new preview side by side → admin sees at a glance whether retuning is needed.
 
 Checked by tests: fixture house + config, then house enlarged ×2 / shrunk / level added / level removed → viewer's computed start frame still contains whole house in every case; `tunedFor` mismatch detected exactly above threshold and not below; "Looks good" clears it.
 
@@ -693,7 +749,7 @@ Every design save makes the server write `events.ts` (+ `.d.ts`) into the projec
 
 Keeping it in step with the design:
 
-- Module is **generated from the design by the server, in the same atomic write as the design itself** — nobody edits it by hand (header comment says so), and no client uploads it.
+- Module is **generated from the design by the server right after the design is written** (a derived file: stamped with the design's revision and regenerated whenever found stale) — nobody edits it by hand (header comment says so), and no client uploads it.
 - It carries `DOLLHOUSE_EVENTS_REVISION` = short hash of the sorted list of event names and icon ids. The design stores the same value (`meta.eventsRevision`).
 - Host passes the imported module to the viewer (`createDollhouseViewer(el, {…, events: DOLLHOUSE_EVENTS_MODULE})`, optional). Viewer compares revisions after loading the design → mismatch = one clear warning (`dollhouse:warning`): "events module was generated for another version of this design: added [garage.open], removed [shed.open]" — so a stale copy in host's code base is noticed immediately instead of a click that silently does nothing.
 - `viewer.on("name", fn)` with a name the loaded design does not declare → warning naming the unknown event and listing the known ones.
@@ -834,7 +890,7 @@ Splitting in two creates one risk: the halves drift apart (editor offers a value
 | help and form | every schema field has help text, unit and range; label and icon present → no field without tooltip |
 | versions | stored example params of every older version (`fixtures/v1.json`…) migrate and then pass current schema; current params snapshot changed without `version` bump → test fails with "bump version and add migrate" |
 | models | GLB file (read as data in node, no GPU): exists, triangle count within budget, named parts match what runtime expects, no embedded oversized textures |
-| budgets | triangles per instance within limit for default and for extreme params; `simple()` present where required, at most 12 triangles-worth of boxes, same footprint and colour parts |
+| budgets | triangles per instance within limit for default and for extreme params; `simple()` present where required, at most three plain boxes, same footprint and colour parts |
 | isolation | `runtime.ts` imports nothing from `editor.ts`, editor code, schema library or `three` (import scan) |
 
 Whole-chain tests (run for **every discovered plugin**, so a new plugin is covered the moment its directory exists):
@@ -850,6 +906,8 @@ Whole-chain tests (run for **every discovered plugin**, so a new plugin is cover
 Initial builtin set: openings without leaf (passage), doors (panel, glazed, french, sliding, garage), windows (fixed, casement, sash, bay segment), roof coverings (tile, slate, metal, flat membrane, glass), frames (uPVC white, aluminium anthracite, timber), props (tree ×3, bush, pool, swing, fuel tank, shed, car, van), ground (grass, concrete, block paving, gravel), fences (timber panel, picket, hedge, wall), interior set (see "Interior").
 
 ### Catalogue production (full set, in the right order)
+
+The planned set is data, not prose: **`dollhouse/catalogue.plan.json`** lists every planned element and theme (kind, id, name, reference or not, notes) — the single list `xx catalogue` reports against, the only ids `new-plugin` / `new-theme` accept, and the source the tables in this plan follow.
 
 The builtin catalogue stays **complete** (every item listed above and in "Interior") — size of the list is not a reason to cut it. What makes a large catalogue safe is not doing less, it is the order of work: first make one of each kind properly, prove it with tools the user can run and judge, and only then multiply.
 
@@ -894,6 +952,7 @@ The builtin catalogue stays **complete** (every item listed above and in "Interi
 - `scripts/new-plugin.ts <kind> <name>` creates the plugin directory with the prescribed layout (`runtime.ts`, `editor.ts`, `plugin.test.ts`, `models/`, `ASSETS.md`, `REQUESTS.md`) as a passing copy of the reference of its kind, plus `BRIEF.md` written by main session (what the element is, sizes, params, which reference to follow).
 - one subagent per plugin directory (or per small family: "all windows"), many in parallel; each loops: change → `node --test <its directory>` → fix, until green; writes only inside its directory; cannot weaken tests; needs from engine go to its `REQUESTS.md`.
 - no shared file is edited (registries are discovered by directory) → no conflicts, no worktrees needed.
+- same limits as for theme workers: only its own directory's tests, outputs inside its directory (`DOLLHOUSE_OUT_DIR`), never build / `verify` / golden update / e2e / commit queue; about six workers at a time; shared steps run once by main session after collecting.
 - models and textures: CC0 sources only, each recorded in the plugin's `ASSETS.md`; suite fails on an asset without a licence line.
 
 **Step 6 — collect and review.** Main session reads `REQUESTS.md` files, extends engine where justified, runs whole suite. `xx catalogue` shows the full table; contact sheets and the "Catalogue" tour page now show everything; user reviews by eye, corrections go back to the single plugin's worker.
@@ -998,7 +1057,7 @@ House design must not know its style, otherwise switching style would mean re-ed
 - Every surface the core produces carries a **slot** = element kind + role, e.g. `wall.exterior.primary`, `roof.covering.primary`, `frame.primary`, `ground.grass`.
 - In editor admin picks role, not texture: this wall is `primary`, that extension is `secondary`, front door is `accent`. Every theme has an answer for each → house stays sensible in all styles, and two-tone facades survive theme switch.
 - Project custom material (uploaded texture) = escape hatch: pinned, same in every theme. Inspector warns "will not follow theme".
-- User-chosen colours (car body, door colour param): theme declares `userColors: "keep" | "tint" | "ignore"` (`architectural-clay` and `blueprint` ignore, others keep).
+- User-chosen colours (car body, door colour param): theme declares `userColors: "keep" | "tint" | "ignore"` — `keep` = user's colour as chosen; `tint` = user's colour mixed half-and-half with the theme's colour for that slot (a red car stays reddish in a muted theme); `ignore` = theme's colour only (`architectural-clay` and `blueprint` ignore, others keep or tint).
 - Theme selected in tuner → stored in `config.json` (`theme.id`), not in design. Editor works in `generic` (fast, neutral) with a preview-only theme dropdown.
 
 ### Slot registry (single source of truth, `src/theme-api/slots.ts`)
@@ -1111,7 +1170,9 @@ Order matters — engine first, themes after, so theme workers never wait for or
    - write only inside own `src/themes/<id>/`; never edit engine, suite, fixture, other themes;
    - never weaken or skip a test; suite is the judge;
    - something impossible with current API → describe it in own `REQUESTS.md` and continue with best approximation — do not patch the engine;
-   - no git worktrees, no commits — all work in main checkout, isolation comes from separate directories.
+   - no git worktrees, no commits — all work in main checkout, isolation comes from separate directories;
+   - **shared places are off limits**: a worker runs only its own directory's tests (`node --test src/themes/<id>/`) and its own screenshot sheet, with every output written inside its directory (`DOLLHOUSE_OUT_DIR=<its dir>/.out`, gitignored); it never runs the build, `verify`, golden update, e2e suite or the commit-message queue — those write into `dist/`, shared picture folders and shared ports, and two workers doing so at once break each other for reasons unrelated to their work. Main session alone runs the shared steps, once, after collecting;
+   - at most about six workers run at the same time.
 5. **Collect (main session):** read all `REQUESTS.md`, decide which become engine features, extend API once (still version 1 when additive), rerun suite for all themes, optional second round for themes which asked.
 6. **Review by eye** (user): tour page 17 and the screenshot sheets, next to the reference pictures; feedback goes to single theme's worker as next loop.
 
@@ -1121,7 +1182,9 @@ Same machinery later serves any new theme: `new-theme` script → fill directory
 
 - Custom element `<dollhouse-viewer project-key="oak-lane-12" settings="/dollhouse.settings.json">` + JS API: `createDollhouseViewer(el, {projectKey, settings} | {design, config})` (see "Embedding"), `.on(event, fn)`, `.setConfig(partial)`, `.getView()`, `.setPeel(n)` / `.getPeel()` (take off roof and levels, see "Interior"), `.destroy()`.
 - **Sizing**: canvas fills host element 100%/100%; `ResizeObserver` updates renderer, camera aspect and framing live; no fixed size anywhere; pixel ratio capped by config. Works in flex/grid/any div, any device and resolution (see `config.json` → Responsive).
+- **Poster first**: the first thing a visitor sees is never an empty box. The element shows the project's `preview.png` at once (a plain `<img>` filling the element, placed before any 3D work starts), then cross-fades to the live picture when the first real frame is ready. Host may also print that `<img>` inside the element in its own HTML, so it is visible before any script has loaded — viewer adopts it. The same picture is what parked viewers, unsupported browsers and link previews show. `poster: false` switches it off.
 - **Controls**: OrbitControls — drag rotate, wheel/pinch zoom clamped to `limits.zoom` (units of scene bounding radius), vertical angle clamp (no under-ground), damping, auto-rotate after delay (`motion.autoRotate`, see `config.json`). Render on demand (only on change) → idle = 0 GPU; continuous only while auto-rotate or animated sun runs and viewer is visible.
+- **Without mouse or touch**: the canvas is focusable with a visible focus ring; arrow keys rotate, `+` / `−` zoom, `Home` returns to the start view, `PageUp` / `PageDown` take levels off and put them back; keys act only while the viewer has focus, so page scrolling is never taken over. Canvas carries a name and a short generated description for screen readers (project name + "two-storey house, 6 rooms, garden"); peel stepper announces the level now on top. Keys drive the same pure control functions as pointer input → tested in node.
 - **Icons**: real DOM `<button>` elements in an overlay layer above the canvas, each showing its SVG as `<img>`; click → `CustomEvent("dollhouse:event", {detail: {event, iconId}})` on host + registered `.on()` handlers. Details in "Icon overlay" below.
 - **Lighting tricks**: sun directional light with soft shadows (PCSS/VSM), hemisphere + baked-look AO (GTAO pass optional by quality), ACES tone mapping, three sun modes (fixed direction, time of day, animated day) with sky/ambient derived from sun, night window glow, glass which shines and reflects depending on viewing angle (see `config.json` → Lighting, Glass). All driven by `config.lighting`; a host can override any config value at mount (`config` option) or later (`viewer.setConfig(partial)`) — the last layer of "Config layers".
 
@@ -1153,6 +1216,24 @@ Icons are ordinary buttons floating over the 3D picture: crisp at any zoom, clic
 - Icon size in CSS units with min/max clamp (finger-sized on phones), scaled by `icons.scale`.
 
 All four decisions (visible?, position, who wins overlap, grouping) are made by one pure function from: camera, container size, icon anchors, occlusion results, config → list of `{id, x, y, state}`. The DOM layer only applies that list. So the logic is tested in node: given camera and anchors, expected states; spinning a full turn never produces a frame where an icon state flips more than once per pass; group badge appears below threshold distance; hidden icons are `inert` in `happy-dom`. Ray tests are counted in a test to prove the "not every frame" rule.
+
+### Viewer API (one list)
+
+Everything a host page can use, in one place (details in the sections named):
+
+| kind | name | purpose |
+| --- | --- | --- |
+| mount | `createDollhouseViewer(el, options)` / `<dollhouse-viewer>` | options: `projectKey`, `settings`, `config?` (overrides), `design?` (inline), `events?` (generated module), `load?: "eager"\|"visible"`, `poster?` |
+| warm-up | `preloadDollhouse(projectKey, settings)` | start fetching before the viewer is shown |
+| state | `ready` (Promise), `destroy()` | life cycle |
+| events | `on(name, fn)` / `off(name, fn)` | icon events of the design (typed by generated module) |
+| view | `getView()`, `setView(view, {animate})`, `focusIcon(id)` | read / move the camera |
+| levels | `getPeel()`, `setPeel(step)` | take roof and levels off |
+| config | `setConfig(partial)`, `getConfig()` | last config layer |
+| quality | `getQuality()` | current tier, adaptive row, reason |
+| DOM events | `dollhouse:event`, `dollhouse:peel`, `dollhouse:quality`, `dollhouse:warning`, `dollhouse:error` | bubble from the element; `detail` carries `{code, …}` |
+
+Editor and tuner add: `dollhouse:saved`, `dollhouse:dirty`, `dollhouse:project-created`, `dollhouse:open-tuner`, `dollhouse:retune-suggested`. Anything not in this table is internal and may change. A test compares this table with the actual exports and element methods.
 
 ## Performance budget (general principle)
 
@@ -1225,7 +1306,7 @@ How `auto` decides:
 
 | order | what goes | how |
 | --- | --- | --- |
-| never | walls, roofs, slabs, openings with frames and glass, stairs, ground patches, icons | always drawn |
+| never | walls, roofs, slabs, openings with frames and glass, stairs, ground patches, icons, **and whatever an icon is anchored on** | always drawn |
 | 1 | theme decorations (climbing plants, quoins, shutters, ridge tiles) | not built |
 | 2 | light effects beyond the basics | soft shadows → hard; ambient shading off; glass reflection off; night glow off; animated sun → fixed at its current hour |
 | 3 | small garden things (bushes, flowers, pots, swing, small props) | hidden, largest and nearest-to-house kept longest |
@@ -1236,7 +1317,8 @@ How `auto` decides:
 
 - **Before the first frame**: viewer adds up the cost of the house (triangles, draw groups, texture memory — known from stage 1) and compares it with the budget of the chosen tier; if over, it walks down the table until the house fits. Same house + same tier → same result every time (deterministic, testable), no flicker of things appearing and vanishing.
 - **While running**: if frames are still too slow after all effect steps, it walks further down the table, one row at a time; never during a drag, and it does not climb back up within the same visit (no popping).
-- **Admin stays in control**: any entity can be marked **"always show"** in the editor (`importance: "high"` — the client's car, the one feature tree) → it is moved to the "never" row. `quality.adaptive: { enabled, floor }` in config: `floor` = the lowest row the viewer may reach (e.g. "never hide furniture"); `enabled: false` = effects only.
+- **Admin stays in control**: any entity can be marked **"always show"** in the editor (`importance: "high"` — the client's car, the one feature tree) → it is moved to the "never" row. `quality.adaptive: { enabled, floor }` in config: `floor` = number of the lowest table row the viewer may reach (e.g. "never hide furniture"); `enabled: false` = effects only.
+- **An icon protects what it points at**: an entity carrying an icon (the car, the kitchen run) is treated as "always show" automatically — otherwise the host page's clickable feature would silently vanish on phones only. Editor says so when the icon is placed. Test: every icon of the showcase still has its object at the lowest row.
 - **Nothing is hidden silently from the admin**: tuner's "simulate low tier" shows exactly what a weak phone would drop for this house, with counts ("hidden: 14 garden items; simplified: 23 furniture items"), and editor's budget warning says at which point of the table a typical phone will land. Event `dollhouse:quality` carries the current row.
 - Consequence for fixtures: the *typical house* must fit the low-tier budget **without** dropping anything past row 2; the everything-at-once *showcase* is expected to be shown on a phone only thanks to this table — which makes it the natural test subject for it.
 
@@ -1316,6 +1398,7 @@ Vanilla TS, `gcp-css`, project skills for tabs (`vanilla-tabs`), modals, popconf
 - **Layout**: left = entity tree + catalog; centre = split 2D plan (ortho top-down, per level) / 3D preview (same core build); right = inspector (form auto-generated from schemas).
 - **2D tools**: draw polygon/rectangle room (outline = wall centre line; both centre-to-centre and clear inside sizes shown while drawing), drag vertices/edges, grid + wall snapping to neighbouring rooms, per-wall kind (full / low / none), level switcher, place openings by sliding along wall, draw ground patches/fences, drop props, compass rose for `site.northDeg`.
 - **Problems panel**: building problems of the current design (see "What validation does"), each clickable to select its entity; count shown on the save status.
+- **Import and repair**: "Import…" (archive from `exportProject`, or a bare `design.json`) runs the document through the repair pass before anything is saved: outlines listed the wrong way round are reversed with everything keyed by edge re-homed, missing or duplicate ids replaced, older formats migrated, unknown plugins kept as placeholders. A report of every change is shown for confirmation first. Same pass as command line: `node scripts/repair.ts <file>`. This is the "import/repair tool" other sections refer to.
 - **3D tools**: select by click, place icon by clicking any surface (stores entity + local point + normal), chimney/roof window placement on roof plane.
 - **Edit mode of the 3D preview** — viewer rules (merge everything by material) suit a finished house, not one being dragged 60 times a second. In the editor the same stage 1 code is packaged differently: parts kept **per entity** (not merged) so one wall can be replaced or highlighted alone; a change rebuilds only what depends on it (the touched level's wall graph, the roofs above it), not the whole house; while dragging, at most one rebuild per frame using the latest pointer position (older positions are dropped, never queued); textures and models are not reloaded, only geometry swapped; when the drag ends, one normal full build confirms the result. Budget: dragging a corner of the typical house stays above 30 fps on a laptop — measured by a node test timing the incremental rebuild (≤ 16 ms) and by Playwright on the tour page.
 - **State**: single immutable design document + command stack (undo/redo), every change saved to project through API (see "Single source of truth"), validation errors surfaced inline.
@@ -1447,6 +1530,7 @@ How one suite serves all three:
   - **Headed** run (`xx e2e`, for watching) uses the real browser on the Mac — a window cannot be watched inside a container. It runs the same tests and assertions; only picture comparisons are *report-only* there (differences shown in the report, never failing).
   - Docker not running locally → `xx e2e headless` says so and stops with the command to start it; `xx e2e headless --native` runs without container, pictures report-only.
   - Node tests (`xx test`, `xx verify`) do not need the container: their pictures come from our own software renderer, which is plain arithmetic and gives the same bytes on every machine.
+  - **Same processor type on both sides.** Recent Macs are ARM machines, GitHub's standard runners are not; the "same" image would then be two different builds and pixels could differ again (and the other build runs on a Mac only through slow, crash-prone emulation). So the `e2e` job runs on an ARM runner (`ubuntu-24.04-arm`) and the image is referenced by exact digest, locally and in CI. A tiny canary test (one fixed scene compared first) stops the run with a clear message if the environment ever drifts. Should ARM runners not be available for the repository: approved pictures are then made only in CI and local headless compares report-only.
   - Compared areas are canvas crops without text, with a small tolerance.
 - Tests select only by `data-testid`; tour pages are the test subjects (same pages user walks by hand).
 - On failure: trace, screenshot and video kept in `tests/e2e/.artifacts/` (gitignored); `xx e2e report` opens the last HTML report. In CI the same folder is uploaded as workflow artifact.
@@ -1505,7 +1589,7 @@ Before any work is multiplied by parallel agents — the breadth of the catalogu
 | --- | --- | --- |
 | 01 | Welcome | read how tour works, open first example |
 | 02 | Viewer basics | rotate, zoom, resize the box, watch it follow |
-| 03 | Embedding | see two viewers of different projects on one page; see a deliberately broken setup showing the clear error message |
+| 03 | Embedding | see the exact install and embed code a host uses (static helper, loader, settings); see two viewers of different projects on one page; see a deliberately broken setup showing the clear error message |
 | 04 | Projects | create a project (name + key), find it in picker, open it |
 | 05 | Rooms and walls | draw two rooms sharing a wall, move a corner, undo; make one wall low and leave one out (open-plan); see the problems panel react to a too-narrow room |
 | 06 | Doors and windows | place, slide along wall, join windows, add a plain passage; read tooltips, use shortcuts, open shortcut list |

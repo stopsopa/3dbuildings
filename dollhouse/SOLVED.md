@@ -460,3 +460,123 @@ Each section: original problem and proposed solution, followed by the decision t
 **Solution.** Needs one word from the user. Proposal: accept = `enter`, cancel = `escape`; then fix the line in `AGENTS.md` and name the keys in the plan.
 
 **Decision (2027-01-01).** Confirmed by user as an obvious mistake: accept = `enter`, cancel = `escape`. `AGENTS.md` line corrected (accepting button now `data-keybinding="enter"`); `PLAN.md` → Keybindings names the keys, open question removed. Popconfirm skills themselves say nothing about keybindings, so nothing to correct there.
+
+## 52. The Docker picture environment is not the same on a Mac and on GitHub
+
+**Problem.** Decision #38: headless tests run in one Docker image locally and in GitHub Actions so pictures match exactly. But recent Macs have Apple (ARM) processors and GitHub's standard machines have Intel-type ones. The "same" image is then really two different builds, and the software drawing can differ by a few pixels again — the very thing the container was meant to remove. Forcing the Intel build on a Mac works only through emulation, where the browser is several times slower and sometimes crashes.
+
+**Solution.** Pin both sides to the **same processor type**: the GitHub job uses an ARM runner (`ubuntu-24.04-arm`), matching the Mac, and the image is referenced by its exact digest. A tiny "canary" picture test (one fixed scene) runs first and stops the run with a clear message if the environment ever drifts. If ARM runners are not available for this repository → approved pictures are made only in CI and local headless compares in report-only mode (the earlier fallback).
+
+**Decision (2027-01-01, third review — auto-accepted on user's request: "autoaccept those which makes sense").** Applied as proposed: `e2e` job on ARM runner, image by digest, canary picture test, documented fallback (`PLAN.md` → End-to-end runs).
+
+## 53. Adaptive detail can hide the very thing an icon points at
+
+**Problem.** New rule: on weak phones the viewer drops garden items and furniture. But icons can be anchored on those (an icon on the car, on the kitchen). The object disappears, the icon floats in the air or vanishes with it — and the host page's clickable feature is gone on phones only, which nobody will notice on a desktop.
+
+**Solution.** Anything carrying an icon is automatically "always show" (top row of the drop table), as is the room's structure around it. Editor says so when an icon is placed ("this car will now always be drawn"). Test: every icon of the showcase survives the lowest adaptive row.
+
+**Decision (2027-01-01, third review — auto-accepted on user's request: "autoaccept those which makes sense").** Applied as proposed: an entity carrying an icon is "always show" (`PLAN.md` → Adaptive detail).
+
+## 54. "Built around" problems: what happens to things attached to a skipped piece?
+
+**Problem.** New rule: a broken entity is skipped and the rest is built. Not said: what about things hanging on it — the icon on a skipped window, furniture in a skipped room, a chimney on a skipped roof, a window in a wall which was left out (`none`)?
+
+**Solution.** One cascade rule: what is attached to a skipped entity is skipped with it and **listed under the same problem** ("roof R2 skipped — also hidden: chimney C1, roof window W7"), so nothing disappears without a line in the problems panel. Openings on a `none` wall are a building problem of their own ("window on a wall that is left out").
+
+**Decision (2027-01-01, third review — auto-accepted on user's request: "autoaccept those which makes sense").** Applied as proposed: attachments follow their skipped host and are listed under the same problem; opening on `none`/`low` wall is its own building problem.
+
+## 55. "One atomic save" of three files is not really possible on a disk
+
+**Problem.** Decision #32 says the server writes design, `events.ts` and the manifest "in the same atomic step". A file system can replace *one* file safely, not three together. A crash or power cut between them leaves a design with an old events file or old manifest — quietly.
+
+**Solution.** Say what is true and make it harmless: **the design is the only truth; events file and manifest parts are derived and carry the design's revision stamp.** Write order: design first, then the derived files. On every read the storage compares stamps and regenerates a stale derived file on the spot. Plus one lock per project inside the middleware so two saves never interleave. Same rule as a requirement for other backends (a database can simply use a transaction).
+
+**Decision (2027-01-01, third review — auto-accepted on user's request: "autoaccept those which makes sense").** Applied as proposed: design is the only truth, events module and manifest entries are derived, stamped with its revision and regenerated when stale; one lock per project.
+
+## 56. Uploaded files have no life cycle
+
+**Problem.** Assets are uploaded and deleted individually, designs refer to them by key, and history keeps old designs. Undefined: deleting a picture that a wall still uses; restoring yesterday's design whose wallpaper was deleted today; uploads nobody uses piling up forever.
+
+**Solution.** (a) Deleting an asset still referenced by the current design is refused with the list of users. (b) "Delete" otherwise only moves the file to `.dollhouse/trash/`, kept as long as any history version or checkpoint refers to it → every restore is complete. (c) Editor asset panel shows "unused" and offers "clean up"; middleware empties trash nobody references.
+
+**Decision (2027-01-01, third review — auto-accepted on user's request: "autoaccept those which makes sense").** Applied as proposed: referenced asset cannot be deleted, trash kept while history refers to it, "clean up" of unused uploads.
+
+## 58. What happens to existing houses when the component is upgraded?
+
+**Problem.** Designs, configs, plugins and themes each carry versions and `migrate` functions, but the overall story is missing: when is a stored project migrated, by whom, can a newer viewer show an older project, can an *older* viewer meet a newer project (admin panel upgraded before the public site)?
+
+**Solution.** Write the policy once: (1) **read old, write new** — viewer, tuner and editor migrate in memory on load, so a new installation shows every old project untouched; (2) a project file is rewritten in the new format only when it is next saved, or all at once by `scripts/migrate.ts` (backup to history first); (3) a project *newer* than the component → clear `dollhouse:error` "saved with a newer version", never a guess; (4) migrations are kept for all released versions and tested on stored fixtures of each; (5) README: upgrade public site before or together with the admin side.
+
+**Decision (2027-01-01, third review — auto-accepted on user's request: "autoaccept those which makes sense").** Applied as proposed: new subsection "Upgrading the component" — read old / write new, files change only when saved or by `scripts/migrate.ts`, newer-format refusal, migrations kept and tested, additive changes after freeze.
+
+## 59. No way to copy, move or bring in a project
+
+**Problem.** Missing everyday operations: "start a new house from this one" (duplicate), move a project to another installation or backend (with a database storage there is no directory to copy), and the "import/repair tool" which the plan refers to twice but never defines.
+
+**Solution.** Three small additions: `duplicateProject` (new key, same content, history not copied); `exportProject` / `importProject` = one archive file of the whole project (documents + its assets + manifest) through the storage interface, so it works for any backend; and `scripts/repair.ts` + editor "Import…" dialog that runs every structure fix (direction of outlines, missing ids, old formats) and reports what it changed before saving.
+
+**Decision (2027-01-01, third review — auto-accepted on user's request: "autoaccept those which makes sense").** Applied as proposed: `duplicateProject`, `exportProject`, `importProject` (optional endpoints built on existing storage methods), import/repair pass defined (`scripts/repair.ts` + editor "Import…").
+
+## 60. First thing a visitor sees is an empty box
+
+**Problem.** Plan: house appears "at once in plain colours", but that is still after viewer code is downloaded, design fetched and geometry built — on a phone a second or more of blank space; and a browser outside the target gets `preview.png`, which is defined as a flat-colour software drawing. Both are the first impression.
+
+**Solution.** **Poster first.** `preview.png` becomes a real capture of the tuned start view (taken from the live canvas when the tuner saves; software drawing only as fallback). Viewer element shows it immediately as its background (plain `<img>`, works before any script logic), then cross-fades to the live 3D when the first real frame is ready. Same picture serves unsupported browsers, parked viewers and link previews. Host may print the `<img>` into the page HTML itself for zero delay.
+
+**Decision (2027-01-01, third review — auto-accepted on user's request: "autoaccept those which makes sense").** Applied as proposed: poster first — `preview.png` is a real capture from the tuner, shown immediately and cross-faded to live 3D.
+
+## 61. The viewer cannot be used without a mouse or touch
+
+**Problem.** Icons are keyboard-reachable, but turning and zooming the house, and the peel stepper shortcuts, are pointer-only; the 3D canvas has no name or description for screen readers.
+
+**Solution.** Canvas is focusable with a visible focus ring: arrow keys rotate, `+`/`−` zoom, `Home` start view, `PageUp`/`PageDown` peel; `aria-label` from project name and a short generated description ("Two-storey house, 6 rooms, garden"). Shortcuts active only while the viewer has focus (no page-scroll hijack). Tested in node through the same pure control functions.
+
+**Decision (2027-01-01, third review — auto-accepted on user's request: "autoaccept those which makes sense").** Applied as proposed: keyboard control of the viewer and screen-reader name/description.
+
+## 62. Parallel workers will trip over shared folders and heavy commands
+
+**Problem.** Dozens of subagents work at once in one checkout (no worktrees, by project rule). Each was told to loop on tests — but `npm run verify`, builds and picture generation all write into shared places (`dist/`, `tests/__renders__/`, golden files, the test server's port, the commit-message queue). Two workers running them at the same time overwrite each other's output and fail for reasons unrelated to their own work; thirty full builds at once will also stall the machine.
+
+**Solution.** Worker rules added to both guides: a worker runs **only its own directory's tests** (`node --test <dir>`) and its own picture sheet, with every output redirected to a folder inside its directory (`DOLLHOUSE_OUT_DIR`); it never runs build, `verify`, golden update or e2e, and never queues commit messages. The main session alone runs the shared steps, once, after collecting. Limit of workers running at the same time stated (e.g. 6).
+
+**Decision (2027-01-01, third review — auto-accepted on user's request: "autoaccept those which makes sense").** Applied as proposed: worker limits written into theme and catalogue workflows (own directory tests only, `DOLLHOUSE_OUT_DIR`, no shared commands, about six at a time).
+
+## 65. `xx catalogue` needs a list of what is planned
+
+**Problem.** The command shows "done / missing / failing" for all planned elements and themes, but the planned set exists only as prose in the plan.
+
+**Solution.** One data file `dollhouse/catalogue.plan.json` (kind, id, name, who builds it, status notes) as the single list; the plan's tables are generated from it or point to it; `new-plugin` / `new-theme` scripts accept only ids present there.
+
+**Decision (2027-01-01, third review — auto-accepted on user's request: "autoaccept those which makes sense").** Applied as proposed: `dollhouse/catalogue.plan.json` as single list of planned elements and themes.
+
+## 66. Two open editors or editor + tuner can work on stale data
+
+**Problem.** Saving protects against overwriting (revision check), but nothing tells an open tuner that the editor just changed the house, so the admin may tune a view on a house that no longer exists in that shape.
+
+**Solution.** Cheap check without any browser storage: on window focus and every 30 s while visible, components ask "has my document changed?" (conditional request answered with "not modified" or the new version); a change made elsewhere shows a bar "House was changed — reload". No live collaboration, just no surprises.
+
+**Decision (2027-01-01, third review — auto-accepted on user's request: "autoaccept those which makes sense").** Applied as proposed: conditional "has my document changed?" check on focus and every 30 s, reload bar.
+
+## 67. Small undefined words
+
+**Problem.** A few terms are used without a definition: theme `userColors: "tint"` (what does tint do?), `simple()` limit written as "12 triangles-worth of boxes", `quality.adaptive.floor` values, the viewer's public methods scattered over several sections (`setPeel`, `focusIcon`, `getQuality`, `setConfig`, `getView`…), licences of bundled libraries and CC0 assets not collected anywhere.
+
+**Solution.** `tint` = user's colour mixed 50 % with the theme's slot colour (so a red car stays reddish in a muted theme); `simple()` = at most 3 boxes; `floor` = row number of the drop table; one "Viewer API" table listing every method, option and event; build writes `THIRD_PARTY.md` from package licences and all `ASSETS.md` files.
+
+**Decision (2027-01-01, third review — auto-accepted on user's request: "autoaccept those which makes sense").** Applied as proposed: `tint` defined, `simple()` = at most three boxes, `floor` = row number, "Viewer API (one list)" table, `THIRD_PARTY.md` generated.
+
+## 57. How does the host site actually get and serve the component?
+
+**Problem.** Everything is "embeddable", but the plan never says how the files reach the user's real site: is `dollhouse` installed as a package, are `dist/` files copied, who serves theme packs and models at `themesBaseUrl`, how does a browser learn that `dollhouse-viewer.js` changed after an upgrade (the entry file has a fixed name, so it may be cached stale)?
+
+**Solution.** Define the hand-over in "Embedding": (a) package entry points — `dollhouse/viewer`, `dollhouse/editor`, `dollhouse/tuner`, `dollhouse/middleware`; (b) one folder `dist/public/` holding everything a web server must expose, plus helper `dollhouseStatic()` (express) that serves it with correct cache and safety headers — host mounts one line; (c) `dist/manifest.json` mapping entry names to content-hashed files, and a tiny stable loader `dollhouse.js` (never cached long) that loads the current ones → upgrades reach visitors at once; (d) settings helper `defaultSettings(baseUrl)` so a standard install needs two lines. Shown on tour page 03.
+
+**Decision (2027-01-01).** Accepted by user ("that is fine"). Applied in `PLAN.md` → Embedding → new subsection "Installing in a host project": package entry points (`dollhouse/viewer`, `/editor`, `/tuner`, `/middleware`), single public folder `dist/public/`, `dollhouseStatic()` helper, content-hashed bundles with `manifest.json` and stable `dollhouse.js` loader, `defaultSettings()`, install test from packed package.
+
+## 63. The plan is now too long for a worker to read
+
+**Problem.** `PLAN.md` is about 1600 lines. Project rules say an agent should read only the files its task needs. A theme or plugin worker needs perhaps 150 of those lines; handing over the whole plan wastes its attention, and it may act on a section that does not concern it.
+
+**Solution.** Split by topic into `dollhouse/plan/` (one file per current top-level section: `geometry.md`, `plugins.md`, `themes.md`, `verification.md`, …) with `PLAN.md` kept as a short index: goals, decisions, build order, links. Each guide and each `BRIEF.md` names the one or two plan files to read. Content is moved, not rewritten.
+
+**Decision (2027-01-01).** Rejected by user: "doesn't matter, it is more for machine than a human". `PLAN.md` stays one file; no split into `dollhouse/plan/`. Nothing changed in the plan.
