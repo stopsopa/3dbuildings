@@ -25,6 +25,7 @@ import {
 import { findEditor } from "../../plugins/editor-registry.ts";
 import { findRuntime } from "../../plugins/registry.ts";
 import type { NewOpening } from "./commands.ts";
+import type { Progress } from "./hints.ts";
 import type { Selection } from "./selection.ts";
 import { endsOf, layoutOf, pick } from "./selection.ts";
 import type { Snapped } from "./snap.ts";
@@ -74,6 +75,8 @@ export interface Tool {
   /** drops what is unfinished, keeps the selection: another tool is taken, or something is undone */
   reset(): void;
   draft(): Draft | null;
+  /** how far the work is, for the hints in the footer */
+  progress(): Progress;
   /** a quarter to the right, for what is being placed */
   turn?(): void;
   /** pressed on nothing: the plan moves instead */
@@ -182,6 +185,7 @@ function createStairsTool(context: ToolContext): Tool {
       pointer = null;
       return had;
     },
+    progress: () => ({ placed: 0, dragging: false }),
     reset() {
       pointer = null;
     },
@@ -234,6 +238,7 @@ function createPathTool(
       points = [];
       return had;
     },
+    progress: () => ({ placed: points.length, dragging: false }),
     reset() {
       points = [];
     },
@@ -322,6 +327,7 @@ function createOpeningTool(context: ToolContext, type: string): Tool {
       spot = null;
       return had;
     },
+    progress: () => ({ placed: 0, dragging: false }),
     reset() {
       spot = null;
     },
@@ -390,6 +396,7 @@ function createRectangleTool(context: ToolContext): Tool {
       start = null;
       return had;
     },
+    progress: () => ({ placed: start ? 1 : 0, dragging: false }),
     reset() {
       start = null;
     },
@@ -537,6 +544,7 @@ function createSelectTool(context: ToolContext): Tool {
       context.select(null);
       return had;
     },
+    progress: () => ({ placed: 0, dragging: drag?.moved ?? false }),
     reset() {
       drag = null;
     },

@@ -8,7 +8,7 @@
  *
  * Decisions live in model/, this file connects them with the screen.
  */
-import { detectPlatform } from "../../vendor/keys/keys.js";
+import { detectPlatform, formatShortcutValue } from "../../vendor/keys/keys.js";
 import type { DollhouseClient, Loaded } from "../client/client.ts";
 import { createClient, loadSettings } from "../client/client.ts";
 import { createBase, startComponent } from "../component/base.ts";
@@ -32,6 +32,7 @@ import { hasEndpoint, validateSettings } from "../settings/settings.ts";
 import { createUi } from "../ui/controls.ts";
 import { createDocumentSession } from "../ui/document-session.ts";
 import { h } from "../ui/dom.ts";
+import { keybindingOf } from "../ui/keybindings.ts";
 import { useKeys } from "../ui/keys.ts";
 import type { Saver } from "../ui/saver.ts";
 import { DOLLHOUSE_VERSION } from "../version.ts";
@@ -63,6 +64,7 @@ import { endsOf, stillThere } from "./model/selection.ts";
 import type { Tool, ToolName } from "./model/tools.ts";
 import { createTool } from "./model/tools.ts";
 import { createUndo } from "./model/undo.ts";
+import { hintsFor, TOOL_TITLES } from "./model/hints.ts";
 import type { Snapped } from "./model/snap.ts";
 import { createPlanView, FREE_KEY } from "./plan/plan-view.ts";
 import { openHistory, openShortcuts } from "./windows.ts";
@@ -241,12 +243,12 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       drawLevels(design);
       inspector.show({ design, levelId, selection, walls: scene.walls });
       hint.dataset["free"] = String(free);
-      hint.textContent = free ? "Snapping is off" : `Hold ${FREE_LABEL} to switch snapping off`;
+      hint.textContent = free ? "Snapping is off" : `Hold ${FREE_LABEL} = no snapping`;
       drawRooms();
       drawFindings();
       buttons.undo.disabled = !undo.canUndo();
       buttons.redo.disabled = !undo.canRedo();
-      showFinish();
+      showProgress();
       buttons.turn.disabled = selection?.kind !== "stairs" && toolName !== "stairs";
       buttons.duplicate.disabled = selection === null || selection.roomId === null || selection.kind === "opening";
       buttons.remove.disabled = selection === null || selection.kind === "wall";
@@ -395,10 +397,27 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       scheduleDraw();
     }
     /** at once, not with the next frame: Enter works only when its button is there */
-    const showFinish = () => (buttons.finish.hidden = tool.draft()?.kind !== "room");
+    function showProgress(): void {
+      buttons.finish.hidden = tool.draft()?.kind !== "room";
+      const hints = hintsFor(toolName, tool.progress(), selection);
+      const next = JSON.stringify([toolName, hints]);
+      if (next === shownHints) {
+        return;
+      }
+      shownHints = next;
+      steps.replaceChildren(
+        h("strong", {}, TOOL_TITLES[toolName]),
+        ...hints.map(({ button: id, press, text, main }) => {
+          const keys = id ? keybindingOf(id) : undefined;
+          const key = keys ? formatShortcutValue(keys, detectPlatform()) : (press ?? "");
+          return h("span", { class: main ? "dh-step dh-now" : "dh-step" }, h("kbd", {}, key), ` ${text}`);
+        }),
+      );
+    }
+    let shownHints = "";
     const handle = (act: () => void) => {
       act();
-      showFinish();
+      showProgress();
       scheduleDraw();
     };
     const plan = createPlanView(
@@ -578,6 +597,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       },
     });
     const rooms = h("ul", { class: "dh-list", role: "listbox", "aria-label": "Rooms", "data-testid": "rooms" });
+    const steps = h("output", { class: "dh-steps", "data-testid": "tool-hints" });
     const hint = h("output", { class: "dh-hint", "data-testid": "snap-hint" });
     const findings = h("ul", { class: "dh-findings", "data-testid": "editor-findings" });
     const problems = h("span", { class: "dh-problems", "data-testid": "editor-problems" });
@@ -668,13 +688,9 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       h(
         "footer",
         { class: "dh-footer" },
+        steps,
         hint,
-        h("span", { class: "dh-spacer" }),
-        h(
-          "span",
-          { "data-testid": "navigation-hint" },
-          "House: drag turns, right button or Shift + drag moves, wheel zooms",
-        ),
+        h("span", { "data-testid": "navigation-hint" }, "House: drag = turn, right button = move, wheel = zoom"),
       ),
     );
 

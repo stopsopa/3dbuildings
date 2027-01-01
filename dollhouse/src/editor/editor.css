@@ -147,15 +147,57 @@
     margin: 4px 0 20px;
   }
 
+  /* height never changes: otherwise the plan would jump under the mouse when other hints come */
   .dh-footer {
-    display: flex;
+    display: grid;
     flex: none;
-    flex-wrap: wrap;
-    gap: 4px 24px;
-    padding: 4px 16px;
+    grid-template-rows: 28px 24px;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    column-gap: 24px;
+    padding: 2px 16px;
     border-top: 1px solid #dadce0;
     color: #5f6368;
     font-size: 13px;
+    white-space: nowrap;
+
+    .dh-steps {
+      grid-column: 1 / -1;
+      flex-wrap: nowrap;
+      align-items: center;
+      min-width: 0;
+      overflow: auto hidden;
+      scrollbar-width: none;
+    }
+
+    .dh-hint {
+      justify-self: start;
+    }
+  }
+
+  .dh-steps {
+    display: flex;
+    gap: 4px 16px;
+    color: #3c4043;
+
+    kbd {
+      padding: 1px 6px;
+      border: 1px solid #bdc1c6;
+      border-bottom-width: 2px;
+      border-radius: 4px;
+      background: #fff;
+      font:
+        12px/1.4 ui-monospace,
+        monospace;
+    }
+
+    .dh-now {
+      padding: 1px 8px;
+      border-radius: 4px;
+      background: #e8f0fe;
+      color: #174ea6;
+      font-weight: 600;
+    }
   }
 
   .dh-hint[data-free="true"] {

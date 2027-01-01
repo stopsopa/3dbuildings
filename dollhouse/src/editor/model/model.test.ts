@@ -21,6 +21,8 @@ import {
   updateLevel,
   updateRoom,
 } from "./commands.ts";
+import { keybindingOf } from "../../ui/keybindings.ts";
+import { hintsFor, TOOL_TITLES } from "./hints.ts";
 import type { Selection } from "./selection.ts";
 import { pick } from "./selection.ts";
 import { snapPoint } from "./snap.ts";
@@ -84,6 +86,16 @@ function createSession(start: Design = emptyDesign(), levelId = LEVEL) {
     },
   };
 }
+
+/** two rooms side by side, drawn */
+const two = () => {
+  const session = createSession();
+  session.use("rectangle");
+  session.drag([0, 0], [4, 3]);
+  session.use("rectangle");
+  session.drag([4, 0], [7, 3]);
+  return session;
+};
 
 const outline = (design: Design, index = 0) => design.rooms[index]?.footprint.map(({ x, z }) => [x, z]);
 
@@ -153,15 +165,6 @@ describe("drawing", () => {
 });
 
 describe("changing", () => {
-  const two = () => {
-    const session = createSession();
-    session.use("rectangle");
-    session.drag([0, 0], [4, 3]);
-    session.use("rectangle");
-    session.drag([4, 0], [7, 3]);
-    return session;
-  };
-
   it("a shared corner moves in both rooms, all of the drag is one undo step", () => {
     const session = two();
     const before = session.design();
@@ -347,7 +350,7 @@ describe("changing", () => {
     const [x, z] = [(session.design().stairs[0]?.x ?? 0) + 3.64, 0.6];
     session.drag([x, z], [x + 1, z]);
     assert.strictEqual(session.design().stairs[0]?.length, 4.6);
-    assert.strictEqual(session.design().stairs[0]?.x, x - 3.64);
+    assert.strictEqual(session.design().stairs[0]?.x, 0.31);
     session.drag([x + 0.96, z], [0, z]);
     assert.ok(Math.abs((session.design().stairs[0]?.length ?? 0) - 14 * 0.15) < 1e-9);
   });
@@ -402,6 +405,56 @@ describe("changing", () => {
     const { design, roomId } = duplicateRoom(session.design(), session.ids, "room-1");
     assert.ok(roomId);
     assert.deepStrictEqual(validateDesign(design).findings, []);
+  });
+});
+
+describe("hints", () => {
+  const texts = (session: ReturnType<typeof createSession>, tool: ToolName) =>
+    hintsFor(tool, session.tool().progress(), session.selection()).map(
+      ({ button, press, text }) => `${button ?? press}: ${text}`,
+    );
+
+  it("railing: how to end it is said as soon as it can be ended", () => {
+    const session = two();
+    session.use("railing");
+    assert.match(texts(session, "railing").join(), /Click: where the railing starts.*tool-cancel: back to Select/);
+    session.click([1, 1]);
+    assert.doesNotMatch(texts(session, "railing").join(), /tool-finish/);
+    session.click([2, 1]);
+    assert.match(texts(session, "railing")[0] ?? "", /^tool-finish: end the railing/);
+    session.tool().finish();
+    assert.match(texts(session, "select").join(), /selected-delete: delete/);
+  });
+
+  it("room of any shape, rectangle, a drag", () => {
+    const session = two();
+    session.use("polygon");
+    session.click([9, 0], [9, 2]);
+    assert.match(texts(session, "polygon").join(), /at least 1 more/);
+    session.click([11, 2]);
+    assert.match(texts(session, "polygon")[0] ?? "", /^tool-finish: close the room/);
+    session.use("rectangle");
+    session.click([9, 0]);
+    assert.match(texts(session, "rectangle")[0] ?? "", /opposite corner/);
+    session.use("select");
+    session.tool().down({ x: 2, z: 1.5 });
+    session.tool().move({ x: 3, z: 1.5 });
+    assert.match(texts(session, "select").join(), /take it back/);
+  });
+
+  it("every tool and every kind of selection says something, with existing shortcuts", () => {
+    const kinds = ["room", "wall", "corner", "opening", "stairs", "railing"] as const;
+    const all = (Object.keys(TOOL_TITLES) as ToolName[]).flatMap((tool) =>
+      [0, 1, 2, 3].flatMap((placed) =>
+        [null, ...kinds].map((kind) => hintsFor(tool, { placed, dragging: false }, kind && ({ kind } as Selection))),
+      ),
+    );
+    for (const hints of all) {
+      assert.ok(hints.length > 0);
+      for (const { button, press } of hints) {
+        assert.ok(press !== undefined || keybindingOf(button ?? "") !== undefined, button);
+      }
+    }
   });
 });
 

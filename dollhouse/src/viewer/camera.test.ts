@@ -68,7 +68,7 @@ describe("changing the view", () => {
   it("the near side follows the finger", () => {
     const size = { width: 800, height: 600 };
     const near: Vec3 = [0, 1.5, 5];
-    const start = { azimuthDeg: 180, elevationDeg: 20, distance: 1, targetOffset: [0, 0, 0] };
+    const start: View = { azimuthDeg: 180, elevationDeg: 20, distance: 1, targetOffset: [0, 0, 0] };
     const before = project(cameraFor(start, null, 0, 4 / 3), near);
     const after = project(cameraFor(dragView(start, 50, 0, size), null, 0, 4 / 3), near);
     assert.ok(after.x > before.x);

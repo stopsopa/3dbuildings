@@ -17,14 +17,14 @@ const AMBIENT = 0.55;
 
 /** straight down would leave the camera without an "up" */
 export const RENDER_VIEWS = {
-  top: { azimuthDeg: 180, elevationDeg: 89.9, distance: 1 },
-  north: { azimuthDeg: 0, elevationDeg: 5, distance: 1 },
-  east: { azimuthDeg: 90, elevationDeg: 5, distance: 1 },
-  south: { azimuthDeg: 180, elevationDeg: 5, distance: 1 },
-  west: { azimuthDeg: 270, elevationDeg: 5, distance: 1 },
-  "corner-south-east": { azimuthDeg: 145, elevationDeg: 30, distance: 1 },
-  "corner-north-west": { azimuthDeg: 325, elevationDeg: 30, distance: 1 },
-} as const satisfies Record<string, View>;
+  top: { azimuthDeg: 180, elevationDeg: 89.9, distance: 1, targetOffset: [0, 0, 0] },
+  north: { azimuthDeg: 0, elevationDeg: 5, distance: 1, targetOffset: [0, 0, 0] },
+  east: { azimuthDeg: 90, elevationDeg: 5, distance: 1, targetOffset: [0, 0, 0] },
+  south: { azimuthDeg: 180, elevationDeg: 5, distance: 1, targetOffset: [0, 0, 0] },
+  west: { azimuthDeg: 270, elevationDeg: 5, distance: 1, targetOffset: [0, 0, 0] },
+  "corner-south-east": { azimuthDeg: 145, elevationDeg: 30, distance: 1, targetOffset: [0, 0, 0] },
+  "corner-north-west": { azimuthDeg: 325, elevationDeg: 30, distance: 1, targetOffset: [0, 0, 0] },
+} satisfies Record<string, View>;
 
 function rgbOf(hex: string): Vec3 {
   return [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16)) as Vec3;

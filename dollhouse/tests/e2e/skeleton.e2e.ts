@@ -179,12 +179,12 @@ test("tour-05: two rooms drawn with a real mouse, everything to try ticks", asyn
   await drag([0.65, 0.75], [0.51, 0.61]);
   await expect(page.getByTestId("rooms").locator("li")).toHaveCount(2);
   await done("back");
-  await expect(page.getByTestId("snap-hint")).toContainText("to switch snapping off");
+  await expect(page.getByTestId("snap-hint")).toContainText("no snapping");
   await page.keyboard.down("Alt");
   await expect(page.getByTestId("snap-hint")).toHaveText("Snapping is off");
   await drag([0.5, 0.6], [0.51, 0.61]);
   await page.keyboard.up("Alt");
-  await expect(page.getByTestId("snap-hint")).toContainText("to switch snapping off");
+  await expect(page.getByTestId("snap-hint")).toContainText("no snapping");
   await page.keyboard.press("ControlOrMeta+z");
   await page.keyboard.press("ControlOrMeta+z");
   await done("undo");
@@ -335,10 +335,15 @@ test("tour-07: stairs, railing, taking a floor off", async ({ page }, info) => {
   await page.getByTestId("stairs-type:U").check();
   await done("shape");
 
+  const heightBefore = (await plan.boundingBox())?.height;
   await plan.focus();
   await page.keyboard.press("Shift+B");
   await page.mouse.click(...(await inRoom("room-2", 0.3, 0.2)));
   await page.mouse.click(...(await inRoom("room-2", 0.3, 0.7)));
+  await expect(page.getByTestId("tool-hints")).toContainText("end the railing");
+  // other hints, the same place for the plan
+  expect((await plan.boundingBox())?.height).toBe(heightBefore);
+  await page.screenshot({ path: info.outputPath("hints.png") });
   await page.keyboard.press("Enter");
   await done("railing");
   await page.screenshot({ path: info.outputPath("stairs.png") });
