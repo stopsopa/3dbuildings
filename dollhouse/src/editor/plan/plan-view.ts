@@ -12,11 +12,13 @@ import type { StairsLayout } from "../../core/interior/stairs.ts";
 import type { PlannedWall } from "../../core/geometry/walls.ts";
 import { gapsOf, normalOf } from "../../core/roof/planes.ts";
 import type { PlacedRoof } from "../../core/roof/roofs.ts";
-import type { Design, Opening, Point, Vertex } from "../../core/schema/types.ts";
+import { houseMiddle, streetDriveway } from "../../core/site/place.ts";
+import type { Design, Fence, Opening, Point, Vertex } from "../../core/schema/types.ts";
 import { svg } from "../../ui/dom.ts";
 import type { Selection } from "../model/selection.ts";
 import { endsOf } from "../model/selection.ts";
 import { outlineOfSelected } from "../model/roof-tools.ts";
+import { DRIVEWAY } from "../model/site-tools.ts";
 import type { Snapped } from "../model/snap.ts";
 import type { Draft, Layer } from "../model/tools.ts";
 
@@ -282,6 +284,32 @@ export function createPlanView(
     ];
   }
 
+  /** of the chosen street: its corners can be taken, and how long its sides are is written on them */
+  function drawDriveway(design: Design, street: Fence | null | undefined, held: string | null): SVGElement[] {
+    const driveway = street ? streetDriveway(street, houseMiddle(design)) : null;
+    if (!driveway) {
+      return [];
+    }
+    const { corners } = driveway;
+    return [
+      svg("polygon", { class: "dh-held", points: list(corners) }),
+      ...corners.flatMap((from, index) => {
+        const to = corners[(index + 1) % corners.length] as Point;
+        return distance(from, to) > 0.3 ? [sideLabel(from, to)] : [];
+      }),
+      ...corners.map(({ x, z }, index) => {
+        const active = held === `${DRIVEWAY}-${index}`;
+        return svg("circle", {
+          class: `dh-corner${active ? " dh-active" : ""}`,
+          "data-testid": `plan-driveway:${index}`,
+          cx: x,
+          cy: z,
+          r: px(active ? 7 : 5),
+        });
+      }),
+    ];
+  }
+
   /** sides seen from above, each with an arrow the way water runs */
   function drawRoof({ id, planes, windows, chimneys }: PlacedRoof, selected: Selection | null): SVGElement {
     const sides = planes.flatMap((plane) => {
@@ -458,6 +486,7 @@ export function createPlanView(
         ];
       }),
       ...(patch ? drawHandles(patch.outline, grip?.part === "corner" ? grip.id : null) : []),
+      ...drawDriveway(design, fence, grip?.id ?? null),
       ...(fence?.path ?? []).map(({ id, x, z }) =>
         svg("circle", {
           class: `dh-corner${grip?.id === id ? " dh-active" : ""}`,

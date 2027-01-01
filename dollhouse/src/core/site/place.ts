@@ -22,7 +22,8 @@ import {
 import type { Region } from "../geometry/regions.ts";
 import { cutOut } from "../geometry/regions.ts";
 import { placing } from "../parts.ts";
-import { streetRings } from "./street.ts";
+import type { PlacedDriveway } from "./street.ts";
+import { drivewayOf, streetRings } from "./street.ts";
 import { byId } from "../schema/canonical.ts";
 import { finding } from "../schema/codes.ts";
 import type { Design, Fence, Finding, Ground, Point, Prop, Room } from "../schema/types.ts";
@@ -85,6 +86,15 @@ export const streetRuntime = (type: string): StreetRuntime | undefined => {
 export function streetCovers({ type, params, pluginVersion, path }: Fence, house: Point | null): PlacedFence["covers"] {
   const runtime = streetRuntime(type);
   return runtime ? streetRings(runtime, completeParams(runtime, params, pluginVersion), path, house) : [];
+}
+
+/** its driveway, to be shaped by hand. null = it has none */
+export function streetDriveway(
+  { type, params, pluginVersion, path }: Fence,
+  house: Point | null,
+): PlacedDriveway | null {
+  const runtime = streetRuntime(type);
+  return runtime ? drivewayOf(runtime, completeParams(runtime, params, pluginVersion), path, house) : null;
 }
 
 /** middle of the own house, seen from above. null = there is none yet */

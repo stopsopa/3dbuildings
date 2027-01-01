@@ -4,7 +4,7 @@
  *
  * It lies on top of the garden, lawns are not cut by it: where it fades the lawn is seen again, or nothing.
  */
-import type { StreetRuntime, StreetStrip } from "../../plugin-api/index.ts";
+import type { Driveway, StreetRuntime, StreetStrip } from "../../plugin-api/index.ts";
 import type { Params } from "../../plugin-api/index.ts";
 import { directionOf, distance, dot, nearestOnSegment, rightOf, subtract } from "../geometry/plane.ts";
 import type { Shape, Vec3 } from "../parts.ts";
@@ -14,6 +14,8 @@ import { GRID, snap } from "../tolerances.ts";
 
 /** pieces of one bend */
 const BEND = 10;
+/** of a driveway which ends at once on one side */
+const MIN_SIDE = 0.05;
 /** places of a fading end where its clearness is calculated */
 const FADE_STEPS = [0, 0.25, 0.5, 0.75, 1];
 
@@ -73,17 +75,37 @@ function stationAt(stations: readonly Station[], along: number): Station {
   return { point: between(a.point, b.point, share), side: between(a.side, b.side, share), along };
 }
 
-/** straight: does not follow the street but stands square to it, between these two places */
-type Piece = { strip: StreetStrip; start: number; end: number; straight?: [Station, Station] };
+/** the driveway where it really is */
+export type PlacedDriveway = {
+  way: Driveway;
+  /** metres along the street: of its middle, and of the place opposite the house */
+  middle: number;
+  opposite: number;
+  /** towards the house is to the right of the street */
+  right: boolean;
+  inner: number;
+  outer: number;
+  /** middle of its mouth at the outer edge of the pavement, direction of the street there, direction to the house */
+  mouth: Point;
+  along: Point;
+  towards: Point;
+  /** behind the pavement: at the street, at the end, at the end, at the street */
+  corners: [Point, Point, Point, Point];
+};
 
-/** pieces of every strip, with the driveway instead of pavement and kerb where it goes through them */
-function piecesOf(runtime: StreetRuntime, params: Params, stations: readonly Station[], house: Point | null): Piece[] {
-  const strips = runtime.profile(params);
+/** its end is never narrower than this */
+const LEAST_END = 0.5;
+
+function placeDriveway(
+  runtime: StreetRuntime,
+  params: Params,
+  stations: readonly Station[],
+  house: Point | null,
+): PlacedDriveway | null {
   const whole = stations.at(-1)?.along ?? 0;
   const way = house && runtime.driveway?.(params);
-  const all = (strip: StreetStrip) => ({ strip, start: 0, end: whole });
   if (!house || !way || way.width + 2 * GRID >= whole) {
-    return strips.map(all);
+    return null;
   }
   const nearest = stations
     .slice(1)
@@ -93,39 +115,109 @@ function piecesOf(runtime: StreetRuntime, params: Params, stations: readonly Sta
       return { point, along: from.along + at * (to.along - from.along), far: distance(point, house) };
     })
     .reduce((best, one) => (one.far < best.far ? one : best));
-  const { side } = stationAt(stations, nearest.along);
-  const right = dot(subtract(house, nearest.point), side) >= 0;
+  const right = dot(subtract(house, nearest.point), stationAt(stations, nearest.along).side) >= 0;
   const middle = Math.min(whole - way.width / 2 - GRID, Math.max(way.width / 2 + GRID, nearest.along + way.shift));
-  const [start, end] = [middle - way.width / 2, middle + way.width / 2];
-  const mine = ({ from, crossed }: StreetStrip) => crossed && (right ? from >= 0 : from < 0);
-  const lying = strips.filter(({ dash }) => !dash);
+  const lying = runtime.profile(params).filter(({ dash }) => !dash);
+  const still = lying.filter((strip) => !isCrossed(strip, right));
   // behind the road on that side, through everything which is crossed
-  const inner = right
-    ? Math.max(...lying.filter((strip) => !mine(strip)).map(({ to }) => to))
-    : Math.min(...lying.filter((strip) => !mine(strip)).map(({ from }) => from));
-  const outer = right ? Math.max(...lying.map(({ to }) => to)) : Math.min(...lying.map(({ from }) => from));
-  const far = outer + (right ? way.length : -way.length);
-  const drive = (a: number, b: number) => ({ from: Math.min(a, b), to: Math.max(a, b), top: way.top, slot: way.slot });
-  // in a bend strips far away from the street would fold over themselves
-  const { point, side: aside } = stationAt(stations, middle);
-  const out = directionOf({ x: 0, z: 0 }, aside);
+  const [inner, outer] = right
+    ? [Math.max(...still.map(({ to }) => to)), Math.max(...lying.map(({ to }) => to))]
+    : [Math.min(...still.map(({ from }) => from)), Math.min(...lying.map(({ from }) => from))];
+  const { point, side } = stationAt(stations, middle);
+  const out = directionOf({ x: 0, z: 0 }, side);
   const along = { x: out.z, z: -out.x };
-  const straight = [-1, 1].map((sign): Station => ({
-    point: { x: point.x + (along.x * sign * way.width) / 2, z: point.z + (along.z * sign * way.width) / 2 },
-    side: out,
-    along: middle + (sign * way.width) / 2,
-  })) as [Station, Station];
+  const towards = right ? out : { x: -out.x, z: -out.z };
+  const mouth = { x: point.x + out.x * outer, z: point.z + out.z * outer };
+  const at = (aside: number, deep: number): Point => ({
+    x: mouth.x + along.x * aside + towards.x * deep,
+    z: mouth.z + along.z * aside + towards.z * deep,
+  });
+  const half = way.width / 2;
+  const end = Math.max(LEAST_END, way.width + way.spread) / 2;
+  return {
+    way,
+    middle,
+    opposite: nearest.along,
+    right,
+    inner,
+    outer,
+    mouth,
+    along,
+    towards,
+    corners: [
+      at(-half, 0),
+      at(way.slant - end, way.length),
+      at(way.slant + end, Math.max(0, way.length + way.tilt)),
+      at(half, 0),
+    ],
+  };
+}
+
+const isCrossed = ({ from, crossed }: StreetStrip, right: boolean): boolean =>
+  crossed === true && (right ? from >= 0 : from < 0);
+
+/** for shaping it by hand */
+export function drivewayOf(
+  runtime: StreetRuntime,
+  params: Params,
+  path: readonly Point[],
+  house: Point | null,
+): PlacedDriveway | null {
+  const stations = stationsOf(path, halfOf(runtime.profile(params)));
+  return stations.length < 2 ? null : placeDriveway(runtime, params, stations, house);
+}
+
+/** own: does not follow the street but lies between these two sides. origin and directions for its texture */
+type Piece = {
+  strip: StreetStrip;
+  start: number;
+  end: number;
+  own?: { sides: [Station, Station]; place: PlacedDriveway };
+};
+
+/** pieces of every strip, with the driveway instead of pavement and kerb where it goes through them */
+function piecesOf(runtime: StreetRuntime, params: Params, stations: readonly Station[], house: Point | null): Piece[] {
+  const strips = runtime.profile(params);
+  const whole = stations.at(-1)?.along ?? 0;
+  const all = (strip: StreetStrip) => ({ strip, start: 0, end: whole });
+  const place = placeDriveway(runtime, params, stations, house);
+  if (!place) {
+    return strips.map(all);
+  }
+  const { way, middle, right, inner, outer, corners } = place;
+  const [start, end] = [middle - way.width / 2, middle + way.width / 2];
+  const look = { top: way.top, slot: way.slot };
+  // strips go from left to right: on the left side of the street from its end to the street
+  const sideOf = (near: Point, far: Point, along: number): Station => {
+    const deep = subtract(far, near);
+    const long = Math.hypot(deep.x, deep.z);
+    // both sides have some length, otherwise it would have no end
+    const by = (right ? 1 : -1) * (long < MIN_SIDE ? 0 : 1);
+    return {
+      point: near,
+      side:
+        by === 0
+          ? { x: place.towards.x * MIN_SIDE * (right ? 1 : -1), z: place.towards.z * MIN_SIDE * (right ? 1 : -1) }
+          : { x: deep.x * by, z: deep.z * by },
+      along,
+    };
+  };
+  const sides: [Station, Station] = [sideOf(corners[0], corners[1], start), sideOf(corners[3], corners[2], end)];
   return [
     ...strips.flatMap((strip) =>
-      mine(strip)
+      isCrossed(strip, right)
         ? [
             { strip, start: 0, end: start },
             { strip, start: end, end: whole },
           ]
         : [all(strip)],
     ),
-    ...(Math.abs(outer - inner) > GRID ? [{ strip: drive(inner, outer), start, end }] : []),
-    ...(way.length > GRID ? [{ strip: drive(outer, far), start, end, straight }] : []),
+    ...(Math.abs(outer - inner) > GRID
+      ? [{ strip: { from: Math.min(inner, outer), to: Math.max(inner, outer), ...look }, start, end }]
+      : []),
+    ...(Math.max(way.length, way.length + way.tilt) > MIN_SIDE
+      ? [{ strip: { from: right ? 0 : -1, to: right ? 1 : 0, ...look }, start, end, own: { sides, place } }]
+      : []),
   ];
 }
 
@@ -175,14 +267,14 @@ export function buildStreet(
     made.indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
   };
 
-  const body = ({ from, to, top, slot }: StreetStrip, start: number, end: number, straight?: Station[]) => {
+  const body = ({ from, to, top, slot }: StreetStrip, start: number, end: number, own?: Piece["own"]) => {
     const before = made.indices.length;
     const at = ({ point, side }: Station, offset: number, height: number): Vec3 => [
       snap(point.x + side.x * offset),
       height,
       snap(point.z + side.z * offset),
     ];
-    const line = straight ?? places(start, end);
+    const line = own?.sides ?? places(start, end);
     line.slice(1).forEach((next, index) => {
       const here = line[index] as Station;
       const [s, e] = [here.along, next.along];
@@ -199,8 +291,16 @@ export function buildStreet(
         [to, e],
         [from, e],
       ];
-      face([l1, r1, r2, l2], across, alongs);
-      face([r0, l0, l3, r3], across, alongs);
+      /** as it lies: the texture is not stretched by its shape */
+      const lying = (corners: Vec3[], usual: [number, number][]) =>
+        own
+          ? corners.map(([x, , z]): [number, number] => {
+              const from = subtract({ x, z }, own.place.mouth);
+              return [dot(from, own.place.towards), dot(from, own.place.along)];
+            })
+          : usual;
+      face([l1, r1, r2, l2], lying([l1, r1, r2, l2], across), alongs);
+      face([r0, l0, l3, r3], lying([r0, l0, l3, r3], across), alongs);
       const upright: [number, number][] = [
         [s, 0],
         [s, top],
@@ -226,14 +326,14 @@ export function buildStreet(
     made.groups.push({ slot, start: before, count: made.indices.length - before });
   };
 
-  for (const { strip, start: first, end, straight } of piecesOf(runtime, params, stations, house)) {
+  for (const { strip, start: first, end, own } of piecesOf(runtime, params, stations, house)) {
     const { dash } = strip;
     if (dash) {
       for (let start = dash.off / 2; start + dash.on < whole; start += dash.on + dash.off) {
         body(strip, start, start + dash.on);
       }
     } else {
-      body(strip, first, end, straight);
+      body(strip, first, end, own);
     }
   }
   // one run of each surface
@@ -267,8 +367,8 @@ export function streetRings(
   }
   return piecesOf(runtime, params, stations, house)
     .filter(({ strip }) => !strip.dash)
-    .map(({ strip: { from, to, top }, start, end, straight }) => {
-      const line = straight ?? [
+    .map(({ strip: { from, to, top }, start, end, own }) => {
+      const line = own?.sides ?? [
         stationAt(stations, start),
         ...stations.filter(({ along }) => along > start + GRID && along < end - GRID),
         stationAt(stations, end),

@@ -14,13 +14,22 @@ import {
 } from "../../core/geometry/plane.ts";
 import { isRectangle } from "../../core/roof/planes.ts";
 import type { Design, Fence, Point, Room, Vertex } from "../../core/schema/types.ts";
-import { propOutline, sizeOfProp, streetCovers, houseMiddle } from "../../core/site/place.ts";
+import {
+  houseMiddle,
+  propOutline,
+  sizeOfProp,
+  streetCovers,
+  streetDriveway,
+  streetRuntime,
+} from "../../core/site/place.ts";
+import type { PlacedDriveway } from "../../core/site/street.ts";
+import type { Params } from "../../plugin-api/index.ts";
 import { reshape } from "./roof-commands.ts";
 import type { Snapping } from "./roof-tools.ts";
 import { gripAt } from "./roof-tools.ts";
 import type { Selection } from "./selection.ts";
 import type { Draft, ToolName } from "./tools.ts";
-import { samePoint } from "../../core/tolerances.ts";
+import { samePoint, snap } from "../../core/tolerances.ts";
 import {
   addFence,
   addGround,
@@ -28,6 +37,7 @@ import {
   leanOn,
   moveFence,
   moveGround,
+  updateFence,
   updateGround,
   updateProp,
 } from "./site-commands.ts";
@@ -37,6 +47,8 @@ import { snapPoint, snapSideways, toGrid } from "./snap.ts";
 const LEVEL = "site";
 export const HOSE = "hose.garden";
 export const STREET = "street.road";
+/** id of what is held of a street: all of its driveway, or with a number one of its corners */
+export const DRIVEWAY = "driveway";
 const named = (id: string, footprint: readonly Point[]): Room => ({
   id,
   level: LEVEL,
@@ -92,6 +104,12 @@ export function pickSite(design: Design, pointer: Point, reach: number, selected
   if (held && point) {
     return { kind: "fence", roomId: null, fenceId: held.id, grip: { part: "corner", id: point.id } };
   }
+  const driveway = held ? streetDriveway(held, houseMiddle(design)) : null;
+  // those at its end first: of a very short one they lie on those at the street
+  const handle = driveway && [1, 2, 0, 3].find((index) => distance(driveway.corners[index] as Point, pointer) <= reach);
+  if (held && typeof handle === "number") {
+    return { kind: "fence", roomId: null, fenceId: held.id, grip: { part: "edge", id: `${DRIVEWAY}-${handle}` } };
+  }
   const grip = patch ? gripAt(patch.outline, pointer, reach) : null;
   if (patch && grip) {
     return { kind: "ground", roomId: null, groundId: patch.id, grip };
@@ -103,6 +121,9 @@ export function pickSite(design: Design, pointer: Point, reach: number, selected
     );
   if (prop) {
     return { kind: "prop", roomId: null, propId: prop.id };
+  }
+  if (held && driveway && isOnDriveway(driveway, pointer)) {
+    return { kind: "fence", roomId: null, fenceId: held.id, grip: { part: "edge", id: DRIVEWAY } };
   }
   const fence = fences.find((candidate) =>
     sectionsOf(candidate).some(([from, to]) => distance(nearestOnSegment(pointer, from, to).point, pointer) <= reach),
@@ -120,6 +141,85 @@ export function pickSite(design: Design, pointer: Point, reach: number, selected
     .filter(({ outline }) => isInside(pointer, outline))
     .sort((a, b) => outlineArea(a.outline) - outlineArea(b.outline))[0];
   return under ? { kind: "ground", roomId: null, groundId: under.id } : null;
+}
+
+function isOnDriveway({ corners, towards, inner, outer }: PlacedDriveway, pointer: Point): boolean {
+  const deep = Math.abs(outer - inner);
+  const back = ({ x, z }: Point): Point => ({ x: x - towards.x * deep, z: z - towards.z * deep });
+  const [a, , , d] = corners;
+  return isInside(pointer, corners) || isInside(pointer, [back(a), a, d, back(d)]);
+}
+
+type Side = { near: number; far: number; length: number };
+/** what its form allows, metres */
+const LIMITS = { width: [1.5, 14], end: [0.5, 28], length: [0, 40] } as const;
+
+/** the street goes on without it */
+export function removeDriveway(design: Design, fenceId: string): Design {
+  const fence = design.site.fences.find(({ id }) => id === fenceId);
+  const gone = fence && streetRuntime(fence.type)?.shaped?.(null);
+  return fence && gone ? updateFence(design, fenceId, { params: { ...fence.params, ...gone } as Params }) : design;
+}
+
+/** grip: one of its corners, or all of it. A corner takes its side along, and keeps it as long as the other: alone = not */
+function dragDriveway(design: Design, fence: Fence, grip: string, by: Point, options: Snapping): Design {
+  const runtime = streetRuntime(fence.type);
+  const place = streetDriveway(fence, houseMiddle(design));
+  if (!runtime?.shaped || !place) {
+    return design;
+  }
+  const { way } = place;
+  const round = (value: number) => (options.grid && !options.free ? toGrid(value) : value);
+  const within = (value: number, [low, high]: readonly [number, number]) => Math.min(high, Math.max(low, value));
+  const [aside, deeper] = [dot(by, place.along), dot(by, place.towards)];
+  const corner = Number(grip.slice(DRIVEWAY.length + 1));
+  const half = Math.max(LIMITS.end[0], way.width + way.spread) / 2;
+  // two sides, each from the street to its end: places along the street, and how long it is
+  const sides = [
+    { near: -way.width / 2, far: way.slant - half, length: way.length },
+    { near: way.width / 2, far: way.slant + half, length: Math.max(0, way.length + way.tilt) },
+  ] as [Side, Side];
+  const [first, second] = sides;
+  if (grip === DRIVEWAY) {
+    const moved = round(aside);
+    for (const side of sides) {
+      side.near += moved;
+      side.far += moved;
+    }
+  } else {
+    const isFirst = corner < 2;
+    const [side, other] = isFirst ? [first, second] : [second, first];
+    const sign = isFirst ? -1 : 1;
+    const atEnd = corner === 1 || corner === 2;
+    const wide = (from: number, to: number, limits: readonly [number, number]) =>
+      to + sign * within(sign * (from - to), limits);
+    const before = side.near;
+    if (!atEnd || !options.alone) {
+      side.near = wide(round(side.near + aside), other.near, LIMITS.width);
+    }
+    if (atEnd && options.alone) {
+      side.far = wide(round(side.far + aside), other.far, LIMITS.end);
+    } else if (!options.alone) {
+      side.far = wide(side.far + side.near - before, other.far, LIMITS.end);
+    }
+    if (atEnd) {
+      const was = side.length;
+      side.length = within(round(was + deeper), LIMITS.length);
+      other.length = options.alone ? other.length : within(other.length + side.length - was, LIMITS.length);
+    }
+  }
+  const middle = (first.near + second.near) / 2;
+  const width = second.near - first.near;
+  const shape = {
+    width,
+    length: first.length,
+    shift: place.middle - place.opposite + middle,
+    spread: second.far - first.far - width,
+    slant: (first.far + second.far) / 2 - middle,
+    tilt: second.length - first.length,
+  };
+  const exact = Object.fromEntries(Object.entries(shape).map(([name, value]) => [name, snap(value)])) as typeof shape;
+  return updateFence(design, fence.id, { params: { ...fence.params, ...runtime.shaped(exact) } as Params });
 }
 
 type Dragged = { design: Design; snapped: Snapped | null };
@@ -147,6 +247,9 @@ export function dragSite(design: Design, selection: Selection, from: Point, to: 
     const fence = design.site.fences.find(({ id }) => id === selection.fenceId);
     if (!fence) {
       return { design, snapped: null };
+    }
+    if (selection.grip?.id.startsWith(DRIVEWAY)) {
+      return { design: dragDriveway(design, fence, selection.grip.id, by, options), snapped: null };
     }
     const held = fence.path.find(({ id }) => id === selection.grip?.id);
     const lead = held ?? nearestTo(fence.path, from);

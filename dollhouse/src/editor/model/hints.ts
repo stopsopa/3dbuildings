@@ -3,6 +3,7 @@
  * selected. Pure, so every state is checked by a test.
  */
 import type { Selection } from "./selection.ts";
+import { DRIVEWAY } from "./site-tools.ts";
 import type { Layer, ToolName } from "./tools.ts";
 
 export type Hint = {
@@ -178,8 +179,20 @@ export function hintsFor(
       if (dragging) {
         return [
           { press: "Release", text: "put it here" },
-          ...(selection?.kind === "corner" ? [{ press: "Shift", text: "only this corner" }] : []),
+          ...(selection?.kind === "corner" ||
+          (selection?.kind === "fence" && selection.grip?.id.startsWith(`${DRIVEWAY}-`))
+            ? [{ press: "Shift", text: "only this corner" }]
+            : []),
           { button: "tool-cancel", text: "take it back" },
+        ];
+      }
+      if (selection?.kind === "fence" && selection.grip?.id.startsWith(DRIVEWAY)) {
+        const corner = selection.grip.id !== DRIVEWAY;
+        return [
+          { press: "Drag", text: corner ? "width and length of the driveway" : "move the driveway along the street" },
+          ...(corner ? [{ press: "Shift + drag", text: "only this corner" }] : []),
+          { button: "selected-delete", text: "remove the driveway" },
+          { button: "tool-cancel", text: "unselect" },
         ];
       }
       if ((selection?.kind === "fence" || selection?.kind === "ground") && selection.grip?.part === "corner") {

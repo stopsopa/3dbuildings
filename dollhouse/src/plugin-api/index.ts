@@ -134,13 +134,27 @@ export type StreetStrip = {
   /** pavement, kerb: a driveway goes through it */
   crossed?: true;
 };
-/** way from the road towards the house, on the side where the house is. shift: metres along the street */
-export type Driveway = { width: number; length: number; shift: number; top: number; slot: SlotName };
+/**
+ * Way from the road towards the house, on the side where the house is. All in metres.
+ * width: at the street. shift: along the street, 0 = opposite the house. spread: how much wider it is at its end.
+ * slant: how far its end is moved along the street. tilt: how much longer its side further along the street is
+ */
+export type DrivewayShape = {
+  width: number;
+  length: number;
+  shift: number;
+  spread: number;
+  slant: number;
+  tilt: number;
+};
+export type Driveway = DrivewayShape & { top: number; slot: SlotName };
 /** street along a line drawn by the user. Both ends fade away */
 export type StreetRuntime<P extends Params = Params> = Base<P> & {
   kind: "street";
   profile: (params: P) => StreetStrip[];
   driveway?: (params: P) => Driveway | null;
+  /** the other way round: shaped by hand on the plan. null = taken away */
+  shaped?: (shape: DrivewayShape | null) => Params;
   /** metres */
   fade: (params: P) => number;
 };

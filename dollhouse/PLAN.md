@@ -701,8 +701,7 @@ Checked by tests: every rule has a fixture in `tests/fixtures/invalid/` with exp
   limits: { zoom: {min, max}, elevationDeg: {min, max}, pan: bool },
   responsive: { fit: "contain"|"cover", padding, breakpoints: [{ maxWidth, overrides: {…partial config} }] },
   motion: { damping,
-            autoRotate: { enabled, delaySec, speedDegPerSec, direction: "cw"|"ccw",
-                          onInteraction: "pause"|"stop", resumeAfterSec } },
+            autoRotate: { enabled, delaySec, speedDegPerSec, direction: "cw"|"ccw" } },
   lighting: { sun: { mode: "fixed"|"timeOfDay"|"animated",
                      azimuthDeg, elevationDeg,                 // mode fixed
                      hour, season,                             // mode timeOfDay (and start of animated)
@@ -713,6 +712,7 @@ Checked by tests: every rule has a fixture in `tests/fixtures/invalid/` with exp
               sky: "auto"|color, nightGlow: bool,
               glass: { mode: "shine"|"simple"|"opaque", reflectivity, glint, tint, opacity } },
   ghost: { mode: "fade"|"flat"|"solid"|"off", fadeDistance, opacity, desaturate },
+  things: { play: bool },                                      // balls, hose, bicycles, trees in the viewer
   interior: { peel: { start, control: "stepper"|"none", animate: bool }, showWhenClosed: bool },
   icons: { scale, occlusion: hide|dim|always }, quality: { tier: "auto"|"low"|"medium"|"high", adaptive: { enabled, floor }, maxPixelRatio, maxFps, antialias, transparency: "sorted"|"dither" } }
 ```
@@ -750,7 +750,7 @@ Consequences: project `config.json` is sparse — stores only fields admin actua
 - `delaySec` — wait after load before spin starts (user first sees the chosen start view standing still).
 - `speedDegPerSec` — constant speed (6 = full turn per minute); `direction` `cw`/`ccw` seen from above.
 - Starts and stops with short ease (no jerk). Camera orbits the house, house itself does not turn → shadows and sun stay physically correct.
-- `onInteraction`: `pause` = stop while user drags/zooms, resume after `resumeAfterSec` of no input from wherever user left the camera; `stop` = first touch ends spinning for good.
+- Any activity over the viewer (also only moving the mouse) stops it at once. When it ends the same `delaySec` is waited again, then the camera goes slowly back to the start view and spins from there (decision of the user, `viewer/spin.ts`).
 - Always paused when viewer is off screen or tab hidden (no wasted battery); disabled when OS asks for reduced motion (`prefers-reduced-motion`), unless host overrides.
 
 **Lighting** — one sun + sky/ambient derived from it. Three sun modes, each a superset of previous, so complexity is opt-in:
@@ -917,6 +917,7 @@ export default defineEditor(runtime, {
 - **Viewer bundle imports runtime files only** → forms, labels, help texts, schemas of plugins never reach public page.
 - **One result shape everywhere — plain parts, not three.js objects.** `build()` returns *scene-description parts*: positions, indices, UVs, slot name, optional list of instances (position/rotation/scale/colour per copy). Builders compose them with small helpers from `core/parts.ts` (`box()`, `extrude()`, `lathe()`, `instances()`); they never import three.js. Same shape is returned by theme element builders and decorators, and produced by the core for walls and roofs → scene reports, invariants, software renderer, merging and instancing handle exactly one kind of thing. three.js objects are created in one place only: stage 2.
 - **Doors and windows open** (decision of the user): an opening returns what stands still from `build()` and what turns from `leaves()` (shapes, hinge, degrees). A click in the house opens and closes it; `openings.click: false` in the config switches it off. A prop may have `hanging()` pieces: pushed with a click they rock and calm down, each on its own (swing).
+- **Playing in the garden** (decision of the user, viewer only, never saved, `things.play: false` switches it off): a prop says what it `plays`: `rolls` (ball: kicked with a click, carried and thrown with the mouse), `falls` (bicycle, motorcycle: pushed over, next click puts it up), `bends` (tree: shaken or bent, loses leaves which vanish from the ground). A hose is grabbed anywhere and tossed. Simulation in `viewer/play.ts`, in equal steps, runs only while something moves. Doors of cars are nodes of the model with `extras.leaf` (hinge, degrees).
 - **Builders are synchronous and pure.** Only a `model` needs waiting: stage 1 emits a *model reference* (plugin id, params, footprint box) and stage 2 loads the GLB — viewer shows a plain box of the plugin's size until it arrives, then swaps → house appears at once, models pop in.
 - **Models are readable without a browser**: `tools/glb.ts` is a minimal GLB reader for node (geometry, part and material names, triangle counts — no textures, no GPU). It turns a model into the same parts, so model props appear in scene reports, budgets and software-rendered pictures like everything else.
 - **Versioning**: design stores `pluginVersion` next to `pluginId`. Loading older params → `migrate()` runs first. Changing a plugin's params without bumping `version` + writing `migrate` is caught by tests (below).
@@ -1282,7 +1283,7 @@ Everything a host page can use, in one place (details in the sections named):
 | levels | `getPeel()`, `setPeel(step)` | take roof and levels off |
 | config | `setConfig(partial)`, `getConfig()` | last config layer |
 | quality | `getQuality()` | current tier, adaptive row, reason |
-| DOM events | `dollhouse:event`, `dollhouse:peel`, `dollhouse:opening` (`{id, open}`, a door or window was clicked), `dollhouse:poked` (`{id, piece}`, a seat of a swing was pushed), `dollhouse:quality`, `dollhouse:warning`, `dollhouse:error` | bubble from the element; `detail` carries `{code, …}` |
+| DOM events | `dollhouse:event`, `dollhouse:peel`, `dollhouse:opening` (`{id, open, piece?}`, a door or window was clicked, piece = one door of a car), `dollhouse:poked` (`{id, piece}`, a swing, ball, hose, bicycle or tree was clicked), `dollhouse:quality`, `dollhouse:warning`, `dollhouse:error` | bubble from the element; `detail` carries `{code, …}` |
 
 Editor and tuner add: `dollhouse:saved`, `dollhouse:dirty`, `dollhouse:project-created`, `dollhouse:open-tuner`, `dollhouse:retune-suggested`. Anything not in this table is internal and may change. A test compares this table with the actual exports and element methods.
 

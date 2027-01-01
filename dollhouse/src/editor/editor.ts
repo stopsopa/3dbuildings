@@ -44,7 +44,7 @@ import type { CreateBackend } from "../viewer/render-backend.ts";
 import type { HouseTool, Spot } from "../viewer/viewer.ts";
 import { createDollhouseViewer } from "../viewer/viewer.ts";
 import { GROUND_TOP } from "../core/site/place.ts";
-import { dragSite, pickSite, selectionOf, withDraft } from "./model/site-tools.ts";
+import { DRIVEWAY, dragSite, pickSite, removeDriveway, selectionOf, withDraft } from "./model/site-tools.ts";
 import type { CodeEditor, CreateCodeEditor } from "./code-editor.ts";
 import { createAceCodeEditor } from "./code-editor.ts";
 import { EDITOR_HELP } from "./help.ts";
@@ -353,12 +353,14 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       // said only where it does something
       const onCorner =
         selection?.kind === "corner" ||
-        (selection !== null && "grip" in selection && selection.grip?.part === "corner" && selection.kind !== "fence");
+        (selection !== null &&
+          "grip" in selection &&
+          (selection.kind === "fence"
+            ? selection.grip?.id.startsWith(`${DRIVEWAY}-`)
+            : selection.grip?.part === "corner"));
       hint.textContent = [
         free ? "Snapping is off" : `Hold ${FREE_LABEL} = no snapping`,
-        ...(onCorner
-          ? [alone ? "Only this corner moves" : `Hold ${ALONE_KEY} = move this corner alone, angles change`]
-          : []),
+        ...(onCorner ? [alone ? "Only this corner moves" : `Hold ${ALONE_KEY} = only this corner`] : []),
       ].join("  ·  ");
       drawRooms();
       drawFindings();
@@ -938,6 +940,11 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
             );
           } else if (chosen?.kind === "ground" || chosen?.kind === "fence" || chosen?.kind === "prop") {
             const goneId = siteIdOf(chosen);
+            if (chosen.kind === "fence" && chosen.grip?.id.startsWith(DRIVEWAY)) {
+              apply(removeDriveway(undo.current(), goneId));
+              select(withoutGrip(chosen));
+              return;
+            }
             const held = "grip" in chosen && chosen.grip?.part === "corner" ? chosen.grip.id : null;
             const without = held ? removePoint(undo.current(), goneId, held) : undo.current();
             if (without !== undo.current()) {

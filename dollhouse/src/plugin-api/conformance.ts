@@ -194,7 +194,8 @@ function streetComplaints(runtime: StreetRuntime, params: Params): string[] {
   ];
   const built = buildStreet(runtime, params, path, { x: 20, z: 20 });
   // a driveway may go far to either side
-  const aside = half + 1 + (runtime.driveway?.(params)?.length ?? 0);
+  const way = runtime.driveway?.(params);
+  const aside = half + 1 + (way ? way.length + Math.abs(way.slant) + Math.abs(way.spread) + Math.abs(way.tilt) : 0);
   const around: Limits[number] = [-aside, 40 + aside];
   return [
     ...(runtime.fade(params) > 0 ? [] : ["does not fade"]),

@@ -20,7 +20,9 @@ import {
   previewProp,
   turnProp,
 } from "./site-commands.ts";
-import { dragSite, pickSite, snapSite } from "./site-tools.ts";
+import { buildScene } from "../../core/build.ts";
+import { houseMiddle, streetDriveway } from "../../core/site/place.ts";
+import { dragSite, pickSite, removeDriveway, snapSite, STREET } from "./site-tools.ts";
 
 const ids = createSequentialIds();
 const box = (x: number, z: number, width: number, depth: number): Point[] => [
@@ -42,6 +44,82 @@ const drive = made(addGround(lawn.design, ids, box(8, 2, 3, 8)));
 const fence = made(addFence(drive.design, ids, [at(-5, 10), at(-5, -5), at(15, -5)], false));
 const car = addProp(fence.design, ids, { type: "prop.car", x: 9.5, z: 6, rotationDeg: 0 });
 const garden: Design = car.design;
+
+describe("driveway of a street", () => {
+  const street = made(addFence(house, ids, [at(-20, 12), at(26, 12)], false, STREET));
+  const selected = { kind: "fence", roomId: null, fenceId: street.fenceId } as const;
+  const cornersOf = (design: Design) => {
+    const line = design.site.fences.find(({ id }) => id === street.fenceId);
+    const place = line ? streetDriveway(line, houseMiddle(design)) : null;
+    return place?.corners.map(({ x, z }) => [x, z].map((value) => Math.round(value * 100) / 100)) ?? null;
+  };
+  const drag = (from: Point, to: Point, alone = false, design: Design = street.design) => {
+    const held = pickSite(design, from, 0.3, selected);
+    assert.ok(held?.kind === "fence" && held.grip?.part === "edge");
+    return dragSite(design, held, from, to, { ...options, alone }).design;
+  };
+
+  it("lies opposite the house", () => {
+    assert.deepStrictEqual(cornersOf(street.design), [
+      [1.4, 7.75],
+      [1.4, 3.75],
+      [4.6, 3.75],
+      [4.6, 7.75],
+    ]);
+  });
+
+  it("a corner makes it wider and longer, the other side stays, it keeps its right angles", () => {
+    assert.deepStrictEqual(cornersOf(drag(at(4.6, 3.75), at(6.63, 2.73))), [
+      [1.4, 7.75],
+      [1.4, 2.75],
+      [6.6, 2.75],
+      [6.6, 7.75],
+    ]);
+    // at the street: only wider
+    assert.deepStrictEqual(cornersOf(drag(at(1.4, 7.75), at(0.4, 5))), [
+      [0.4, 7.75],
+      [0.4, 3.75],
+      [4.6, 3.75],
+      [4.6, 7.75],
+    ]);
+  });
+
+  it("with the modifier a corner moves alone: any shape with four corners, and it is built so", () => {
+    const first = drag(at(4.6, 3.75), at(7.6, 2.75), true);
+    const shaped = drag(at(1.4, 7.75), at(0.4, 7.75), true, first);
+    const corners = [
+      [0.4, 7.75],
+      [1.4, 3.75],
+      [7.6, 2.75],
+      [4.6, 7.75],
+    ];
+    assert.deepStrictEqual(cornersOf(shaped), corners);
+    assert.deepStrictEqual(validateDesign(shaped).findings, []);
+    const { positions } = buildScene(shaped).parts.find(({ entityId }) => entityId === street.fenceId) ?? {
+      positions: [],
+    };
+    const places = new Set(
+      Array.from({ length: positions.length / 3 }, (_, index) =>
+        [positions[index * 3] as number, positions[index * 3 + 2] as number]
+          .map((v) => Math.round(v * 100) / 100)
+          .join(),
+      ),
+    );
+    corners.forEach((corner) => assert.ok(places.has(corner.join()), corner.join()));
+  });
+
+  it("all of it moves along the street, never too narrow, and can be taken away", () => {
+    assert.deepStrictEqual(
+      cornersOf(drag(at(3, 5), at(5, 2)))?.map(([x]) => x),
+      [3.4, 3.4, 6.6, 6.6],
+    );
+    assert.deepStrictEqual(
+      cornersOf(drag(at(4.6, 7.75), at(-9, 7.75)))?.map(([x]) => x),
+      [1.4, 1.4, 2.9, 2.9],
+    );
+    assert.strictEqual(cornersOf(removeDriveway(street.design, street.fenceId)), null);
+  });
+});
 
 describe("garden commands", () => {
   it("first patch is a lawn, one on it a drive, both turned the right way", () => {

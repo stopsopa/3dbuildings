@@ -843,11 +843,18 @@ function createSelectTool(context: ToolContext): Tool {
     }
     const [start, end] = endsOf(room, selection.edgeId) as [Point, Point];
     if (selection.kind === "corner") {
-      const target = snapTo(context, { x: start.x + by.x, z: start.z + by.z }, [start], design);
-      const shift = subtract(target, start);
-      return context.alone()
-        ? moveCorners(design, room.level, [start], shift)
-        : moveCornerKeepingAngles(design, room.level, start, shift);
+      const wanted = { x: start.x + by.x, z: start.z + by.z };
+      const target = snapTo(context, wanted, [start], design);
+      const movedTo = (point: Point): Design => {
+        const shift = subtract(point, start);
+        return context.alone()
+          ? moveCorners(design, room.level, [start], shift)
+          : moveCornerKeepingAngles(design, room.level, start, shift);
+      };
+      const next = movedTo(target);
+      // it clicked to a wall on the other side, where the room would have no width: as near as the grid allows
+      const step = context.grid() && !context.free() ? toGrid : (value: number) => value;
+      return next === design && !samePoint(target, start) ? movedTo({ x: step(wanted.x), z: step(wanted.z) }) : next;
     }
     const sideways = rightOf(directionOf(start, end));
     const offsets = design.rooms
@@ -896,7 +903,9 @@ function createSelectTool(context: ToolContext): Tool {
         const onPoint = held !== null && "grip" in held && held.grip?.part === "corner";
         // in the middle of a patch nobody means its edge
         const onSide = found?.kind === "fence" || (held !== null && "grip" in held && held.grip?.part === "edge");
-        const added = id && onSide && !onPoint ? addPointAt(context.design(), context.ids, id, pointer) : null;
+        const onDriveway = held?.kind === "fence" && held.grip?.part === "edge";
+        const added =
+          id && onSide && !onPoint && !onDriveway ? addPointAt(context.design(), context.ids, id, pointer) : null;
         if (added && found) {
           context.apply(added.design);
           context.select({ ...found, grip: { part: "corner", id: added.pointId } } as Selection);

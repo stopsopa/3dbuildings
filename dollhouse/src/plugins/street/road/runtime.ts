@@ -19,12 +19,35 @@ export default defineStreet({
     drivewayWidth: 3.2,
     drivewayLength: 4,
     drivewayShift: 0,
+    drivewaySpread: 0,
+    drivewaySlant: 0,
+    drivewayTilt: 0,
   },
   fade: ({ fade }) => fade,
-  driveway: ({ driveway, drivewayWidth, drivewayLength, drivewayShift }) =>
-    driveway
-      ? { width: drivewayWidth, length: drivewayLength, shift: drivewayShift, top: 0.065, slot: "street.driveway" }
+  driveway: (params) =>
+    params.driveway
+      ? {
+          width: params.drivewayWidth,
+          length: params.drivewayLength,
+          shift: params.drivewayShift,
+          spread: params.drivewaySpread,
+          slant: params.drivewaySlant,
+          tilt: params.drivewayTilt,
+          top: 0.065,
+          slot: "street.driveway",
+        }
       : null,
+  shaped: (shape) =>
+    shape
+      ? {
+          drivewayWidth: shape.width,
+          drivewayLength: shape.length,
+          drivewayShift: shape.shift,
+          drivewaySpread: shape.spread,
+          drivewaySlant: shape.slant,
+          drivewayTilt: shape.tilt,
+        }
+      : { driveway: false },
   profile({ pavement, roadWidth, pavementWidth, line }): StreetStrip[] {
     const edge = roadWidth / 2;
     const kerb = edge + KERB.width;

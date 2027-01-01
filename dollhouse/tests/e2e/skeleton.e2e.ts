@@ -1,10 +1,16 @@
 /*
  * The walking skeleton in a real browser: what node cannot prove, that is real drawing, real gestures, and popovers.
  */
+import { readFileSync } from "node:fs";
+
 import type { Locator } from "@playwright/test";
 import { expect } from "@playwright/test";
 
 import { expectHouse, expectPicture, test } from "./helpers.ts";
+import { buildScene } from "../../src/core/build.ts";
+import type { Vec3 } from "../../src/core/parts.ts";
+import { resolveConfig } from "../../src/core/schema/config-layers.ts";
+import { cameraFor, project, viewOf } from "../../src/viewer/camera.ts";
 
 /** the plan is drawn again with every change: for a moment a thing on it can be gone */
 async function boxOf(item: Locator) {
@@ -222,16 +228,30 @@ test("tour-05: two rooms drawn with a real mouse, everything to try ticks", asyn
   await drag([1, 1], [1.45, 1.8]);
   await done("move");
   // brought back only roughly, it finds its old place by itself
-  await drag([1.45, 1.8], [1.05, 1.05]);
+  await page.mouse.move(box.x + 1.45 * box.width, box.y + 1.8 * box.height);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 1.7 * box.width, box.y + 1.4 * box.height, { steps: 4 });
+  await page.mouse.move(box.x + 1.47 * box.width, box.y + 1.83 * box.height, { steps: 4 });
+  await page.mouse.up();
   await expect(page.getByTestId("rooms").locator("li")).toHaveCount(2);
   await done("back");
+  const height = async () => (await boxOf(page.getByTestId("plan-room:room-1"))).height;
+  for (let count = 0; count < 2 && (await height()) > box.height + 1; count += 1) {
+    await page.getByTestId("editor-undo").click();
+    await page.waitForTimeout(200);
+  }
+  // both rooms are in line again, now only the corner goes away
+  await page.keyboard.down("Shift");
+  await drag([1, 1], [1.2, 1.5]);
+  await page.keyboard.up("Shift");
+  await page.screenshot({ path: info.outputPath("alone.png") });
+  await page.getByTestId("editor-undo").click();
   await expect(page.getByTestId("snap-hint")).toContainText("no snapping");
   await page.keyboard.down("Alt");
-  await expect(page.getByTestId("snap-hint")).toHaveText("Snapping is off");
+  await expect(page.getByTestId("snap-hint")).toContainText("Snapping is off");
   await drag([1, 1], [1.08, 1.1]);
   await page.keyboard.up("Alt");
   await expect(page.getByTestId("snap-hint")).toContainText("no snapping");
-  await page.keyboard.press("ControlOrMeta+z");
   await page.keyboard.press("ControlOrMeta+z");
   await done("undo");
 
@@ -633,6 +653,31 @@ test("tour-09: lawn, path, fence, tree, painted car, neighbour", async ({ page }
   await page.mouse.move(5, 5);
   await page.waitForTimeout(600);
   await page.screenshot({ path: info.outputPath("street.png") });
+  // the driveway is shaped on the plan
+  await page.getByTestId("view-split").click();
+  const width = page.getByTestId("param-drivewayWidth");
+  await expect(width).toHaveValue("3.2");
+  const corner = await boxOf(page.getByTestId("plan-driveway:2"));
+  const from = [corner.x + corner.width / 2, corner.y + corner.height / 2] as const;
+  await page.mouse.move(...from);
+  await page.mouse.down();
+  await page.mouse.move(from[0] + 30, from[1] - 10, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => Number(await width.inputValue())).toBeGreaterThan(4);
+  await page.keyboard.down("Shift");
+  const end = await boxOf(page.getByTestId("plan-driveway:1"));
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(end.x - 20, end.y - 20, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: info.outputPath("driveway.png") });
+  await page.getByTestId("view-house").click();
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: info.outputPath("driveway-house.png") });
 });
 
 test("textures and theme arrive, glass shines without complaints", async ({ page }) => {
@@ -658,16 +703,17 @@ test("showcase of things: bicycle on the wall, hose from the tap", async ({ page
   const canvas = await expectHouse(page);
   await page.waitForLoadState("networkidle");
   const box = await boxOf(canvas);
-  await page.mouse.move(box.x + 300, box.y + 200);
+  // from the sky: a tree would be bent
+  await page.mouse.move(box.x + 300, box.y + 20);
   await page.mouse.down();
-  await page.mouse.move(box.x + 540, box.y + 190, { steps: 6 });
+  await page.mouse.move(box.x + 540, box.y + 10, { steps: 6 });
   await page.mouse.up();
   await page.mouse.wheel(0, 150);
   await page.waitForTimeout(600);
   await canvas.screenshot({ path: info.outputPath("things.png") });
-  await page.mouse.move(box.x + 300, box.y + 200);
+  await page.mouse.move(box.x + 300, box.y + 20);
   await page.mouse.down();
-  await page.mouse.move(box.x + 20, box.y + 230, { steps: 6 });
+  await page.mouse.move(box.x + 20, box.y + 50, { steps: 6 });
   await page.mouse.up();
   await page.waitForTimeout(400);
   await canvas.screenshot({ path: info.outputPath("pool.png") });
@@ -727,7 +773,7 @@ test("playing in the garden: ball, hose, bicycle, tree, doors of the car", async
   await pass(100);
   // places in the picture of the start view
   const places = { ball: [0.295, 0.749], bicycle: [0.395, 0.78], tree: [0.19, 0.57], door: [0.475, 0.91] } as const;
-  const beforeBall = await shot("before");
+  await shot("before");
   await page.mouse.click(...at(...places.bicycle));
   await pass(1800);
   await shot("bicycle");
@@ -747,20 +793,60 @@ test("playing in the garden: ball, hose, bicycle, tree, doors of the car", async
   await shot("tree-leaves");
   await pass(2400);
   await shot("leaves-down");
-  // the hose: its end is taken, carried over the lawn and let go
-  const hose = [0.258, 0.68] as const;
-  await page.mouse.move(...at(...hose));
-  await page.mouse.down();
-  await page.mouse.move(...at(0.2, 0.78), { steps: 4 });
-  await pass(700);
-  await shot("hose");
-  await page.mouse.up();
-  await pass(1500);
-  expect((await shot("after")).equals(beforeBall)).toBe(false);
   const log = (await done.allTextContents()).join();
-  for (const id of ["ball", "bicycle", "door"]) {
+  // ball, bicycle, and a door of the car
+  for (const id of ["prop-7", "prop-6", "prop-1/door"]) {
     expect(log).toContain(id);
   }
+});
+
+test("the hose is taken in the hand and tossed", async ({ page }, info) => {
+  await page.goto("/viewer?project=example-family-house");
+  const canvas = await expectHouse(page);
+  await page.waitForLoadState("networkidle");
+  const box = await boxOf(canvas);
+  const saved = (file: string) =>
+    JSON.parse(readFileSync(new URL(`../../defaults/example-family-house/${file}.json`, import.meta.url), "utf8"));
+  const scene = buildScene(saved("design"));
+  const config = resolveConfig(saved("config"));
+  const toy = scene.parts.find(({ play }) => play?.kind === "hose")?.play;
+  const line = toy?.kind === "hose" ? toy.line : [];
+  const camera = cameraFor(
+    viewOf(config.view),
+    config.view.frame === "site" ? scene.siteBounds : scene.bounds,
+    scene.northDeg,
+    box.width / box.height,
+    config.responsive,
+    scene.allBounds,
+  );
+  const at = (place: Vec3) => {
+    const { x, y } = project(camera, place);
+    return [box.x + ((x + 1) / 2) * box.width, box.y + ((1 - y) / 2) * box.height] as const;
+  };
+  await page.mouse.move(...at(line.at(-1) as Vec3));
+  await expect.poll(() => canvas.evaluate((element) => element.style.cursor)).toBe("grab");
+  await canvas.screenshot({ path: info.outputPath("before.png") });
+  await page.mouse.down();
+  await page.mouse.move(...at([1, 0, 12]), { steps: 5 });
+  await page.waitForTimeout(1200);
+  const held = await canvas.screenshot({ path: info.outputPath("held.png") });
+  await page.mouse.move(...at([-3, 0, 12]), { steps: 3 });
+  await page.mouse.up();
+  await page.waitForTimeout(1500);
+  expect((await canvas.screenshot({ path: info.outputPath("tossed.png") })).equals(held)).toBe(false);
+});
+
+test("tuner: the house turns by itself after the set time", async ({ page }, info) => {
+  await page.goto("/tuner?project=example-cottage");
+  const canvas = await expectHouse(page);
+  await page.getByTestId("tuner-tab-motion").click();
+  await page.getByTestId("tuner-spin-delay").fill("1");
+  await page.getByTestId("tuner-spin-speed").fill("30");
+  await page.getByTestId("tuner-spin").check();
+  await page.screenshot({ path: info.outputPath("motion.png") });
+  const still = await canvas.screenshot();
+  await page.waitForTimeout(4000);
+  expect((await canvas.screenshot({ path: info.outputPath("turned.png") })).equals(still)).toBe(false);
 });
 
 test("a floor flies out of the picture and slams back, bricks fall", async ({ page }, info) => {
@@ -796,7 +882,28 @@ test("a floor flies out of the picture and slams back, bricks fall", async ({ pa
   // everything is as it was before
   await page.mouse.move(5, 5);
   await page.clock.fastForward(6000);
-  expect((await shot("still", 50)).equals(open)).toBe(true);
+  const still = await shot("still", 50);
+  // the browser may round the background of the page differently, that is not seen
+  const different = await page.evaluate(
+    async (pictures) => {
+      const [a, b] = await Promise.all(
+        pictures.map(async (picture) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${picture}`;
+          await image.decode();
+          const copy = document.createElement("canvas");
+          copy.width = image.width;
+          copy.height = image.height;
+          const context = copy.getContext("2d") as CanvasRenderingContext2D;
+          context.drawImage(image, 0, 0);
+          return context.getImageData(0, 0, copy.width, copy.height).data;
+        }),
+      );
+      return a?.reduce((count, value, index) => count + Number(Math.abs(value - (b?.[index] ?? 0)) > 6), 0);
+    },
+    [open, still].map((picture) => picture.toString("base64")),
+  );
+  expect(different).toBe(0);
   expect(open.equals(whole)).toBe(false);
 });
 

@@ -238,6 +238,12 @@ describe("changing", () => {
     );
   });
 
+  it("near the wall on the other side a corner does not get stuck", () => {
+    const session = two();
+    session.drag([4, 3], [6.75, 3.02]);
+    assert.deepStrictEqual(outline(session.design(), 1)?.[1], [6.8, 3]);
+  });
+
   it("slanted walls keep their angles too", () => {
     const session = createSession();
     session.use("polygon");
