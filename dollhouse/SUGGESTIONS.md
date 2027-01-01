@@ -4,12 +4,6 @@ Ordered roughly by impact. Each section: what is wrong (plain words) → what to
 
 ---
 
-## 15. Editor e2e test compares JSON that contains generated ids
-
-**Problem.** "Build a house by UI, compare export with fixture" fails every run if ids are random.
-
-**Solution.** Id generator is injectable; tests use a counter (`room-1`, `room-2`). Compare after normalising key order and rounding numbers.
-
 ## 16. Icon overlay: cost and usability gaps
 
 **Problem.** Checking "is this icon hidden behind something" by shooting a ray into the full house for every icon on every frame is slow on big designs. Hidden icons stay reachable by keyboard Tab. Icons pile on top of each other when zoomed out. The generated events file can drift from the design it came from.

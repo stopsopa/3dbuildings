@@ -437,7 +437,7 @@ Every `texture` field above holds a **material role** (`primary`, `secondary`, `
 - **Roof plane id** = id of the footprint edge the plane rises from (each pitched plane comes from exactly one edge); flat roof plane = `"top"`; hand-drawn planes of `custom` roof carry own ids. Pitch changes never renumber planes.
 - **Opening position** = `offset` in metres from the start vertex of its edge (or local 2D point on roof plane) → moving a corner keeps window the same distance from that corner.
 - **Icon anchor** = `entityId` + point and normal in that entity's local space; nothing tied to generated faces or UVs.
-- Ids are short generated strings, unique within the design, never reused, never derived from position; generator is injectable (tests use predictable counter).
+- Ids are short generated strings, unique within the design, never reused, never derived from position. Production ids: kind prefix + random part (`room-k3f9q2`, `v-8h2m1x`) — readable in files and error messages. Generator is **injectable**: editor, tools and importers never call randomness themselves, they ask the id generator they were given (see "Verification → Comparing documents").
 
 Editor keeps references valid when topology changes:
 
@@ -1087,6 +1087,19 @@ Shells are tested in node too, with a lightweight DOM (`happy-dom`, dev dependen
    - **core ↔ viewer**: viewer on null backend receives built scene → asked to frame it for several container sizes → house bounding box projected inside the frame on each.
    - **theme ↔ engine**: conformance suite (see "Themes").
    - **old ↔ new**: every fixture of earlier schema version migrates and still builds.
+
+### Comparing documents (ids, order, numbers)
+
+A test like "do these steps in the editor, result must equal the expected design" fails for no reason if ids are random, if keys come out in different order, or if a coordinate is 2.5000000001. So documents are never compared as raw text:
+
+- **Predictable ids in tests** — id generator is a parameter of editor/core (`createEditor({ ids })`, mount option `ids` for tests). Tests pass a counter generator: `room-1`, `room-2`, `v-1`… → same steps always give same ids, expected files are readable and stable. Production uses the random generator; nothing else differs.
+- **Same in the browser** — Playwright and tour pages can mount components with `ids: "sequential"` (test-only option, ignored unless page sets `data-dollhouse-test`), so e2e expectations are stable too.
+- **One canonical form** — `canonicalize(design)` (in `core/schema`): object keys in fixed order, lists whose order has no meaning (rooms, openings, furniture, icons) sorted by id, lists whose order *is* meaning (footprint corners, polyline points) left alone, numbers rounded to 0.1 mm / 0.01°, defaults filled in. Every save writes canonical form → files on disk are stable, diff-friendly, and two saves of same document are byte-identical.
+- **Comparing in tests** — `assertSameDesign(actual, expected)` compares canonical forms and on failure prints a path-based difference (`rooms[room-2].footprint[v-5].x: 4.2 ≠ 4.5`), not two walls of JSON.
+- **When exact ids do not matter** — `assertSameShape(actual, expected)` compares up to renaming of ids (ids mapped by structure), used where a test cares about the house, not about which id a corner got (e.g. same house drawn in different order of steps, import/export round trips).
+- **Never trusted**: comparing serialized JSON strings, comparing with ids stripped by regular expression, snapshotting random ids.
+
+Checked by tests of the tools themselves: canonical form is idempotent (canonical of canonical = same bytes); shuffled input gives same canonical output; counter generator never collides with ids already in a loaded document; production generator produces no duplicate in a million ids and never yields an id already present in the document.
 
 ### Commands
 

@@ -147,3 +147,11 @@ Each section: original problem and proposed solution, followed by the decision t
 **Solution.** Round all coordinates (0.1 mm) before comparing. Make readable checks the main ones: triangle count, bounding box, wall area, volume, watertightness per entity. Keep the hash as a secondary tripwire, stored next to a small human-readable summary so a diff explains itself.
 
 **Decision (2027-01-01).** Accepted as proposed. Applied in `PLAN.md` → Geometry core step 8 (determinism by construction, coordinates snapped to 0.1 mm grid at end of stage 1) and Verification → evidence 3 "Readable scene report, not hashes": scene report as main check with totals line, per-entity rounded hash only as tripwire stored beside the readable line, tolerance in exact-expectation tests, goldens updated only deliberately, determinism tested incl. shuffled input order.
+
+## 15. Editor e2e test compares JSON that contains generated ids
+
+**Problem.** "Build a house by UI, compare export with fixture" fails every run if ids are random.
+
+**Solution.** Id generator is injectable; tests use a counter (`room-1`, `room-2`). Compare after normalising key order and rounding numbers.
+
+**Decision (2027-01-01).** Accepted as proposed. Applied in `PLAN.md` → Verification → new subsection "Comparing documents (ids, order, numbers)": injectable id generator (counter in tests, also selectable in browser for Playwright/tour pages), `canonicalize()` used by every save (fixed key order, meaningless-order lists sorted by id, rounded numbers), `assertSameDesign` with path-based differences, `assertSameShape` for comparison up to id renaming. "Stable references" id bullet updated (prefixed readable ids).
