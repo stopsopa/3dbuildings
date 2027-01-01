@@ -29,10 +29,15 @@ useKeys();
 
 const go = (url: string) => leave(tool, url, (next) => location.assign(next));
 
-function setUpProjects(): void {
-  tool.addEventListener("dollhouse:project-selected", (event) => {
-    void go(toolUrl("editor", (event as CustomEvent<{ key: string }>).detail.key));
+/** components only say what was picked, going there is up to the page */
+function goWhen(name: string, to: ToolName): void {
+  document.addEventListener(`dollhouse:${name}`, (event) => {
+    void go(toolUrl(to, (event as CustomEvent<{ key: string }>).detail.key));
   });
+}
+
+function setUpProjects(): void {
+  goWhen("project-selected", "editor");
   const restore = ui.button({
     testId: "restore-examples",
     label: "Restore examples",
@@ -204,6 +209,8 @@ function setUpTour(): void {
     );
   }
   nav.append(step("tour-previous", "Previous", previous), step("tour-next", "Next", next));
+  goWhen("project-selected", "editor");
+  goWhen("open-tuner", "tuner");
   watchEvents();
   if (tool.localName === "dollhouse-viewer") {
     void watchViewer();

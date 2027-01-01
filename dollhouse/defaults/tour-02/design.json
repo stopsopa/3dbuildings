@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {},
   "walls": {
     "exteriorThickness": 0.3,
@@ -479,6 +479,36 @@
       "params": {}
     },
     {
+      "id": "opening-20",
+      "host": {
+        "roofId": "roof-1",
+        "planeId": "v-38"
+      },
+      "offset": 6.2,
+      "sill": 1.2,
+      "width": 0.8,
+      "height": 1.2,
+      "type": "window.roof",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "opening-21",
+      "host": {
+        "roofId": "roof-1",
+        "planeId": "v-38"
+      },
+      "offset": 7.6,
+      "sill": 1.2,
+      "width": 0.8,
+      "height": 1.2,
+      "type": "window.roof",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
       "id": "opening-3",
       "host": {
         "roomId": "room-3",
@@ -604,6 +634,100 @@
     }
   ],
   "railings": [],
+  "roofs": [
+    {
+      "id": "roof-1",
+      "group": "group-1",
+      "coversLevel": "level-2",
+      "type": "gable",
+      "footprint": [
+        {
+          "id": "v-37",
+          "x": -0.15,
+          "z": -0.15
+        },
+        {
+          "id": "v-38",
+          "x": -0.15,
+          "z": 5.15
+        },
+        {
+          "id": "v-39",
+          "x": 10.15,
+          "z": 5.15
+        },
+        {
+          "id": "v-40",
+          "x": 10.15,
+          "z": -0.15
+        }
+      ],
+      "baseElevation": 5.4,
+      "pitchDeg": 40,
+      "ridge": "long",
+      "overhang": {
+        "eaves": 0.4,
+        "gables": 0.25
+      },
+      "thickness": 0.25,
+      "texture": "primary",
+      "planes": {},
+      "customPlanes": []
+    },
+    {
+      "id": "roof-2",
+      "group": "group-1",
+      "coversLevel": "level-2",
+      "type": "gable",
+      "footprint": [
+        {
+          "id": "v-41",
+          "x": -0.15,
+          "z": 2.5
+        },
+        {
+          "id": "v-42",
+          "x": -0.15,
+          "z": 9.15
+        },
+        {
+          "id": "v-43",
+          "x": 3.15,
+          "z": 9.15
+        },
+        {
+          "id": "v-44",
+          "x": 3.15,
+          "z": 2.5
+        }
+      ],
+      "baseElevation": 5.4,
+      "pitchDeg": 40,
+      "ridge": "long",
+      "overhang": {
+        "eaves": 0.4,
+        "gables": 0.25
+      },
+      "thickness": 0.25,
+      "texture": "primary",
+      "planes": {},
+      "customPlanes": []
+    }
+  ],
+  "chimneys": [
+    {
+      "id": "chimney-1",
+      "roofId": "roof-1",
+      "x": 7,
+      "z": 2.5,
+      "width": 0.9,
+      "depth": 0.45,
+      "height": 0.6,
+      "cap": "pots"
+    }
+  ],
+  "porches": [],
+  "conservatories": [],
   "site": {
     "northDeg": 0
   }

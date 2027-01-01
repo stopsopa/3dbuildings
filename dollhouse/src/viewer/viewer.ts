@@ -37,10 +37,10 @@ import {
   wheelZoomFactor,
   zoomView,
 } from "./camera.ts";
-import { clampPeel, LIFT_MS, liftsAt, peelOrder } from "./peel.ts";
+import { clampPeel, LIFT_MS, liftsAt, peelSteps } from "./peel.ts";
 import { createStepper } from "./stepper.ts";
 import type { Quality, QualityState } from "./quality.ts";
-import { addFrame, decideTier, PIXEL_RATIO_CAP, startQuality } from "./quality.ts";
+import { addFrame, decideTier, PIXEL_RATIO_CAP, SHADOW_SIZE, startQuality } from "./quality.ts";
 import type { CreateBackend } from "./render-backend.ts";
 import { injectViewerStyles } from "./styles.ts";
 import { createThreeBackend } from "./three-backend.ts";
@@ -172,10 +172,9 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   const stepper = createStepper(canvas.ownerDocument, (by) => setPeel(peel + by));
 
   function showStepper(): void {
-    const order = peelOrder(scene.levels);
-    const top = order[peel];
-    stepper.element.hidden = config.interior.peel.control === "none" || order.length < 2;
-    stepper.show(top?.name || "", peel < order.length - 1, peel > 0);
+    const steps = peelSteps(scene.levels);
+    stepper.element.hidden = config.interior.peel.control === "none" || steps.length < 2;
+    stepper.show(steps[peel]?.label ?? "", peel < steps.length - 1, peel > 0);
   }
 
   function setPeel(step: number, animate = config.interior.peel.animate): void {
@@ -186,7 +185,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     const before = peel;
     peel = wanted;
     showStepper();
-    base.emit("peel", { step: peel, topLevelId: peelOrder(scene.levels)[peel]?.id ?? null });
+    base.emit("peel", { step: peel, topLevelId: peelSteps(scene.levels)[peel]?.level.id ?? null });
     cancelLift?.();
     cancelLift = null;
     const finish = () => backend?.setLifts(liftsAt(scene.levels, before, peel, 1));
@@ -214,6 +213,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       sunIntensity: sun.intensity,
       ambientIntensity: ambient.intensity,
       glass: { ...config.glass, mode },
+      shadows: SHADOW_SIZE[quality.tier],
     });
   }
 

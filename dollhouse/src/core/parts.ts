@@ -6,8 +6,10 @@
 import earcut from "earcut";
 
 import type { SlotName } from "../theme-api/slots.ts";
+import type { Slope } from "./geometry/convex.ts";
+import { heightAt } from "./geometry/convex.ts";
 import type { Point } from "./schema/types.ts";
-import { snap } from "./tolerances.ts";
+import { MAX_CLASH, snap } from "./tolerances.ts";
 
 export type Vec3 = [number, number, number];
 
@@ -15,6 +17,8 @@ export type Part = {
   entityId: string;
   kind: string;
   level: string;
+  /** belongs to the roof of its level, which is taken off before the level itself */
+  roof?: true;
   /** unique within a scene, readable: "room-1/v-2" */
   label: string;
   /** which run of indices shows which surface */
@@ -37,7 +41,7 @@ export type Shape = Pick<Part, "groups" | "positions" | "normals" | "uvs" | "ind
 
 export const emptyShape = (): Shape => ({ groups: [], positions: [], normals: [], uvs: [], indices: [] });
 
-export type PartInfo = Pick<Part, "entityId" | "kind" | "level" | "label">;
+export type PartInfo = Pick<Part, "entityId" | "kind" | "level" | "label" | "roof">;
 
 function addGroup(part: Shape, slot: SlotName, count: number, color?: string): void {
   const last = part.groups.at(-1);
@@ -204,6 +208,141 @@ export function slab(
     });
   }
   return part;
+}
+
+const unit = ([x, y, z]: Vec3): Vec3 => {
+  const length = Math.hypot(x, y, z);
+  return [x / length, y / length, z / length];
+};
+
+export type PrismOptions<T extends Point> = {
+  /** outline counter-clockwise, then holes the other way round. Seen from above, at the top */
+  rings: readonly (readonly T[])[];
+  /** the same corners at the bottom, when the sides are not upright. Only for convex outlines without holes */
+  lower?: readonly (readonly Point[])[];
+  bottom: Slope;
+  top: Slope;
+  /** heights where the surface of the sides changes, all between bottom and top */
+  bands?: readonly number[];
+  side: (corner: T, band: number) => SlotName;
+  slots: { top: SlotName; bottom: SlotName };
+  /** place in the texture of top and bottom. Missing = as seen from above */
+  flatUv?: (point: Point) => [number, number];
+  color?: string;
+};
+
+/** closed solid over an outline, with slanted top and bottom. They may meet: then it ends in an edge there */
+export function prism<T extends Point>(options: PrismOptions<T>): Shape {
+  const { rings, lower = rings, bottom, top, bands = [], side, slots, flatUv, color } = options;
+  const shape = emptyShape();
+  const points = rings.flat();
+  const below = lower.flat();
+  const holes = rings.slice(1).map((_, index) => rings.slice(0, index + 1).flat().length);
+  const triangles = earcut(
+    points.flatMap(({ x, z }) => [x, z]),
+    holes,
+  );
+  const edges = new Set(
+    triangles.flatMap((corner, index) => {
+      const next = triangles[index % 3 === 2 ? index - 2 : index + 1] as number;
+      return [`${corner} ${next}`, `${next} ${corner}`];
+    }),
+  );
+  const complete = rings.every((ring, index) => {
+    const first = index === 0 ? 0 : (holes[index - 1] as number);
+    return ring.every((_, at) => edges.has(`${first + at} ${first + ((at + 1) % ring.length)}`));
+  });
+  const turnOf = (corners: readonly number[]) => {
+    const [a, b, c] = corners.map((corner) => points[corner] as Point) as [Point, Point, Point];
+    return (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+  };
+  const all = Array.from({ length: triangles.length / 3 }, (_, index) => triangles.slice(index * 3, index * 3 + 3));
+  const sound = all.filter((corners) => Math.abs(turnOf(corners)) > MAX_CLASH / 10);
+  if (sound.length > 1 && (!complete || sound.length < all.length)) {
+    // corners in one line were skipped (panes in a row), sides would not fit: every triangle becomes its own solid
+    const pieces = sound.map((corners) => {
+      const ordered = turnOf(corners) < 0 ? corners : corners.reverse();
+      return prism({
+        ...options,
+        rings: [ordered.map((corner) => points[corner] as T)],
+        lower: [ordered.map((corner) => below[corner] as Point)],
+      });
+    });
+    return assemble({ entityId: "", kind: "", level: "", label: "" }, pieces, {
+      point: (local) => local,
+      direction: (local) => local,
+    });
+  }
+  const lowest = below.map((point) => snap(heightAt(bottom, point)));
+  // rounding must not turn it over where top and bottom meet
+  const highest = points.map((point, index) => Math.max(snap(heightAt(top, point)), lowest[index] as number));
+  for (const [corners, heights, slope, up, slot] of [
+    [points, highest, top, true, slots.top],
+    [below, lowest, bottom, false, slots.bottom],
+  ] as const) {
+    const first = shape.positions.length / 3;
+    const upright = unit([-slope.x, 1, -slope.z]);
+    addVertices(
+      shape,
+      corners.map((point, index) => [point.x, heights[index] as number, point.z]),
+      up ? upright : [-upright[0], -upright[1], -upright[2]],
+      corners.map(flatUv ?? (({ x, z }) => [x, z])),
+    );
+    for (let index = 0; index < triangles.length; index += 3) {
+      const triangle = triangles.slice(index, index + 3) as Vec3;
+      const [a, b, c] = triangle.map((corner) => points[corner] as Point) as [Point, Point, Point];
+      const facesUp = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x) < 0;
+      shape.indices.push(...(facesUp === up ? triangle : triangle.reverse()).map((corner) => first + corner));
+    }
+    addGroup(shape, slot, triangles.length, color);
+  }
+  let start = 0;
+  for (const ring of rings) {
+    ring.forEach((corner, index) => {
+      const next = (index + 1) % ring.length;
+      const ends = [index, next].map((at) => {
+        const [high, low] = [points[start + at] as Point, below[start + at] as Point];
+        const [from, to] = [lowest[start + at], highest[start + at]] as [number, number];
+        return [
+          { ...low, y: from },
+          ...bands.map((y) => ({ ...high, y: Math.min(to, Math.max(from, snap(y))) })),
+          { ...high, y: to },
+        ];
+      }) as [(Point & { y: number })[], (Point & { y: number })[]];
+      for (let band = 0; band <= bands.length; band += 1) {
+        const corners = [ends[0][band], ends[1][band], ends[1][band + 1], ends[0][band + 1]] as (Point & {
+          y: number;
+        })[];
+        const different = corners.filter(({ x, y, z }, at) => {
+          const before = corners[(at + 3) % 4] as Point & { y: number };
+          return x !== before.x || y !== before.y || z !== before.z;
+        });
+        const [a, b, c] = different;
+        if (!a || !b || !c) {
+          continue;
+        }
+        const [u, w] = [
+          [b.x - a.x, b.y - a.y, b.z - a.z],
+          [c.x - a.x, c.y - a.y, c.z - a.z],
+        ] as [Vec3, Vec3];
+        const from = ends[0][0] as Point;
+        const to = ends[1][0] as Point;
+        const length = Math.hypot(to.x - from.x, to.z - from.z);
+        const along = { x: (to.x - from.x) / length, z: (to.z - from.z) / length };
+        addFace(
+          shape,
+          side(corner, band),
+          different.map(({ x, y, z }) => [x, y, z]),
+          unit([u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]),
+          // measured from the middle of the plan, as on walls: what is above a wall goes on with its bricks
+          different.map(({ x, y, z }) => [x * along.x + z * along.z, y]),
+          color,
+        );
+      }
+    });
+    start += ring.length;
+  }
+  return shape;
 }
 
 /** straight bar between two points, upright cut ends, for handrails which may go up. Points: middle of its underside */

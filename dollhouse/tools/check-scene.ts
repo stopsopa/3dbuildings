@@ -5,7 +5,7 @@
 import type { SceneDescription } from "../src/core/build.ts";
 import type { Design } from "../src/core/schema/index.ts";
 import { commonArea } from "../src/core/geometry/plane.ts";
-import { GRID, MIN_AREA } from "../src/core/tolerances.ts";
+import { GRID, MIN_AREA, SAME_POINT } from "../src/core/tolerances.ts";
 import { isSlot } from "../src/theme-api/slots.ts";
 import { faceVector, isWatertight, triangleArea, trianglesOf, volumeOf } from "./mesh.ts";
 
@@ -15,7 +15,16 @@ export const MAX_TRIANGLES = 150_000;
 export function checkScene(scene: SceneDescription, design: Design): string[] {
   const complaints: string[] = [];
   const entities = new Set(
-    [...design.rooms, ...design.openings, ...design.stairs, ...design.railings].map(({ id }) => id),
+    [
+      ...design.rooms,
+      ...design.openings,
+      ...design.stairs,
+      ...design.railings,
+      ...design.roofs,
+      ...design.chimneys,
+      ...design.porches,
+      ...design.conservatories,
+    ].map(({ id }) => id),
   );
   const levels = new Set(design.levels.map(({ id }) => id));
 
@@ -67,6 +76,16 @@ export function checkScene(scene: SceneDescription, design: Design): string[] {
     const wrongNormal = triangles.some((triangle, index) => {
       const first = (part.indices[index * 3] as number) * 3;
       const [x, y, z] = faceVector(triangle);
+      const longest = Math.max(
+        ...triangle.map((corner, at) => {
+          const next = triangle[(at + 1) % 3] as typeof corner;
+          return Math.hypot(next[0] - corner[0], next[1] - corner[1], next[2] - corner[2]);
+        }),
+      );
+      // thinner than what counts as one point: rounding decides where it looks
+      if (Math.hypot(x, y, z) / longest < SAME_POINT) {
+        return false;
+      }
       const [nx, ny, nz] = part.normals.slice(first, first + 3) as [number, number, number];
       return x * nx + y * ny + z * nz <= 0;
     });

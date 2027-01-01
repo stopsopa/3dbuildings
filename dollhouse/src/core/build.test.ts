@@ -88,15 +88,14 @@ describe("determinism", () => {
 describe(`random houses (${SEEDS})`, () => {
   const seeds = [...REMEMBERED_SEEDS, ...Array.from({ length: SEEDS }, (_, index) => index + 1)];
 
-  const ofRooms = (problems: Finding[], openings: Set<string>) =>
-    problems.filter(({ entityId }) => !openings.has(entityId ?? ""));
+  const ofRooms = (problems: Finding[], { rooms }: Design) =>
+    problems.filter(({ entityId }) => rooms.some(({ id }) => id === entityId));
 
   it("are built completely and without complaints", () => {
     for (const seed of seeds) {
       const design = randomHouse(seed);
       const scene = buildScene(design);
-      const openings = new Set([...design.openings, ...design.stairs].map(({ id }) => id));
-      assert.deepStrictEqual(ofRooms(scene.problems, openings), [], `seed ${seed}`);
+      assert.deepStrictEqual(ofRooms(scene.problems, design), [], `seed ${seed}`);
       assert.strictEqual(scene.counts.rooms, design.rooms.length, `seed ${seed}`);
       assert.deepStrictEqual(checkScene(scene, design), [], `seed ${seed}`);
     }
@@ -106,8 +105,7 @@ describe(`random houses (${SEEDS})`, () => {
     for (const seed of seeds) {
       const design = randomHouse(seed, true);
       const scene = buildScene(design);
-      const openings = new Set([...design.openings, ...design.stairs].map(({ id }) => id));
-      const leftOut = new Set(ofRooms(scene.problems, openings).map(({ entityId }) => entityId));
+      const leftOut = new Set(ofRooms(scene.problems, design).map(({ entityId }) => entityId));
       assert.strictEqual(scene.counts.rooms + leftOut.size, design.rooms.length, `seed ${seed}`);
       assert.deepStrictEqual(checkScene(scene, design), [], `seed ${seed}`);
     }

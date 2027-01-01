@@ -15,8 +15,8 @@ export function createStepper(document: Document, onStep: (by: 1 | -1) => void) 
     made.addEventListener("click", () => onStep(by));
     return made;
   };
-  const off = button("peel-off", "Take the top floor off", "\u25B2", 1);
-  const back = button("peel-back", "Put the floor back", "\u25BC", -1);
+  const off = button("peel-off", "Take the top off", "\u25B2", 1);
+  const back = button("peel-back", "Put it back", "\u25BC", -1);
   const label = document.createElement("output");
   label.dataset["testid"] = "peel-label";
   element.append(off, label, back);

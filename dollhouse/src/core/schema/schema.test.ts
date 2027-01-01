@@ -35,6 +35,8 @@ describe("validateDesign", () => {
   for (const { file, code, level, skipped, skippedOpenings = 0, design } of invalid) {
     it(`${file}: reports exactly ${code}`, () => {
       const { ok, findings } = validateDesign(design);
+      // fixtures may be written in an older version
+      const current = migrateDesign(design) as Design;
       assert.deepStrictEqual(
         [...new Set(findings.map((finding) => `${finding.level} ${finding.code}`))],
         [`${level} ${code}`],
@@ -45,12 +47,12 @@ describe("validateDesign", () => {
         return;
       }
       const scene = buildScene(design);
-      assert.deepStrictEqual(checkScene(scene, design), []);
+      assert.deepStrictEqual(checkScene(scene, { ...emptyDesign(), ...current }), []);
       const leftOut = design.rooms.map(({ id }) => id).filter((id) => skipped.includes(id));
       assert.deepStrictEqual(leftOut, skipped);
       assert.strictEqual(scene.counts.rooms, design.rooms.length - skipped.length);
       assert.ok(scene.parts.every(({ entityId }) => !skipped.includes(entityId)));
-      assert.strictEqual(scene.openings.length, design.openings.length - skippedOpenings);
+      assert.strictEqual(scene.openings.length, current.openings.length - skippedOpenings);
     });
   }
 
@@ -100,6 +102,10 @@ describe("canonical form", () => {
         openings: [...design.openings].reverse(),
         stairs: [...design.stairs].reverse(),
         railings: [...design.railings].reverse(),
+        roofs: [...design.roofs].reverse(),
+        chimneys: [...design.chimneys].reverse(),
+        porches: [...design.porches].reverse(),
+        conservatories: [...design.conservatories].reverse(),
         walls: design.walls,
         meta: design.meta,
         schemaVersion: design.schemaVersion,

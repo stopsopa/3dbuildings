@@ -5,7 +5,7 @@
  */
 import { ANGLE_GRID, snap } from "../tolerances.ts";
 import { configSchema } from "./schemas.ts";
-import type { Config, Design, WallSettings } from "./types.ts";
+import type { AnnexRoof, Config, Design, Point, WallSettings } from "./types.ts";
 
 /** locale independent, unlike localeCompare */
 export function byId(a: { id: string }, b: { id: string }): number {
@@ -27,6 +27,31 @@ function canonicalWall({ kind, height, thickness, texture }: WallSettings): Wall
     ...(height === undefined ? {} : { height: snap(height) }),
     ...(thickness === undefined ? {} : { thickness: snap(thickness) }),
     ...(texture === undefined ? {} : { texture }),
+  };
+}
+
+const points = (list: readonly (Point & { id: string })[]) =>
+  list.map(({ id, x, z }) => ({ id, x: snap(x), z: snap(z) }));
+
+/** fields every roof has */
+function canonicalRoof({ pitchDeg, hipPitchDeg, ridge, highEdgeId, overhang, thickness, texture, planes }: AnnexRoof) {
+  return {
+    pitchDeg: snap(pitchDeg, ANGLE_GRID),
+    ...(hipPitchDeg === undefined ? {} : { hipPitchDeg: snap(hipPitchDeg, ANGLE_GRID) }),
+    ...(ridge === undefined ? {} : { ridge }),
+    ...(highEdgeId === undefined ? {} : { highEdgeId }),
+    overhang: { eaves: snap(overhang.eaves), gables: snap(overhang.gables) },
+    thickness: snap(thickness),
+    texture,
+    planes: Object.fromEntries(
+      Object.entries(planes)
+        .filter(([, plane]) => plane.glass !== undefined || plane.texture !== undefined)
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .map(([plane, { glass, texture: own }]) => [
+          plane,
+          { ...(glass === undefined ? {} : { glass }), ...(own === undefined ? {} : { texture: own }) },
+        ]),
+    ),
   };
 }
 
@@ -62,7 +87,10 @@ export function canonicalizeDesign(design: Design): Design {
     })),
     openings: [...design.openings].sort(byId).map((opening) => ({
       id: opening.id,
-      host: { roomId: opening.host.roomId, edgeId: opening.host.edgeId },
+      host:
+        "roofId" in opening.host
+          ? { roofId: opening.host.roofId, planeId: opening.host.planeId }
+          : { roomId: opening.host.roomId, edgeId: opening.host.edgeId },
       offset: snap(opening.offset),
       sill: snap(opening.sill),
       width: snap(opening.width),
@@ -95,6 +123,51 @@ export function canonicalizeDesign(design: Design): Design {
       path: railing.path.map(({ id, x, z }) => ({ id, x: snap(x), z: snap(z) })),
       height: snap(railing.height),
       style: railing.style,
+    })),
+    roofs: [...design.roofs].sort(byId).map((roof) => ({
+      id: roof.id,
+      ...(roof.group === undefined ? {} : { group: roof.group }),
+      coversLevel: roof.coversLevel,
+      type: roof.type,
+      footprint: points(roof.footprint),
+      baseElevation: snap(roof.baseElevation),
+      ...canonicalRoof(roof as AnnexRoof),
+      customPlanes: [...roof.customPlanes].sort(byId).map((plane) => ({
+        id: plane.id,
+        outline: points(plane.outline),
+        pitchDeg: snap(plane.pitchDeg, ANGLE_GRID),
+        fallDirectionDeg: snap(plane.fallDirectionDeg, ANGLE_GRID),
+        baseHeight: snap(plane.baseHeight),
+      })),
+    })),
+    chimneys: [...design.chimneys].sort(byId).map((chimney) => ({
+      id: chimney.id,
+      roofId: chimney.roofId,
+      x: snap(chimney.x),
+      z: snap(chimney.z),
+      width: snap(chimney.width),
+      depth: snap(chimney.depth),
+      height: snap(chimney.height),
+      cap: chimney.cap,
+    })),
+    porches: [...design.porches].sort(byId).map((porch) => ({
+      id: porch.id,
+      level: porch.level,
+      footprint: points(porch.footprint),
+      height: snap(porch.height),
+      support: porch.support,
+      texture: porch.texture,
+      roof: { type: porch.roof.type, ...canonicalRoof(porch.roof) },
+    })),
+    conservatories: [...design.conservatories].sort(byId).map((conservatory) => ({
+      id: conservatory.id,
+      level: conservatory.level,
+      footprint: points(conservatory.footprint),
+      height: snap(conservatory.height),
+      sill: snap(conservatory.sill),
+      bay: snap(conservatory.bay),
+      texture: conservatory.texture,
+      roof: { type: conservatory.roof.type, ...canonicalRoof(conservatory.roof) },
     })),
     site: { northDeg: snap(design.site.northDeg ?? 0, ANGLE_GRID) },
   };

@@ -13,7 +13,7 @@ import { signedOutline } from "../geometry/plane.ts";
 import { finding } from "./codes.ts";
 import { migrateDesign } from "./migrate.ts";
 import { CONFIG_VERSION, configLayerSchema, configSchema, DESIGN_VERSION, designSchema } from "./schemas.ts";
-import type { Config, ConfigLayer, Design, Finding } from "./types.ts";
+import type { AnnexRoof, Config, ConfigLayer, Design, Finding, Point, Roof } from "./types.ts";
 
 export type Validated<T> = { ok: true; value: T; findings: Finding[] } | { ok: false; findings: Finding[] };
 
@@ -75,6 +75,17 @@ function checkReferences(design: Design): Finding[] {
   });
   design.openings.forEach(({ id, host }, index) => {
     unique(id, `openings[${index}].id`);
+    if ("roofId" in host) {
+      const roof = design.roofs.find((candidate) => candidate.id === host.roofId);
+      const message = roof
+        ? `side "${host.planeId}" not found in roof "${host.roofId}"`
+        : `roof "${host.roofId}" not found`;
+      if (!roof || !planeIds(roof).includes(host.planeId)) {
+        const path = `openings[${index}].host.${roof ? "planeId" : "roofId"}`;
+        findings.push(finding("unknown-reference", path, message, id));
+      }
+      return;
+    }
     const room = design.rooms.find((candidate) => candidate.id === host.roomId);
     if (!room) {
       const message = `room "${host.roomId}" not found`;
@@ -102,8 +113,78 @@ function checkReferences(design: Design): Finding[] {
       findings.push(finding("unknown-reference", `railings[${index}].level`, `level "${level}" not found`, id));
     }
   });
+  const checkOutline = (outline: readonly (Point & { id: string })[], path: string, owner: string) => {
+    outline.forEach((corner, at) => unique(corner.id, `${path}[${at}].id`));
+    if (signedOutline(outline) > 0) {
+      const message = `corners of "${owner}" are listed clockwise, expected counter-clockwise as seen from above`;
+      findings.push(finding("clockwise-outline", path, message, owner));
+    }
+  };
+  const checkRoof = (
+    roof: AnnexRoof | Roof,
+    sides: readonly string[],
+    corners: readonly string[],
+    path: string,
+    owner: string,
+  ) => {
+    const { highEdgeId, planes } = roof;
+    if (highEdgeId !== undefined && !corners.includes(highEdgeId)) {
+      findings.push(finding("unknown-reference", `${path}.highEdgeId`, `edge "${highEdgeId}" not found`, owner));
+    }
+    for (const plane of Object.keys(planes).filter((key) => !sides.includes(key))) {
+      const message = `side "${plane}" not found in roof "${owner}"`;
+      findings.push(finding("unknown-reference", `${path}.planes.${plane}`, message, owner));
+    }
+  };
+  const checkLevel = (level: string, path: string, owner: string) => {
+    if (!levels.has(level)) {
+      findings.push(finding("unknown-reference", path, `level "${level}" not found`, owner));
+    }
+  };
+  design.roofs.forEach((roof, index) => {
+    const path = `roofs[${index}]`;
+    unique(roof.id, `${path}.id`);
+    checkLevel(roof.coversLevel, `${path}.coversLevel`, roof.id);
+    if (roof.type !== "custom" && roof.footprint.length < 3) {
+      findings.push(finding("bad-shape", `${path}.footprint`, "an outline needs at least 3 corners", roof.id));
+    }
+    checkOutline(roof.footprint, `${path}.footprint`, roof.id);
+    roof.customPlanes.forEach((plane, at) => {
+      unique(plane.id, `${path}.customPlanes[${at}].id`);
+      checkOutline(plane.outline, `${path}.customPlanes[${at}].outline`, roof.id);
+    });
+    checkRoof(
+      roof,
+      planeIds(roof),
+      roof.footprint.map(({ id }) => id),
+      path,
+      roof.id,
+    );
+  });
+  design.chimneys.forEach(({ id, roofId }, index) => {
+    unique(id, `chimneys[${index}].id`);
+    if (!design.roofs.some((roof) => roof.id === roofId)) {
+      findings.push(finding("unknown-reference", `chimneys[${index}].roofId`, `roof "${roofId}" not found`, id));
+    }
+  });
+  for (const list of ["porches", "conservatories"] as const) {
+    design[list].forEach(({ id, level, footprint, roof }, index) => {
+      const path = `${list}[${index}]`;
+      const corners = footprint.map((corner) => corner.id);
+      unique(id, `${path}.id`);
+      checkLevel(level, `${path}.level`, id);
+      checkOutline(footprint, `${path}.footprint`, id);
+      checkRoof(roof, ["top", ...corners], corners, `${path}.roof`, id);
+    });
+  }
   return findings;
 }
+
+/** every side a roof could have: settings of sides which another type of roof has are kept */
+const planeIds = ({ footprint, customPlanes }: Roof): string[] => [
+  "top",
+  ...[...footprint, ...customPlanes].map(({ id }) => id),
+];
 
 /** structure only: enough to work with the document, building problems are not looked for */
 export function parseDesign(source: unknown): Validated<Design> {

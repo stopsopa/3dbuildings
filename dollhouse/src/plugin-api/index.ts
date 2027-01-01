@@ -42,6 +42,8 @@ type Base<P extends Params> = {
 /** passage, door, window: fills a hole in a wall */
 export type OpeningRuntime<P extends Params = Params> = Base<P> & {
   kind: "opening" | "door" | "window";
+  /** missing = wall. In a roof y goes up the slope, and z out of the roof */
+  hosts?: "roof";
   build: (params: P, space: OpeningSpace) => Shape[];
 };
 export type FrameRuntime<P extends Params = Params> = Base<P> & { kind: "frame"; profile: FrameProfile };

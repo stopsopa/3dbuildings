@@ -1,4 +1,4 @@
-TOTAL levels 3 | rooms 9 | parts 55 | triangles 6176 | draw groups 13 | area 962.10 m2 | volume 76.86 m3
+TOTAL levels 3 | rooms 9 | parts 103 | triangles 9762 | draw groups 23 | area 1696.61 m2 | volume 117.04 m3
 wall room-1/v-1+room-6/v-25 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.22 0.00 0.00 .. 0.23 2.70 6.00 | area 33.98 m2 | volume 5.04 m3 | triangles 112 | watertight yes | #63b783db
 wall room-1/v-3+room-2/v-7 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 2.95 0.00 3.45 .. 3.05 2.70 6.00 | area 14.65 m2 | volume 0.67 m3 | triangles 12 | watertight yes | #cf219de2
 wall room-1/v-4+room-2/v-10 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 2.95 0.00 3.45 .. 7.00 2.70 3.55 | area 22.89 m2 | volume 1.07 m3 | triangles 16 | watertight yes | #db134faa
@@ -15,7 +15,7 @@ wall room-4/v-15 | slots interior.wall wall.cut wall.exterior.primary | level le
 wall room-4/v-16 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.15 0.00 7.85 .. 5.00 2.70 8.15 | area 31.58 m2 | volume 4.01 m3 | triangles 16 | watertight yes | #3109154d
 wall room-4/v-17+room-5/v-19 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 4.95 0.00 5.95 .. 5.05 2.70 8.00 | area 11.73 m2 | volume 0.53 m3 | triangles 16 | watertight yes | #97c7638c
 wall room-5/v-19 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 4.85 0.00 8.00 .. 5.15 2.70 9.00 | area 7.36 m2 | volume 0.78 m3 | triangles 16 | watertight yes | #e1919071
-wall room-5/v-22 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 7.00 0.00 5.85 .. 9.00 2.70 6.15 | area 13.36 m2 | volume 1.59 m3 | triangles 16 | watertight yes | #fac53695
+wall room-5/v-22 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 7.00 0.00 5.85 .. 9.00 2.70 6.15 | area 21.69 m2 | volume 1.58 m3 | triangles 96 | watertight yes | #5ab2181e
 wall room-6/v-23 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -4.18 0.00 0.89 .. -2.87 2.70 5.12 | area 25.37 m2 | volume 2.91 m3 | triangles 64 | watertight yes | #9af807e7
 wall room-6/v-24 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -3.13 0.00 4.88 .. 0.00 2.70 6.11 | area 20.15 m2 | volume 2.48 m3 | triangles 16 | watertight yes | #40e275ed
 wall room-6/v-26 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -4.18 0.00 -0.15 .. 0.00 2.70 1.11 | area 26.41 m2 | volume 3.29 m3 | triangles 16 | watertight yes | #28fa22e1
@@ -54,3 +54,51 @@ railing well/stairs-1 | slots railing.exterior | level level-2 | box 0.53 2.71 0
 railing well/stairs-2 | slots railing.exterior | level level-3 | box 0.74 5.41 2.08 .. 3.91 6.41 2.93 | area 6.46 m2 | volume 0.05 m3 | triangles 816 | watertight yes | #af305edb
 railing railing-1 | slots glass railing.exterior | level level-1 | box 5.48 0.01 6.98 .. 7.53 1.01 8.03 | area 6.92 m2 | volume 0.05 m3 | triangles 108 | watertight yes | #0f7b9ccf
 railing railing-2 | slots railing.exterior | level level-2 | box 0.98 2.71 4.97 .. 2.53 3.61 5.03 | area 3.19 m2 | volume 0.02 m3 | triangles 60 | watertight yes | #89d071cf
+gable gable/room-1/v-5 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 6.85 2.70 -0.15 .. 7.15 3.45 1.00 | area 2.69 m2 | volume 0.12 m3 | triangles 50 | watertight yes | #2a877312
+gable gable/room-1/v-6 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 5.15 2.70 -0.15 .. 7.15 2.87 0.15 | area 1.92 m2 | volume 0.05 m3 | triangles 26 | watertight yes | #2b36134f
+gable gable/room-2/v-9 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 6.85 2.70 4.00 .. 7.15 3.45 6.00 | area 2.77 m2 | volume 0.12 m3 | triangles 60 | watertight yes | #250b4605
+gable gable/room-3/v-12 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 7.00 2.20 3.85 .. 9.65 3.41 4.15 | area 7.48 m2 | volume 0.64 m3 | triangles 40 | watertight yes | #8fb08444
+gable gable/room-3/v-13 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 9.35 2.20 0.85 .. 9.65 2.78 4.15 | area 6.24 m2 | volume 0.48 m3 | triangles 48 | watertight yes | #88dec2c6
+gable gable/room-3/v-14 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 7.00 2.20 0.85 .. 9.65 3.45 1.15 | area 8.78 m2 | volume 0.64 m3 | triangles 52 | watertight yes | #1ed8a862
+gable gable/room-4/v-17+room-5/v-19 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 4.95 2.70 5.95 .. 5.05 3.94 6.40 | area 2.69 m2 | volume 0.05 m3 | triangles 40 | watertight yes | #04ff3a01
+gable gable/room-5/v-22 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 7.00 2.70 5.85 .. 7.15 2.79 6.15 | area 0.11 m2 | volume 0.00 m3 | triangles 24 | watertight yes | #eca30413
+gable gable/room-6/v-23 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -4.18 2.70 0.89 .. -2.87 2.97 5.09 | area 4.04 m2 | volume 0.15 m3 | triangles 30 | watertight yes | #e8e04ec2
+gable gable/room-6/v-24 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -3.10 2.70 4.88 .. -0.55 4.65 5.84 | area 8.94 m2 | volume 0.54 m3 | triangles 24 | watertight yes | #e70746e8
+gable gable/room-6/v-26 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -4.18 2.70 -0.12 .. -0.15 6.20 1.11 | area 18.32 m2 | volume 2.14 m3 | triangles 28 | watertight yes | #2a3525fb
+gable gable/room-9/v-35 | slots interior.wall wall.cut wall.exterior.primary | level level-3 | box -0.15 8.10 -0.15 .. 0.15 8.62 3.65 | area 5.48 m2 | volume 0.26 m3 | triangles 20 | watertight yes | #9c84de84
+gable gable/room-9/v-36 | slots interior.wall wall.cut wall.exterior.primary | level level-3 | box -0.15 8.10 3.35 .. 5.15 8.35 3.65 | area 4.75 m2 | volume 0.18 m3 | triangles 8 | watertight yes | #2cdc196d
+gable gable/room-9/v-37 | slots interior.wall wall.cut wall.exterior.primary | level level-3 | box 4.85 8.10 -0.15 .. 5.15 8.62 3.65 | area 5.48 m2 | volume 0.26 m3 | triangles 20 | watertight yes | #a8c47c1c
+gable gable/room-9/v-38 | slots interior.wall wall.cut wall.exterior.primary | level level-3 | box -0.15 8.10 -0.15 .. 5.15 8.35 0.15 | area 4.75 m2 | volume 0.18 m3 | triangles 8 | watertight yes | #f69f1557
+ceiling ceiling/room-1 | slots interior.ceiling | level level-1 | box 5.00 2.70 0.00 .. 7.00 2.72 3.50 | area 14.22 m2 | volume 0.14 m3 | triangles 12 | watertight yes | #9047fcbf
+ceiling ceiling/room-2 | slots interior.ceiling | level level-1 | box 3.00 2.70 3.50 .. 7.00 2.72 6.00 | area 20.26 m2 | volume 0.20 m3 | triangles 12 | watertight yes | #f1eff9dd
+ceiling ceiling/room-3 | slots interior.ceiling | level level-1 | box 7.00 2.20 1.00 .. 9.50 2.22 4.00 | area 15.22 m2 | volume 0.15 m3 | triangles 12 | watertight yes | #d57068af
+ceiling ceiling/room-6 | slots interior.ceiling | level level-1 | box -4.00 2.70 0.00 .. 0.00 2.72 6.00 | area 35.35 m2 | volume 0.35 m3 | triangles 12 | watertight yes | #42630dad
+roof roof/roof-1/v-44 | slots conservatory.frame glass | level level-3 | box -0.55 7.41 -0.55 .. 0.77 10.02 4.05 | area 23.06 m2 | volume 0.32 m3 | triangles 208 | watertight yes | #29558ce0
+roof roof/roof-1/v-45 | slots roof.covering.primary roof.fascia roof.soffit | level level-3 | box -0.34 7.76 1.75 .. 5.34 10.02 4.05 | area 34.04 m2 | volume 3.14 m3 | triangles 96 | watertight yes | #ba4226ca
+roof roof/roof-1/v-46 | slots roof.covering.primary roof.fascia roof.soffit | level level-3 | box 4.23 7.41 -0.55 .. 5.55 10.02 4.05 | area 17.35 m2 | volume 1.15 m3 | triangles 16 | watertight yes | #98429029
+roof roof/roof-1/v-47 | slots roof.covering.primary roof.fascia roof.soffit | level level-3 | box -0.34 7.76 -0.55 .. 5.34 10.02 1.75 | area 31.93 m2 | volume 3.38 m3 | triangles 28 | watertight yes | #b1f2d0c8
+opening opening-10 | slots frame.primary glass metal | level level-3 | box 2.05 8.42 2.35 .. 2.85 9.44 3.47 | area 5.29 m2 | volume 0.06 m3 | triangles 156 | watertight yes | #3cf90c3d
+chimney chimney-1 | slots chimney chimney.cap | level level-3 | box 2.22 8.10 1.34 .. 2.79 11.00 2.16 | area 8.22 m2 | volume 0.86 m3 | triangles 48 | watertight yes | #ff1f6b22
+roof roof/roof-2/v-48 | slots roof.covering.secondary roof.fascia roof.soffit | level level-1 | box 2.69 2.61 3.65 .. 5.00 4.23 6.40 | area 14.75 m2 | volume 1.46 m3 | triangles 36 | watertight yes | #d870e38d
+roof roof/roof-2/v-50 | slots roof.covering.secondary roof.fascia roof.soffit | level level-1 | box 5.00 2.47 1.45 .. 7.55 4.23 6.40 | area 23.43 m2 | volume 2.39 m3 | triangles 52 | watertight yes | #518d5fee
+chimney chimney-2 | slots chimney | level level-1 | box 4.78 2.70 4.70 .. 5.23 4.83 5.30 | area 5.01 m2 | volume 0.58 m3 | triangles 12 | watertight yes | #5deed7ac
+roof roof/roof-3/v-54 | slots roof.covering.primary roof.fascia roof.soffit | level level-1 | box 6.75 2.59 0.60 .. 10.05 3.74 4.40 | area 28.13 m2 | volume 2.99 m3 | triangles 28 | watertight yes | #102a8323
+roof roof/roof-4/v-57 | slots roof.covering.primary roof.fascia roof.soffit | level level-1 | box 5.25 2.93 1.75 .. 7.40 4.09 3.25 | area 5.68 m2 | volume 0.47 m3 | triangles 16 | watertight yes | #6c1ef580
+roof roof/roof-4/v-59 | slots roof.covering.primary roof.fascia roof.soffit | level level-1 | box 0.75 2.47 -0.55 .. 7.40 4.09 1.75 | area 21.02 m2 | volume 1.91 m3 | triangles 44 | watertight yes | #ae942402
+roof roof/roof-5/top | slots roof.fascia roof.flat roof.soffit | level level-1 | box -0.55 2.70 5.60 .. 5.55 2.90 8.55 | area 31.91 m2 | volume 2.83 m3 | triangles 28 | watertight yes | #43977f4c
+roof roof/roof-6/plane-1 | slots roof.covering.primary roof.fascia roof.soffit | level level-1 | box -4.20 2.70 -0.20 .. 0.00 6.67 5.96 | area 53.19 m2 | volume 5.91 m3 | triangles 20 | watertight yes | #37586627
+conservatory floor/conservatory-1 | slots interior.floor slab.edge | level level-1 | box -0.50 0.00 8.00 .. 3.50 0.01 11.00 | area 24.14 m2 | volume 0.12 m3 | triangles 12 | watertight yes | #4385c97d
+conservatory conservatory-1 | slots conservatory.frame glass | level level-1 | box -0.50 0.01 8.00 .. 3.50 2.13 11.00 | area 52.07 m2 | volume 0.52 m3 | triangles 660 | watertight yes | #df7e76f6
+roof roof/conservatory-1/v-80 | slots conservatory.frame glass | level level-1 | box -0.70 2.03 7.80 .. 1.00 2.77 11.20 | area 15.09 m2 | volume 0.13 m3 | triangles 216 | watertight yes | #c5bf2aff
+roof roof/conservatory-1/v-81 | slots conservatory.frame glass | level level-1 | box -0.70 2.03 9.50 .. 3.70 2.77 11.20 | area 26.18 m2 | volume 0.19 m3 | triangles 352 | watertight yes | #dab09867
+roof roof/conservatory-1/v-82 | slots conservatory.frame glass | level level-1 | box 2.00 2.03 8.15 .. 3.70 2.77 11.20 | area 15.33 m2 | volume 0.12 m3 | triangles 248 | watertight yes | #e545670d
+roof roof/conservatory-1/v-83 | slots conservatory.frame glass | level level-1 | box -0.70 2.03 7.80 .. 3.35 2.77 9.50 | area 15.21 m2 | volume 0.15 m3 | triangles 292 | watertight yes | #5eaab40b
+porch floor/porch-1 | slots slab.edge | level level-1 | box 9.50 0.00 1.50 .. 11.10 0.01 3.50 | area 6.47 m2 | volume 0.03 m3 | triangles 12 | watertight yes | #aeaec549
+porch porch-1 | slots pillar roof.fascia | level level-1 | box 9.65 0.00 1.50 .. 11.10 2.41 3.50 | area 8.23 m2 | volume 0.43 m3 | triangles 60 | watertight yes | #3add370f
+roof roof/porch-1/v-70 | slots roof.covering.primary roof.fascia roof.soffit | level level-1 | box 9.65 2.06 1.35 .. 11.30 2.53 3.65 | area 8.73 m2 | volume 0.47 m3 | triangles 12 | watertight yes | #1020d4dd
+porch floor/porch-2 | slots slab.edge | level level-1 | box 1.50 0.00 -2.00 .. 3.50 0.01 0.00 | area 8.08 m2 | volume 0.04 m3 | triangles 12 | watertight yes | #825d51dd
+porch porch-2 | slots roof.fascia wall.exterior.accent | level level-1 | box 1.50 0.00 -2.00 .. 3.50 2.49 -0.15 | area 22.72 m2 | volume 2.44 m3 | triangles 36 | watertight yes | #04165d87
+roof roof/porch-2/v-75 | slots roof.covering.primary roof.fascia roof.soffit | level level-1 | box 1.35 2.06 -2.20 .. 3.65 2.62 -0.15 | area 10.71 m2 | volume 0.58 m3 | triangles 12 | watertight yes | #e555ce0a
+porch floor/porch-3 | slots slab.edge | level level-1 | box 5.00 0.00 -2.00 .. 7.00 0.01 0.00 | area 8.08 m2 | volume 0.04 m3 | triangles 12 | watertight yes | #643da6a2
+porch porch-3 | slots conservatory.frame glass roof.fascia | level level-1 | box 5.00 0.01 -2.00 .. 7.00 2.49 -0.08 | area 21.90 m2 | volume 0.27 m3 | triangles 244 | watertight yes | #592777a3
+roof roof/porch-3/v-79 | slots roof.covering.primary roof.fascia roof.soffit | level level-1 | box 4.85 2.06 -2.20 .. 7.15 2.62 -0.15 | area 10.71 m2 | volume 0.58 m3 | triangles 12 | watertight yes | #8f481dfe

@@ -1,0 +1,82 @@
+{
+  "code": "roof-too-flat-or-steep",
+  "level": "problem",
+  "skipped": [],
+  "design": {
+    "schemaVersion": 4,
+    "levels": [
+      {
+        "id": "l1",
+        "name": "Ground",
+        "elevation": 0,
+        "height": 2.5
+      }
+    ],
+    "rooms": [
+      {
+        "id": "good",
+        "level": "l1",
+        "footprint": [
+          {
+            "id": "a1",
+            "x": 0,
+            "z": 0
+          },
+          {
+            "id": "a2",
+            "x": 0,
+            "z": 3
+          },
+          {
+            "id": "a3",
+            "x": 4,
+            "z": 3
+          },
+          {
+            "id": "a4",
+            "x": 4,
+            "z": 0
+          }
+        ],
+        "walls": {}
+      }
+    ],
+    "openings": [],
+    "stairs": [],
+    "railings": [],
+    "roofs": [
+      {
+        "id": "r1",
+        "coversLevel": "l1",
+        "type": "gable",
+        "footprint": [
+          {
+            "id": "r1-0",
+            "x": -0.15,
+            "z": -0.15
+          },
+          {
+            "id": "r1-1",
+            "x": -0.15,
+            "z": 3.15
+          },
+          {
+            "id": "r1-2",
+            "x": 4.15,
+            "z": 3.15
+          },
+          {
+            "id": "r1-3",
+            "x": 4.15,
+            "z": -0.15
+          }
+        ],
+        "baseElevation": 2.5,
+        "pitchDeg": 85
+      }
+    ],
+    "chimneys": [],
+    "porches": [],
+    "conservatories": []
+  }
+}

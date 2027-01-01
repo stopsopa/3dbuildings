@@ -10,8 +10,12 @@ export { migrateDesign } from "./migrate.ts";
 export {
   CONFIG_VERSION,
   DEFAULT_FRAME,
+  CHIMNEY_CAPS,
+  DEFAULT_ROOF,
   DEFAULT_SLAB,
+  PORCH_SUPPORTS,
   RAILING_STYLES,
+  ROOF_TYPES,
   STAIR_TYPES,
   DEFAULT_WALLS,
   DESIGN_VERSION,
@@ -33,12 +37,17 @@ export function emptyDesign(): Design {
     openings: [],
     stairs: [],
     railings: [],
+    roofs: [],
+    chimneys: [],
+    porches: [],
+    conservatories: [],
     site: { northDeg: 0 },
   };
 }
 
 /** every id of a document, for generators which must not give one of them again */
-export function idsOf({ levels, rooms, openings, stairs, railings }: Design): string[] {
+export function idsOf(design: Design): string[] {
+  const { levels, rooms, openings, stairs, railings, roofs, chimneys, porches, conservatories } = design;
   return [
     ...levels,
     ...rooms,
@@ -47,5 +56,10 @@ export function idsOf({ levels, rooms, openings, stairs, railings }: Design): st
     ...stairs,
     ...railings,
     ...railings.flatMap(({ path }) => path),
-  ].map(({ id }) => id);
+    ...[...roofs, ...porches, ...conservatories].flatMap((item) => [item, ...item.footprint]),
+    ...roofs.flatMap(({ customPlanes }) => customPlanes.flatMap((plane) => [plane, ...plane.outline])),
+    ...chimneys,
+  ]
+    .map(({ id }) => id)
+    .concat(roofs.flatMap(({ group }) => group ?? []));
 }

@@ -3,7 +3,19 @@
  * Fields are made again only when the selection changes, otherwise just filled, so typing is never interrupted.
  */
 import type { PlannedWall } from "../core/geometry/walls.ts";
-import type { Design, Railing, Room, Stairs, WallKind, WallSettings } from "../core/schema/types.ts";
+import type {
+  AnnexRoof,
+  Chimney,
+  Conservatory,
+  Design,
+  Porch,
+  Roof,
+  Railing,
+  Room,
+  Stairs,
+  WallKind,
+  WallSettings,
+} from "../core/schema/types.ts";
 import type { Field, Ui } from "../ui/controls.ts";
 import { h } from "../ui/dom.ts";
 import { formOf } from "../plugin-api/editor.ts";
@@ -18,6 +30,15 @@ import {
   updateRoom,
   updateStairs,
 } from "./model/commands.ts";
+import {
+  findAnnex,
+  setSide,
+  updateAnnex,
+  updateAnnexRoof,
+  updateChimney,
+  updateCustomPlane,
+  updateRoof,
+} from "./model/roof-commands.ts";
 import { layoutOf } from "./model/selection.ts";
 import type { Selection } from "./model/selection.ts";
 
@@ -338,8 +359,281 @@ export function createInspector(
     ];
   }
 
+  const COVERINGS = [
+    { value: "primary", label: "Main" },
+    { value: "secondary", label: "Second" },
+  ];
+
+  /** the same for roofs of the house, of porches and of conservatories */
+  function roofForm(
+    ownerId: string,
+    planeId: string | undefined,
+    read: (design: Design) => Roof | AnnexRoof | undefined,
+    write: (design: Design, patch: { [K in keyof AnnexRoof]?: AnnexRoof[K] | undefined }) => Design,
+  ): HTMLElement[] {
+    const isGlass = ({ design }: Inspected) =>
+      read(design)?.planes[planeId ?? ""]?.glass ?? findAnnex(design, ownerId)?.kind === "conservatory";
+    const type = ui.radios(
+      "roof-type",
+      "Type",
+      [
+        { value: "gable", label: "Gable" },
+        { value: "hip", label: "Hip" },
+        { value: "mono", label: "One slope" },
+        { value: "flat", label: "Flat" },
+      ],
+      (value) => actions.apply(write(actions.current(), { type: value as AnnexRoof["type"] }), "roof-type"),
+    );
+    const ridge = ui.radios(
+      "roof-ridge",
+      "Ridge along the",
+      [
+        { value: "long", label: "Long side" },
+        { value: "short", label: "Short side" },
+      ],
+      (value) => actions.apply(write(actions.current(), { ridge: value as "long" | "short" }), "roof-ridge"),
+    );
+    const texture = ui.radios("roof-texture", "Covering", COVERINGS, (value) =>
+      actions.apply(write(actions.current(), { texture: value as Roof["texture"] }), "roof-texture"),
+    );
+    const degrees = (testId: string, label: string, name: "pitchDeg" | "hipPitchDeg") =>
+      numberField({
+        testId,
+        label,
+        min: 1,
+        max: 80,
+        step: 1,
+        optional: name === "hipPitchDeg",
+        read: ({ design }) => read(design)?.[name],
+        write: (design, value) => write(design, { [name]: value }),
+      });
+    const overhang = (testId: string, label: string, name: "eaves" | "gables") =>
+      numberField({
+        testId,
+        label,
+        min: 0,
+        max: 3,
+        step: 0.05,
+        read: ({ design }) => read(design)?.overhang[name],
+        write: (design, value) => {
+          const before = read(design)?.overhang ?? { eaves: 0, gables: 0 };
+          return write(design, { overhang: { ...before, [name]: value as number } });
+        },
+      });
+    const pitch = degrees("roof-pitch", "Slope (°)", "pitchDeg");
+    const hipPitch = degrees("roof-hip-pitch", "Slope of short sides (°)", "hipPitchDeg");
+    const gables = overhang("roof-gables", "Overhang at gables (m)", "gables");
+    const eaves = overhang("roof-eaves", "Overhang at eaves (m)", "eaves");
+    const glass = ui.toggle("roof-side-glass", "This side is glass", "checkbox");
+    glass.input.addEventListener("input", () =>
+      actions.apply(
+        setSide(actions.current(), ownerId, planeId ?? "", { glass: glass.input.checked }),
+        "roof-side-glass",
+      ),
+    );
+    fillers.push((inspected) => {
+      const roof = read(inspected.design);
+      const kind = roof?.type;
+      type.set(kind ?? "");
+      ridge.set(roof?.ridge ?? "long");
+      texture.set(roof?.texture ?? "");
+      glass.input.checked = isGlass(inspected);
+      const custom = kind === "custom";
+      type.element.hidden = custom;
+      pitch.hidden = kind === "flat" || custom;
+      hipPitch.hidden = kind !== "hip";
+      ridge.element.hidden = kind !== "gable" && kind !== "hip";
+      gables.hidden = kind === "flat" || kind === "hip" || custom;
+      eaves.hidden = custom;
+      texture.element.hidden = kind === "flat";
+    });
+    return [
+      type.element,
+      pitch,
+      hipPitch,
+      ridge.element,
+      ...(planeId === undefined ? [] : [glass.element]),
+      texture.element,
+      eaves,
+      gables,
+      numberField({
+        testId: "roof-thickness",
+        label: "Thickness (m)",
+        min: 0.05,
+        max: 1,
+        step: 0.01,
+        read: ({ design }) => read(design)?.thickness,
+        write: (design, value) => write(design, { thickness: value as number }),
+      }),
+    ];
+  }
+
+  function roofFields(roofId: string, planeId: string | undefined): HTMLElement[] {
+    const roofOf = (design: Design) => design.roofs.find(({ id }) => id === roofId);
+    const form = roofForm(roofId, planeId, roofOf, (design, patch) => updateRoof(design, roofId, patch));
+    if (roofOf(actions.current())?.type === "custom" && planeId !== undefined) {
+      const planeOf = ({ design }: Inspected) => roofOf(design)?.customPlanes.find(({ id }) => id === planeId);
+      const field = (
+        testId: string,
+        label: string,
+        name: "pitchDeg" | "fallDirectionDeg" | "baseHeight",
+        limits: { min: number; max: number; step: number },
+      ) =>
+        numberField({
+          testId,
+          label,
+          ...limits,
+          read: (inspected) => planeOf(inspected)?.[name],
+          write: (design, value) => updateCustomPlane(design, planeId, { [name]: value as number }),
+        });
+      return [
+        h("h2", {}, "Slope by hand"),
+        field("roof-pitch", "Slope (°)", "pitchDeg", { min: 0, max: 80, step: 1 }),
+        field("plane-direction", "Water runs to (°)", "fallDirectionDeg", { min: 0, max: 360, step: 5 }),
+        field("plane-base", "Lowest point (m)", "baseHeight", { min: 0, max: 100, step: 0.05 }),
+        ...form,
+      ];
+    }
+    const group = ui.button({
+      testId: "roof-ungroup",
+      label: "Edit on its own",
+      secondary: true,
+      tip: "left",
+      onClick: () => actions.apply(updateRoof(actions.current(), roofId, { group: undefined }), "roof-ungroup"),
+    });
+    const together = h("p", { "data-testid": "roof-group" });
+    fillers.push(({ design }) => {
+      const own = roofOf(design)?.group;
+      const count = design.roofs.filter((roof) => own !== undefined && roof.group === own).length;
+      group.hidden = count < 2;
+      together.hidden = count < 2;
+      together.textContent = `One of ${count} roofs which share slope, height, overhang, thickness and covering.`;
+    });
+    return [
+      h("h2", {}, "Roof"),
+      together,
+      ...form,
+      numberField({
+        testId: "roof-base",
+        label: "Starts at (m)",
+        min: 0,
+        max: 100,
+        step: 0.05,
+        read: ({ design }) => roofOf(design)?.baseElevation,
+        write: (design, value) => updateRoof(design, roofId, { baseElevation: value as number }),
+      }),
+      group,
+    ];
+  }
+
+  function chimneyFields(chimneyId: string): HTMLElement[] {
+    const chimneyOf = ({ design }: Inspected) => design.chimneys.find(({ id }) => id === chimneyId);
+    const size = (name: "width" | "depth" | "height", label: string, min: number, max: number) =>
+      numberField({
+        testId: `chimney-${name}`,
+        label,
+        min,
+        max,
+        step: 0.05,
+        read: (inspected) => chimneyOf(inspected)?.[name],
+        write: (design, value) => updateChimney(design, chimneyId, { [name]: value as number }),
+      });
+    const cap = ui.radios(
+      "chimney-cap",
+      "Top",
+      [
+        { value: "slab", label: "Plate" },
+        { value: "pots", label: "Pots" },
+        { value: "none", label: "Nothing" },
+      ],
+      (value) =>
+        actions.apply(updateChimney(actions.current(), chimneyId, { cap: value as Chimney["cap"] }), "chimney-cap"),
+    );
+    fillers.push((inspected) => cap.set(chimneyOf(inspected)?.cap ?? ""));
+    return [
+      h("h2", {}, "Chimney"),
+      size("height", "Above the roof (m)", 0, 5),
+      size("width", "Width (m)", 0.2, 3),
+      size("depth", "Depth (m)", 0.2, 3),
+      cap.element,
+    ];
+  }
+
+  function annexFields(annexId: string): HTMLElement[] {
+    const kind = findAnnex(actions.current(), annexId)?.kind;
+    const annexOf = ({ design }: Inspected) => findAnnex(design, annexId)?.annex;
+    const texture = ui.radios(
+      "annex-texture",
+      "Look of walls",
+      [...COVERINGS, { value: "accent", label: "Accent" }],
+      (value) => {
+        const patch = { texture: value as Porch["texture"] };
+        actions.apply(updateAnnex(actions.current(), annexId, patch), "annex-texture");
+      },
+    );
+    const support = ui.radios(
+      "annex-support",
+      "Roof stands on",
+      [
+        { value: "pillars", label: "Pillars" },
+        { value: "walls", label: "Walls" },
+        { value: "glass", label: "Glass" },
+      ],
+      (value) => {
+        const patch = { support: value as Porch["support"] };
+        actions.apply(updateAnnex(actions.current(), annexId, patch), "annex-support");
+      },
+    );
+    fillers.push((inspected) => {
+      const annex = annexOf(inspected);
+      const own = (annex as Porch | undefined)?.support;
+      texture.set(annex?.texture ?? "");
+      support.set(own ?? "");
+      texture.element.hidden = kind === "porch" ? own !== "walls" : (annex as Conservatory | undefined)?.sill === 0;
+    });
+    const size = (name: "sill" | "bay", label: string, min: number, max: number) =>
+      numberField({
+        testId: `annex-${name}`,
+        label,
+        min,
+        max,
+        step: 0.05,
+        read: (inspected) => (annexOf(inspected) as Conservatory | undefined)?.[name],
+        write: (design, value) => updateAnnex(design, annexId, { [name]: value as number }),
+      });
+    return [
+      h("h2", {}, kind === "porch" ? "Porch" : "Conservatory"),
+      numberField({
+        testId: "annex-height",
+        label: "Height (m)",
+        min: 0.5,
+        max: 20,
+        step: 0.05,
+        read: (inspected) => annexOf(inspected)?.height,
+        write: (design, value) => updateAnnex(design, annexId, { height: value as number }),
+      }),
+      ...(kind === "porch"
+        ? [support.element]
+        : [size("sill", "Low wall (m)", 0, 2), size("bay", "Width of panes (m)", 0.3, 3)]),
+      texture.element,
+      h("h2", {}, "Its roof"),
+      ...roofForm(
+        annexId,
+        undefined,
+        (design) => findAnnex(design, annexId)?.annex.roof,
+        (design, patch) => updateAnnexRoof(design, annexId, patch),
+      ),
+    ];
+  }
+
   function fieldsOf(selection: Selection): HTMLElement[] {
     switch (selection.kind) {
+      case "roof":
+        return roofFields(selection.roofId, selection.planeId);
+      case "chimney":
+        return chimneyFields(selection.chimneyId);
+      case "annex":
+        return annexFields(selection.annexId);
       case "opening":
         return openingFields(selection.openingId);
       case "stairs":
@@ -364,10 +658,13 @@ export function createInspector(
       ];
     }
     const { size } = plugin;
+    const inRoof = "roofId" in first.host;
     const sizes = (["width", "height", "sill"] as const).map((name) =>
       numberField({
         testId: `opening-${name}`,
-        label: { width: "Width (m)", height: "Height (m)", sill: "Above floor (m)" }[name],
+        label: { width: "Width (m)", height: "Height (m)", sill: inRoof ? "Up the slope (m)" : "Above floor (m)" }[
+          name
+        ],
         ...size[name],
         step: 0.05,
         read: (inspected) => openingOf(inspected)?.[name],
@@ -433,7 +730,7 @@ export function createInspector(
     });
     const place = numberField({
       testId: "opening-offset",
-      label: "From the corner (m)",
+      label: inRoof ? "From the edge (m)" : "From the corner (m)",
       min: 0,
       max: 1000,
       step: 0.05,
@@ -447,7 +744,9 @@ export function createInspector(
     element,
     show(inspected: Inspected): void {
       const { selection } = inspected;
-      const next = selection ? JSON.stringify(selection) : `floor-${inspected.levelId}`;
+      // which corner is held changes nothing here
+      const { grip: _held, ...shape } = (selection ?? {}) as Extract<Selection, { kind: "roof" }>;
+      const next = selection ? JSON.stringify(shape) : `floor-${inspected.levelId}`;
       if (next !== shown) {
         shown = next;
         fillers = [];

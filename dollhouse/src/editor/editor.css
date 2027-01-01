@@ -12,6 +12,10 @@
     gap: 4px;
     padding-block: 4px;
 
+    .dh-absent {
+      visibility: hidden;
+    }
+
     .dh-views {
       display: inline-flex;
       gap: 4px;
@@ -316,6 +320,75 @@
       }
     }
 
+    .dh-annex {
+      fill: #eef6f1;
+      stroke: #5f6368;
+      stroke-width: 1.5;
+
+      &.dh-broken {
+        fill: #fef7e0;
+        stroke: #f9ab00;
+        stroke-dasharray: 6 4;
+      }
+    }
+
+    .dh-roof {
+      .dh-roof-side {
+        fill: rgb(176 92 66 / 0.35);
+        stroke: #7a4030;
+        stroke-width: 1.5;
+
+        &.dh-glass {
+          fill: rgb(120 170 200 / 0.35);
+        }
+
+        &.dh-selected {
+          fill: rgb(26 115 232 / 0.18);
+          stroke: var(--gcp-css-primary);
+        }
+
+        &.dh-active {
+          fill: rgb(26 115 232 / 0.38);
+        }
+      }
+
+      .dh-walk {
+        fill: none;
+        stroke: #5f6368;
+        pointer-events: none;
+      }
+
+      .dh-roof-window {
+        fill: #d6e9f5;
+        stroke: #1967d2;
+        stroke-width: 1.5;
+      }
+
+      .dh-chimney {
+        fill: #8d5544;
+        stroke: #3c2a24;
+      }
+
+      :is(.dh-roof-window, .dh-chimney).dh-selected {
+        fill: #aecbfa;
+        stroke: var(--gcp-css-primary);
+        stroke-width: 3;
+      }
+    }
+
+    .dh-held {
+      fill: none;
+      stroke: var(--gcp-css-primary);
+      stroke-width: 2;
+      stroke-dasharray: 5 3;
+      pointer-events: none;
+    }
+
+    .dh-gap {
+      stroke: #d93025;
+      stroke-width: 4;
+    }
+
     .dh-draft-opening,
     .dh-misplaced {
       stroke: var(--gcp-css-primary);
@@ -367,6 +440,11 @@
 
       &.dh-size {
         fill: #1967d2;
+      }
+
+      &.dh-bad {
+        fill: #b3261e;
+        font-weight: 600;
       }
     }
   }

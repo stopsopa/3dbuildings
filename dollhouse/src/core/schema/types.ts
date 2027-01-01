@@ -1,5 +1,5 @@
 /*
- * Types of the stored documents. Design version 3: rooms, walls with openings, stairs, railings.
+ * Types of the stored documents. Design version 4: rooms, walls with openings, stairs, railings, roofs, porches.
  */
 import type * as v from "valibot";
 
@@ -12,6 +12,15 @@ export type Room = Design["rooms"][number];
 export type Opening = Design["openings"][number];
 export type Stairs = Design["stairs"][number];
 export type Railing = Design["railings"][number];
+export type Roof = Design["roofs"][number];
+export type CustomPlane = Roof["customPlanes"][number];
+export type Chimney = Design["chimneys"][number];
+export type Porch = Design["porches"][number];
+export type Conservatory = Design["conservatories"][number];
+export type AnnexRoof = Porch["roof"];
+/** edge of a room, or side of a roof */
+export type WallHost = Extract<Opening["host"], { roomId: string }>;
+export type RoofHost = Extract<Opening["host"], { roofId: string }>;
 export type WallSettings = Room["walls"][string];
 export type WallKind = WallSettings["kind"];
 export type Vertex = Room["footprint"][number];

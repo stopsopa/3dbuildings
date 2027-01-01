@@ -5,7 +5,7 @@ import { createRandom, randomHouse } from "../../../tools/random-house.ts";
 import { buildScene } from "../../core/build.ts";
 import { inspectBuilding } from "../../core/geometry/inspect.ts";
 import { createSequentialIds } from "../../core/ids.ts";
-import type { Design, Point } from "../../core/schema/index.ts";
+import type { Design, Point, WallHost } from "../../core/schema/index.ts";
 import { canonicalizeDesign, emptyDesign, idsOf, stringifyDocument, validateDesign } from "../../core/schema/index.ts";
 import {
   addLevel,
@@ -39,6 +39,7 @@ function createSession(start: Design = emptyDesign(), levelId = LEVEL) {
   const ids = createSequentialIds(idsOf(start));
   let selection: Selection | null = null;
   let free = false;
+  let onRoof = false;
   let tool: Tool;
   const context: ToolContext = {
     design: undo.current,
@@ -51,6 +52,8 @@ function createSession(start: Design = emptyDesign(), levelId = LEVEL) {
     snapped: () => {},
     selection: () => selection,
     walls: () => inspectBuilding(undo.current()).walls,
+    onRoof: () => onRoof,
+    scene: () => buildScene(undo.current()),
     select: (next) => {
       selection = next;
     },
@@ -69,6 +72,9 @@ function createSession(start: Design = emptyDesign(), levelId = LEVEL) {
     design: undo.current,
     selection: () => selection,
     tool: () => tool,
+    setOnRoof: (next: boolean) => {
+      onRoof = next;
+    },
     setFree: (held: boolean) => {
       free = held;
     },
@@ -308,9 +314,9 @@ describe("changing", () => {
         .parts.filter(({ kind }) => kind === "opening")
         .map(({ positions }) => positions);
     const split = splitEdge(before, session.ids, "room-1", edge, { x: 1, z: 3 });
-    assert.notStrictEqual(split.openings[0]?.host.edgeId, edge);
+    assert.notStrictEqual((split.openings[0]?.host as WallHost).edgeId, edge);
     assert.deepStrictEqual(place(split), place(before));
-    const joined = removeCorner(split, "room-1", split.openings[0]?.host.edgeId ?? "");
+    const joined = removeCorner(split, "room-1", (split.openings[0]?.host as WallHost).edgeId);
     assert.deepStrictEqual(joined, before);
     assert.strictEqual(deleteRoom(before, "room-1").openings.length, 0);
     const copy = duplicateRoom(before, session.ids, "room-1").design;
@@ -432,7 +438,7 @@ describe("hints", () => {
     session.click([9, 0], [9, 2]);
     assert.match(texts(session, "polygon").join(), /at least 1 more/);
     session.click([11, 2]);
-    assert.match(texts(session, "polygon")[0] ?? "", /^tool-finish: close the room/);
+    assert.match(texts(session, "polygon")[0] ?? "", /^tool-finish: close the outline/);
     session.use("rectangle");
     session.click([9, 0]);
     assert.match(texts(session, "rectangle")[0] ?? "", /opposite corner/);

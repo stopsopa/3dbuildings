@@ -174,9 +174,14 @@ describe("viewer", () => {
     const events = collect(el, "peel");
     const label = () => byTestId("peel-label", el).textContent;
     const last = () => backend.log.lifts.at(-1);
-    assert.deepStrictEqual([viewer.getPeel(), label()], [0, "First floor"]);
+    assert.deepStrictEqual([viewer.getPeel(), label()], [0, "Roof"]);
     byTestId("peel-off", el).click();
-    assert.deepStrictEqual([viewer.getPeel(), label()], [1, "Ground floor"]);
+    assert.deepStrictEqual([viewer.getPeel(), label()], [1, "First floor"]);
+    fake.advance(300);
+    fake.frame();
+    assert.deepStrictEqual([last()?.["level-2 roof"], last()?.["level-2"]], [null, 0]);
+    byTestId("peel-off", el).click();
+    assert.deepStrictEqual([viewer.getPeel(), label()], [2, "Ground floor"]);
     fake.advance(150);
     fake.frame();
     const rising = last()?.["level-2"] ?? 0;
@@ -188,25 +193,26 @@ describe("viewer", () => {
     assert.strictEqual(fake.frame(), 0);
     assert.strictEqual(byTestId<HTMLButtonElement>("peel-off", el).disabled, true);
     byTestId("viewer-canvas", el).dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown" }));
-    assert.strictEqual(viewer.getPeel(), 0);
-    viewer.setPeel(99);
     assert.strictEqual(viewer.getPeel(), 1);
+    viewer.setPeel(99);
+    assert.strictEqual(viewer.getPeel(), 2);
     assert.deepStrictEqual(
       events.map(({ step, topLevelId }) => [step, topLevelId]),
       [
-        [1, "level-1"],
-        [0, "level-2"],
-        [1, "level-1"],
+        [1, "level-2"],
+        [2, "level-1"],
+        [1, "level-2"],
+        [2, "level-1"],
       ],
     );
   });
 
   it("peel from the config: starts open, without the stepper, without movement", async () => {
     const { el, fake, backend, viewer } = mount({
-      config: { interior: { peel: { start: 1, control: "none", animate: false } } },
+      config: { interior: { peel: { start: 2, control: "none", animate: false } } },
     });
     await viewer.ready;
-    assert.strictEqual(viewer.getPeel(), 1);
+    assert.strictEqual(viewer.getPeel(), 2);
     assert.strictEqual(byTestId("peel", el).hidden, true);
     assert.strictEqual(backend.log.lifts.at(-1)?.["level-2"], null);
     viewer.setPeel(0);
@@ -399,7 +405,7 @@ describe("editor", () => {
     JSON.stringify({
       ...house,
       rooms: house.rooms.slice(1),
-      openings: house.openings.filter(({ host }) => host.roomId !== house.rooms[0]?.id),
+      openings: house.openings.filter(({ host }) => "roomId" in host && host.roomId !== house.rooms[0]?.id),
     });
   const state = (el: HTMLElement) => byTestId("editor-status", el).dataset["state"];
 
@@ -671,6 +677,80 @@ describe("editor", () => {
       assert.ok(!backend.log.parts.some(({ kind }) => kind === "stairs"));
     });
 
+    it("roofs: own plan and tools, over all rooms, changed, chimney, window, saved", async () => {
+      const { el, backend, editor, key, drag, press } = await empty();
+      press("tool-rectangle");
+      drag([0, 0], [7, 4]);
+      const kinds = () => new Set(backend.log.parts.map(({ kind }) => kind));
+      (byTestId("layer:roof", el) as HTMLElement).click();
+      press("roof-cover");
+      assert.match(byTestId("house-caption", el).textContent ?? "", /^Roof – gable roof$/);
+      assert.ok(byTestId("tool-door", el).closest("[hidden]"));
+      assert.ok(kinds().has("roof") && kinds().has("gable"));
+      press("roof-type:hip");
+      press("selected-turn");
+      type(byTestId<HTMLInputElement>("roof-pitch", el), "35");
+      // the plan of the roofs has its own middle
+      const on = (x: number, z: number): [number, number] => [x + 0.5, z + 1];
+      press("tool-chimney");
+      drag(on(2.6, 2.05), on(2.6, 2.05));
+      assert.ok(byTestId("chimney-height", el));
+      press("tool-roof-window");
+      drag(on(3.5, 3.2), on(3.5, 3.2));
+      assert.match(byTestId("house-caption", el).textContent ?? "", /roof window/);
+      // one side of glass
+      press("tool-select");
+      drag(on(0.5, 2), on(0.5, 2));
+      const glass = byTestId<HTMLInputElement>("roof-side-glass", el);
+      glass.checked = true;
+      glass.dispatchEvent(new Event("input"));
+      assert.strictEqual(await editor.flush(), true);
+      const { data } = await createClient(server.settings).readDesign(key);
+      assert.deepStrictEqual(
+        [data.roofs[0]?.type, data.roofs[0]?.ridge, data.roofs[0]?.pitchDeg],
+        ["hip", "short", 35],
+      );
+      // the ridge attracted it
+      assert.strictEqual(data.chimneys[0]?.z, 2);
+      assert.strictEqual(Object.values(data.roofs[0]?.planes ?? {}).length, 1);
+      assert.deepStrictEqual(buildScene(data).problems, []);
+
+      // plan of a floor: no roof over the rooms
+      (byTestId("levels", el).lastElementChild as HTMLElement).click();
+      press("plan-grid");
+      assert.ok(!kinds().has("roof"));
+      press("house-whole");
+      assert.ok(kinds().has("roof"));
+      (byTestId("layer:roof", el) as HTMLElement).click();
+      press("plan-grid");
+      drag(on(0.5, 2), on(0.5, 2));
+      press("selected-delete");
+      assert.match(byTestId("popconfirm", el).textContent ?? "", /With 2 things on it/);
+      press("confirm-yes");
+      assert.ok(!kinds().has("roof") && !kinds().has("chimney"));
+    });
+
+    it("porch and conservatory along a wall", async () => {
+      const { el, backend, editor, key, drag, press } = await empty();
+      press("tool-rectangle");
+      drag([0, 0], [6, 4]);
+      press("tool-porch");
+      drag([1, 4], [3, 5.5]);
+      assert.match(byTestId("house-caption", el).textContent ?? "", /porch/);
+      press("annex-support:walls");
+      press("tool-conservatory");
+      drag([6, 0.5], [8.5, 3.5]);
+      assert.ok(byTestId("annex-sill", el));
+      const slots = backend.log.parts.filter(({ kind }) => kind === "conservatory").flatMap(({ groups }) => groups);
+      assert.ok(slots.some(({ slot }) => slot === "glass"));
+      assert.strictEqual(await editor.flush(), true);
+      const { data } = await createClient(server.settings).readDesign(key);
+      assert.strictEqual(data.porches[0]?.support, "walls");
+      // both rise towards the house
+      assert.deepStrictEqual([data.porches[0]?.roof.type, data.conservatories[0]?.roof.type], ["mono", "mono"]);
+      assert.deepStrictEqual(buildScene(data).problems, []);
+    });
+
     it("removing a floor asks first, takes its rooms, the last one stays, undo brings it back", async () => {
       const { el, drag, press } = await empty();
       const levels = () => byTestId("levels", el).children.length;
@@ -794,13 +874,13 @@ describe("tuner", () => {
     const options = { environment: createFakeEnvironment().environment, createBackend: backend.create };
     const tuner = keep(createDollhouseTuner(el, { projectKey: key, settings: server.settings, ...options }));
     await tuner.ready;
-    byTestId("tuner-peel-start:1", el).click();
+    byTestId("tuner-peel-start:2", el).click();
     assert.strictEqual(byTestId("peel-label", el).textContent, "Ground floor");
     byTestId("tuner-peel-control", el).click();
     assert.strictEqual(byTestId("peel", el).hidden, true);
     await tuner.flush();
     assert.deepStrictEqual((await createClient(server.settings).readConfig(key))?.data.interior, {
-      peel: { start: 1, control: "none" },
+      peel: { start: 2, control: "none" },
     });
   });
 

@@ -17,6 +17,7 @@ import {
   FloatType,
   Mesh,
   MeshStandardMaterial,
+  PCFShadowMap,
   PerspectiveCamera,
   PMREMGenerator,
   RepeatWrapping,
@@ -27,11 +28,13 @@ import {
 } from "three";
 
 import type { Part } from "../core/parts.ts";
+import { boundsOf } from "../core/parts.ts";
 import type { SlotName } from "../theme-api/slots.ts";
 import { SLOTS } from "../theme-api/slots.ts";
 import { GLASS_ORDER, groupGlass, withShine } from "./dress/glass.ts";
 import type { SurfaceLook } from "./dress/look.ts";
 import { plainLook } from "./dress/look.ts";
+import { peelKey } from "./peel.ts";
 import type { BackendEvents, Lighting, RenderBackend } from "./render-backend.ts";
 import { UnsupportedBrowserError } from "./render-backend.ts";
 
@@ -110,8 +113,14 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
   renderer.toneMapping = ACESFilmicToneMapping;
   const scene = new Scene();
   const camera = new PerspectiveCamera();
+  // the sun stands still while the house turns: shadows are made only when something else changed
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   const light = new DirectionalLight(0xffffff);
-  scene.add(light);
+  light.castShadow = true;
+  light.shadow.normalBias = 0.03;
+  scene.add(light, light.target);
   const skies = new PMREMGenerator(renderer);
   const loader = new TextureLoader();
 
@@ -244,7 +253,32 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     meshes.push(mesh);
   }
 
+  /** everything inside of a box as seen from the sun, no more: the smaller it is, the sharper shadows are */
+  function aimSun(): void {
+    const bounds = boundsOf(parts);
+    if (!bounds || !lighting) {
+      return;
+    }
+    const middle = bounds.min.map((low, axis) => (low + (bounds.max[axis] as number)) / 2) as [number, number, number];
+    const radius = Math.hypot(...bounds.min.map((low, axis) => (bounds.max[axis] as number) - low)) / 2;
+    light.target.position.set(...middle);
+    light.position.set(
+      ...(middle.map((at, axis) => at + (lighting?.sun[axis] as number) * radius * 2) as typeof middle),
+    );
+    Object.assign(light.shadow.camera, {
+      left: -radius,
+      right: radius,
+      top: radius,
+      bottom: -radius,
+      near: radius / 2,
+      far: radius * 3.5,
+    });
+    light.shadow.camera.updateProjectionMatrix();
+    renderer.shadowMap.needsUpdate = true;
+  }
+
   function applyLifts(): void {
+    renderer.shadowMap.needsUpdate = true;
     for (const mesh of meshes) {
       const lift = lifts.get(levelOf.get(mesh) as string);
       mesh.visible = lift !== null;
@@ -258,8 +292,9 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       return;
     }
     // every floor is a group of its own, so taking it off is only hiding
-    for (const level of new Set(parts.map((part) => part.level))) {
-      const own = parts.filter((part) => part.level === level);
+    const keyOf = ({ level, roof }: Part) => peelKey(level, roof === true);
+    for (const level of new Set(parts.map(keyOf))) {
+      const own = parts.filter((part) => keyOf(part) === level);
       const surfaces = new Map(
         own.flatMap(({ groups }) =>
           groups.map(({ slot, color }) => [`${slot} ${color ?? ""}`, { slot, color }] as const),
@@ -267,7 +302,10 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       );
       for (const { slot, color } of surfaces.values()) {
         if (slot !== "glass") {
-          addMesh(level, new Mesh(mergeSurface(own, slot, color), materialOf(slot, color)));
+          const mesh = new Mesh(mergeSurface(own, slot, color), materialOf(slot, color));
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          addMesh(level, mesh);
         }
       }
       for (const { positions, normals } of groupGlass(own)) {
@@ -277,6 +315,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       }
     }
     applyLifts();
+    aimSun();
     for (const mesh of meshes) {
       scene.add(mesh);
     }
@@ -297,7 +336,12 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       const before = lighting;
       const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
       lighting = next;
-      light.position.set(...next.sun);
+      if (light.shadow.mapSize.width !== next.shadows) {
+        light.shadow.mapSize.setScalar(next.shadows);
+        light.shadow.map?.dispose();
+        light.shadow.map = null;
+      }
+      aimSun();
       light.intensity = next.sunIntensity;
       light.color = new Color("#fff4e2");
       scene.environmentIntensity = next.ambientIntensity;
@@ -340,6 +384,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
         void loading.then((texture) => texture?.dispose());
       }
       scene.environment?.dispose();
+      light.dispose();
       skies.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

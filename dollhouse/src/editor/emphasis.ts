@@ -10,6 +10,7 @@ import type { SceneDescription } from "../core/build.ts";
 import type { Part } from "../core/parts.ts";
 import type { Design } from "../core/schema/types.ts";
 import type { SlotName } from "../theme-api/slots.ts";
+import { wallLabel } from "../core/geometry/wall-parts.ts";
 import type { Selection } from "./model/selection.ts";
 
 const withSlot = (part: Part, slot: SlotName): Part => ({
@@ -24,26 +25,44 @@ export function emphasize(
   levelId: string,
   selection: Selection | null,
   wholeHouse: boolean,
+  /** the plan shows the roofs: so does the house */
+  onRoof = false,
 ): Part[] {
   const edited = design.levels.find(({ id }) => id === levelId);
   if (!edited) {
     return scene.parts;
   }
   const elevations = new Map(design.levels.map(({ id, elevation }) => [id, elevation]));
-  // walls are the first parts, in the same order as in the list of walls
-  const shown = scene.parts.flatMap((part, index) => {
-    const edges = scene.walls[index]?.edges ?? [];
+  // pieces of a wall which was cut are numbered: room-1/v-1#2
+  const edgesOf = new Map(scene.walls.map((wall) => [wallLabel(wall), wall.edges]));
+  const all = wholeHouse || onRoof;
+  const shown = scene.parts.flatMap((part) => {
+    const edges = part.kind === "wall" ? (edgesOf.get(part.label.split("#")[0] as string) ?? []) : [];
     const chosen =
       (selection?.kind === "opening" && part.entityId === selection.openingId) ||
       (selection?.kind === "stairs" && part.entityId === selection.stairsId) ||
-      (selection?.kind === "railing" && part.entityId === selection.railingId);
+      (selection?.kind === "railing" && part.entityId === selection.railingId) ||
+      (selection?.kind === "chimney" && part.entityId === selection.chimneyId);
+    const owner =
+      selection?.kind === "roof" ? selection.roofId : selection?.kind === "annex" ? selection.annexId : null;
     const elevation = elevations.get(part.level) ?? 0;
-    const above = elevation > edited.elevation;
-    if (above && !wholeHouse) {
+    const above = elevation > edited.elevation || (part.roof === true && elevation === edited.elevation);
+    if (above && !all) {
       return [];
     }
     if (chosen) {
       return [withSlot(part, "selection")];
+    }
+    if (owner !== null && part.entityId === owner) {
+      // edges only: covering and glass are what is being chosen
+      const kept = /^(?:roof\.covering|roof\.flat|wall\.|glass)/;
+      const groups = part.groups.map((group) =>
+        kept.test(group.slot) ? group : { ...group, slot: "selection" as const },
+      );
+      return [{ ...part, groups }];
+    }
+    if (onRoof) {
+      return [part];
     }
     if (part.kind === "slab" && part.level === levelId) {
       // the real floor is coloured, so holes for stairs stay holes
@@ -65,7 +84,7 @@ export function emphasize(
     if (ofRoom) {
       return [withSlot(part, "selection.soft")];
     }
-    return [elevation < edited.elevation && !wholeHouse ? withSlot(part, "faded") : part];
+    return [elevation < edited.elevation && !all ? withSlot(part, "faded") : part];
   });
   return shown;
 }

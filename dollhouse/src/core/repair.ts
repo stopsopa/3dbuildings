@@ -31,12 +31,31 @@ export function repairDesign(
   const rooms = listOf(design["rooms"]);
   const levels = listOf(design["levels"]);
 
+  const planes = listOf(design["roofs"]).flatMap((roof) => listOf(roof["customPlanes"]));
+  const outlined = [
+    ...listOf(design["roofs"]).map((holder) => ({ holder, prefix: "roof", key: "footprint", settings: holder })),
+    ...planes.map((holder) => ({ holder, prefix: "plane", key: "outline", settings: null })),
+    ...(["porches", "conservatories"] as const).flatMap((list) =>
+      listOf(design[list]).map((holder) => ({
+        holder,
+        prefix: list === "porches" ? "porch" : "conservatory",
+        key: "footprint",
+        settings: isDocument(holder["roof"]) ? holder["roof"] : null,
+      })),
+    ),
+  ].map((item) => ({ ...item, outline: listOf(item.holder[item.key]) }));
+
   const holders: [Document, string][] = [
     ...levels.map((level): [Document, string] => [level, "level"]),
     ...listOf(design["stairs"]).map((stairs): [Document, string] => [stairs, "stairs"]),
     ...listOf(design["railings"]).flatMap((railing): [Document, string][] => [
       [railing, "railing"],
       ...listOf(railing["path"]).map((point): [Document, string] => [point, "v"]),
+    ]),
+    ...listOf(design["chimneys"]).map((chimney): [Document, string] => [chimney, "chimney"]),
+    ...outlined.flatMap(({ holder, prefix, outline }): [Document, string][] => [
+      [holder, prefix],
+      ...outline.map((corner): [Document, string] => [corner, "v"]),
     ]),
     ...listOf(design["openings"]).map((opening): [Document, string] => [opening, "opening"]),
     ...rooms.flatMap((room): [Document, string][] => [
@@ -93,8 +112,41 @@ export function repairDesign(
       }
     }
   }
+  for (const { holder, key, settings, outline } of outlined) {
+    const points = outline as unknown as Point[];
+    if (points.length < 3 || signedOutline(points) <= 0) {
+      continue;
+    }
+    // as with rooms: an edge starts at its other end now
+    const nextOf = new Map(outline.map(({ id }, index) => [id, outline[(index + 1) % outline.length]?.["id"]]));
+    if (settings) {
+      const sides = isDocument(settings["planes"]) ? settings["planes"] : {};
+      settings["planes"] = Object.fromEntries(
+        Object.entries(sides).map(([side, value]) => [String(nextOf.get(side) ?? side), value]),
+      );
+      if (nextOf.has(settings["highEdgeId"])) {
+        settings["highEdgeId"] = nextOf.get(settings["highEdgeId"]);
+      }
+    }
+    for (const opening of openings) {
+      const host = isDocument(opening["host"]) ? opening["host"] : {};
+      const index = outline.findIndex(({ id }) => id === host["planeId"]);
+      const [from, to] = [points[index], points[(index + 1) % points.length]];
+      if (host["roofId"] === holder["id"] && from && to) {
+        host["planeId"] = nextOf.get(host["planeId"]);
+        opening["offset"] = snap(
+          Math.hypot(to.x - from.x, to.z - from.z) - Number(opening["offset"]) - Number(opening["width"]),
+        );
+      }
+    }
+    holder[key] = [...outline].reverse();
+    changes.push(`outline of "${String(holder["id"])}" was listed clockwise, turned`);
+  }
   const kept = openings.filter(({ host }) => {
-    const { roomId, edgeId } = isDocument(host) ? host : {};
+    const { roomId, edgeId, roofId } = isDocument(host) ? host : {};
+    if (roofId !== undefined) {
+      return listOf(design["roofs"]).some(({ id }) => id === roofId);
+    }
     const room = rooms.find(({ id }) => id === roomId);
     return listOf(room?.["footprint"]).some(({ id }) => id === edgeId);
   });

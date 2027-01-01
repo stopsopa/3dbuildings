@@ -16,9 +16,11 @@ import type {
   Room,
   Stairs,
   Vertex,
+  WallHost,
   WallSettings,
 } from "../../core/schema/types.ts";
 import { MIN_AREA, MIN_EDGE, samePoint, snap } from "../../core/tolerances.ts";
+import { keepRoofsOn } from "./roof-commands.ts";
 
 const snapped = ({ x, z }: Point): Point => ({ x: snap(x), z: snap(z) });
 
@@ -29,6 +31,10 @@ function replaceRoom(design: Design, roomId: string, change: (room: Room) => Roo
     ? { ...design, rooms: design.rooms.map((other) => (other === room ? next : other)) }
     : design;
 }
+
+/** does the opening belong to this room, to this wall of it */
+export const isIn = ({ host }: Opening, roomId: string, edgeId?: string): boolean =>
+  "roomId" in host && host.roomId === roomId && (edgeId === undefined || host.edgeId === edgeId);
 
 const rehost = (design: Design, change: (opening: Opening) => Opening): Design => ({
   ...design,
@@ -128,7 +134,7 @@ export function splitEdge(design: Design, ids: IdGenerator, roomId: string, edge
   }
   // nothing moves in the world: openings behind the new corner belong to the second half now
   return rehost(split, (opening) =>
-    opening.host.roomId === roomId && opening.host.edgeId === edgeId && opening.offset + opening.width / 2 > cut
+    isIn(opening, roomId, edgeId) && opening.offset + opening.width / 2 > cut
       ? { ...opening, host: { roomId, edgeId: second }, offset: snap(opening.offset - cut) }
       : opening,
   );
@@ -153,7 +159,7 @@ export function removeCorner(design: Design, roomId: string, cornerId: string): 
   }
   const length = distance(first, gone);
   return rehost(removed, (opening) =>
-    opening.host.roomId === roomId && opening.host.edgeId === cornerId
+    isIn(opening, roomId, cornerId)
       ? { ...opening, host: { roomId, edgeId: first.id }, offset: snap(opening.offset + length) }
       : opening,
   );
@@ -203,7 +209,7 @@ export function deleteRoom(design: Design, roomId: string): Design {
   const rooms = design.rooms.filter(({ id }) => id !== roomId);
   return rooms.length === design.rooms.length
     ? design
-    : { ...design, rooms, openings: design.openings.filter(({ host }) => host.roomId !== roomId) };
+    : { ...design, rooms, openings: design.openings.filter((opening) => !isIn(opening, roomId)) };
 }
 
 /** the copy stands beside everything else on its level */
@@ -232,11 +238,11 @@ export function duplicateRoom(
     ),
   };
   const openings = design.openings
-    .filter(({ host }) => host.roomId === roomId)
+    .filter((opening) => isIn(opening, roomId))
     .map((opening) => ({
       ...opening,
       id: ids("opening"),
-      host: { roomId: copy.id, edgeId: names.get(opening.host.edgeId) as string },
+      host: { roomId: copy.id, edgeId: names.get((opening.host as WallHost).edgeId) as string },
     }));
   return {
     design: { ...design, rooms: [...design.rooms, copy], openings: [...design.openings, ...openings] },
@@ -259,7 +265,7 @@ function stacked(levels: readonly Level[]): Level[] {
   });
 }
 
-/** new empty floor on top of the house */
+/** new empty floor on top of the house. The roof goes up with it */
 export function addLevel(design: Design, ids: IdGenerator): { design: Design; levelId: string } {
   const levels = fromBottom(design);
   const level: Level = {
@@ -269,10 +275,12 @@ export function addLevel(design: Design, ids: IdGenerator): { design: Design; le
     height: levels.at(-1)?.height ?? DEFAULT_LEVEL_HEIGHT,
     slabThickness: levels.at(-1)?.slabThickness ?? DEFAULT_SLAB,
   };
-  return { design: { ...design, levels: stacked([...levels, level]) }, levelId: level.id };
+  const next = { ...design, levels: stacked([...levels, level]) };
+  const top = levels.at(-1)?.id;
+  return { design: keepRoofsOn(design, next, new Map(top ? [[top, level.id]] : [])), levelId: level.id };
 }
 
-/** its rooms go with it, floors above come down. The last floor stays */
+/** its rooms go with it, floors above and the roof come down. The last floor stays */
 export function removeLevel(design: Design, levelId: string): Design {
   const levels = fromBottom(design).filter(({ id }) => id !== levelId);
   if (levels.length === 0 || levels.length === design.levels.length) {
@@ -282,14 +290,18 @@ export function removeLevel(design: Design, levelId: string): Design {
   const ground = fromBottom(design)[0]?.elevation ?? 0;
   const rooms = design.rooms.filter(({ level }) => level !== levelId);
   const left = new Set(rooms.map(({ id }) => id));
-  return {
+  const below = levelBelow(design, levelId)?.id ?? lowest.id;
+  const next: Design = {
     ...design,
     levels: stacked([{ ...lowest, elevation: ground }, ...rest]),
     rooms,
-    openings: design.openings.filter(({ host }) => left.has(host.roomId)),
+    openings: design.openings.filter(({ host }) => !("roomId" in host) || left.has(host.roomId)),
     stairs: design.stairs.filter(({ fromLevel, toLevel }) => fromLevel !== levelId && toLevel !== levelId),
     railings: design.railings.filter(({ level }) => level !== levelId),
+    porches: design.porches.filter(({ level }) => level !== levelId),
+    conservatories: design.conservatories.filter(({ level }) => level !== levelId),
   };
+  return keepRoofsOn(design, next, new Map([[levelId, below]]));
 }
 
 export function updateLevel(
@@ -297,10 +309,10 @@ export function updateLevel(
   levelId: string,
   patch: { name?: string; height?: number; slabThickness?: number },
 ): Design {
-  return {
+  return keepRoofsOn(design, {
     ...design,
     levels: stacked(fromBottom(design).map((level) => (level.id === levelId ? { ...level, ...patch } : level))),
-  };
+  });
 }
 
 /** the floor this one stands on */

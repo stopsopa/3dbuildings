@@ -12,6 +12,9 @@ import type { PlacedStairs } from "./interior/floors.ts";
 import { buildFloors } from "./interior/floors.ts";
 import type { PlacedOpening } from "./geometry/openings.ts";
 import { buildOpening, buildWall, wallLabel } from "./geometry/wall-parts.ts";
+import { buildAnnex } from "./roof/annexes.ts";
+import { buildRoof, buildUnderRoofs } from "./roof/roof-parts.ts";
+import type { Roofs } from "./roof/roofs.ts";
 import type { PlannedWall } from "./geometry/walls.ts";
 import { roomHeight } from "./geometry/walls.ts";
 import type { Bounds, Part } from "./parts.ts";
@@ -28,13 +31,13 @@ export type SceneDescription = {
   /** what is really there, for descriptions read aloud */
   counts: { levels: number; rooms: number };
   /** floors which have rooms */
-  levels: Pick<Level, "id" | "name" | "elevation">[];
+  levels: (Pick<Level, "id" | "name" | "elevation"> & { roof: boolean })[];
   /** the same walls seen from above, for the plan of the editor */
   walls: PlannedWall[];
   /** openings which are really there, each with its wall */
   openings: { wall: PlannedWall; placed: PlacedOpening }[];
   stairs: PlacedStairs[];
-};
+} & Roofs;
 
 export class InvalidDesignError extends Error {
   readonly code: string;
@@ -62,14 +65,14 @@ export function buildScene(input: unknown): SceneDescription {
     throw new InvalidDesignError(parsed.findings);
   }
   const design = parsed.value;
-  const { problems, walls: planned, builtRooms, openings, stairs } = inspectBuilding(design);
+  const { problems, walls: planned, builtRooms, openings, stairs, roofs, annexes } = inspectBuilding(design);
   const rooms = new Map(design.rooms.map((room) => [room.id, room]));
   const levels = new Map(design.levels.map((level) => [level.id, level]));
   const heights = new Map(builtRooms.map((room) => [room.id, roomHeight(room, levels.get(room.level) as Level)]));
 
   const walls = [...planned].sort(order);
   const used = new Map<string, number>();
-  const wallParts = walls.map((wall) => {
+  const dressed = walls.map((wall) => {
     // an edge cut by other rooms gives several walls
     const base = wallLabel(wall);
     const count = (used.get(base) ?? 0) + 1;
@@ -78,20 +81,42 @@ export function buildScene(input: unknown): SceneDescription {
     // of a shared wall only what rises above the lower room is outside, it looks like the wall of the first owner
     const [first] = wall.edges;
     const texture = rooms.get(first?.roomId ?? "")?.walls[first?.edgeId ?? ""]?.texture ?? "primary";
-    return buildWall(
+    return { wall, label, level: levels.get(wall.level) as Level, outside: `wall.exterior.${texture}` as const };
+  });
+  const wallParts = dressed.flatMap(({ wall, label, level, outside }) => {
+    const part = buildWall(
       wall,
       openings.get(wall) ?? [],
       label,
-      levels.get(wall.level) as Level,
+      level,
       (id) => heights.get(id) as number,
-      `wall.exterior.${texture}`,
+      outside,
+      roofs.filter((roof) => roof.level === level).flatMap(({ covers }) => covers),
     );
+    // a roof may leave nothing of it
+    return part.indices.length > 0 ? [part] : [];
   });
+  const underRoofs = buildUnderRoofs(
+    roofs,
+    dressed,
+    builtRooms.map((room) => ({
+      room,
+      level: levels.get(room.level) as Level,
+      height: heights.get(room.id) as number,
+    })),
+  );
   const inPlace = walls.flatMap((wall) => (openings.get(wall) ?? []).map((placed) => ({ wall, placed })));
   const openingParts = inPlace
     .flatMap(({ wall, placed }) => buildOpening(placed, wall, levels.get(wall.level) as Level) ?? [])
     .sort((a, b) => (a.label < b.label ? -1 : 1));
-  const parts = [...wallParts, ...openingParts, ...buildFloors(design, builtRooms, walls, stairs)];
+  const parts = [
+    ...wallParts,
+    ...openingParts,
+    ...buildFloors(design, builtRooms, walls, stairs),
+    ...underRoofs,
+    ...roofs.flatMap(buildRoof),
+    ...annexes.flatMap((annex) => buildAnnex(annex, builtRooms, walls, design.walls.exteriorThickness)),
+  ];
   return {
     parts,
     bounds: boundsOf(parts),
@@ -99,10 +124,17 @@ export function buildScene(input: unknown): SceneDescription {
     problems,
     levels: design.levels
       .filter(({ id }) => builtRooms.some(({ level }) => level === id))
-      .map(({ id, name, elevation }) => ({ id, name, elevation })),
+      .map(({ id, name, elevation }) => ({
+        id,
+        name,
+        elevation,
+        roof: parts.some((part) => part.roof === true && part.level === id),
+      })),
     counts: { levels: new Set(builtRooms.map(({ level }) => level)).size, rooms: builtRooms.length },
     walls,
     openings: inPlace,
     stairs,
+    roofs,
+    annexes,
   };
 }

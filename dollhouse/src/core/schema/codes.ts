@@ -21,6 +21,10 @@ export const DESIGN_CODES = {
   "openings-overlap": "problem",
   "stairs-lead-nowhere": "problem",
   "stairs-outside": "problem",
+  "roof-not-rectangular": "problem",
+  "roof-too-flat-or-steep": "problem",
+  "roof-eaves-differ": "problem",
+  "chimney-beside-roof": "problem",
   "unknown-plugin": "problem",
 } as const satisfies Record<string, Finding["level"]>;
 

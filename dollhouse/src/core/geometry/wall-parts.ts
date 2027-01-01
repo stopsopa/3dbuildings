@@ -11,11 +11,14 @@ import type { Params } from "../../plugin-api/index.ts";
 import { completeParams } from "../../plugin-api/index.ts";
 import { findRuntime, frameProfile } from "../../plugins/registry.ts";
 import type { SlotName } from "../../theme-api/slots.ts";
-import type { Part, Shape, Vec3 } from "../parts.ts";
+import type { Part, PartInfo, Shape, Vec3 } from "../parts.ts";
 import { addFace, addFlat, assemble, box, emptyShape } from "../parts.ts";
-import type { Level, Point } from "../schema/types.ts";
+import type { Cover } from "../roof/roofs.ts";
+import { isCut, solidsUnder } from "../roof/solids.ts";
+import type { Level, Opening, Point } from "../schema/types.ts";
 import { snap } from "../tolerances.ts";
 import type { PlacedOpening } from "./openings.ts";
+import type { Corner } from "./convex.ts";
 import { along, directionOf, distance, leftOf, rightOf } from "./plane.ts";
 import type { PlannedWall, Side } from "./walls.ts";
 
@@ -80,7 +83,7 @@ function columnsOf(wall: PlannedWall, cuts: readonly number[]): Column[] {
 
 const unique = (values: number[]) => [...new Set(values.map((value) => snap(value)))].sort((a, b) => a - b);
 
-/** heightOf: height of a room above the floor of the level. outside: surface of walls looking out */
+/** heightOf: height of a room above the floor of the level. outside: surface of walls looking out. covers: roofs over it */
 export function buildWall(
   wall: PlannedWall,
   openings: readonly PlacedOpening[],
@@ -88,6 +91,7 @@ export function buildWall(
   level: Level,
   heightOf: (roomId: string) => number,
   outside: SlotName,
+  covers: readonly Cover[] = [],
 ): Part {
   const part: Part = {
     entityId: wall.edges[0]?.roomId as string,
@@ -118,6 +122,43 @@ export function buildWall(
   };
   /** inner sides of a hole look like the wall they are in */
   const reveal: SlotName = wall.edges.length > 1 ? "interior.wall" : outside;
+
+  const whole = wall.outline.map((corner): Corner => ({ ...corner, edge: "" }));
+  if (isCut(whole, level.elevation + (heights.at(-1) as number), covers)) {
+    const shapes = columns.flatMap((column, index) => underRoof(column, index));
+    return shapes.length > 0 ? assemble(part, shapes, { point: (local) => local, direction: (local) => local }) : part;
+  }
+
+  /** the roof ends this wall: every piece between openings is a solid of its own, cut off by the roof */
+  function underRoof(column: Column, index: number): Shape[] {
+    const outline = column.outline.map((corner, edge): Corner => ({ ...corner, edge: column.edges[edge] as string }));
+    return rows.flatMap((_row, first) => {
+      if (!isSolid(index, first) || isSolid(index, first - 1)) {
+        return [];
+      }
+      let last = first;
+      while (isSolid(index, last + 1)) {
+        last += 1;
+      }
+      const own = rows.slice(first, last + 1);
+      return solidsUnder({
+        outline,
+        bottom: level.elevation + (own[0] as (typeof own)[number]).bottom,
+        limit: level.elevation + (own.at(-1) as (typeof own)[number]).top,
+        bands: own.slice(1).map(({ bottom }) => level.elevation + bottom),
+        covers,
+        side: ({ edge }, band) =>
+          edge === "left" || edge === "right" || edge === "end"
+            ? surface(edge, (own[band] as (typeof own)[number]).bottom)
+            : reveal,
+        slots: {
+          top: "wall.cut",
+          flat: last === rows.length - 1 ? "wall.cut" : reveal,
+          bottom: first === 0 ? "wall.cut" : reveal,
+        },
+      });
+    });
+  }
 
   columns.forEach((column, index) => {
     rows.forEach((row, height) => {
@@ -171,8 +212,7 @@ const placeholder = (width: number, height: number): Shape[] => {
   return [box("missing", [MARGIN, MARGIN, -DEPTH], [width - MARGIN, height - MARGIN, DEPTH])];
 };
 
-function shapesOf(placed: PlacedOpening, thickness: number): Shape[] {
-  const { opening, joined } = placed;
+function shapesOf(opening: Opening, thickness: number, joined: PlacedOpening["joined"]): Shape[] {
   const { width, height } = opening;
   const runtime = findRuntime(opening.type);
   if (!runtime || runtime.kind === "frame") {
@@ -191,11 +231,18 @@ function shapesOf(placed: PlacedOpening, thickness: number): Shape[] {
 }
 
 /** null = nothing stands in it (passage) */
+export function buildElement(
+  opening: Opening,
+  thickness: number,
+  joined: PlacedOpening["joined"],
+  info: PartInfo,
+  place: Parameters<typeof assemble>[2],
+): Part | null {
+  const shapes = shapesOf(opening, thickness, joined);
+  return shapes.length === 0 ? null : assemble(info, shapes, place);
+}
+
 export function buildOpening(placed: PlacedOpening, wall: PlannedWall, level: Level): Part | null {
-  const shapes = shapesOf(placed, wall.thickness);
-  if (shapes.length === 0) {
-    return null;
-  }
   const { opening, start, end, bottom, reversed } = placed;
   const forward = directionOf(wall.from, wall.to);
   // local x runs along the host edge, its outside is on the right of it
@@ -203,7 +250,8 @@ export function buildOpening(placed: PlacedOpening, wall: PlannedWall, level: Le
   const out = rightOf(direction);
   const origin = along(wall.from, forward, reversed ? end : start);
   const turn = ([x, y, z]: Vec3): Vec3 => [x * direction.x + z * out.x, y, x * direction.z + z * out.z];
-  return assemble({ entityId: opening.id, kind: "opening", level: level.id, label: opening.id }, shapes, {
+  const info = { entityId: opening.id, kind: "opening", level: level.id, label: opening.id };
+  return buildElement(opening, wall.thickness, placed.joined, info, {
     direction: turn,
     point(local) {
       const [x, y, z] = turn(local);

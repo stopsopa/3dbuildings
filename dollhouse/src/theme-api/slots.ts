@@ -12,6 +12,16 @@ export const SLOTS = {
   sill: "#d9d6d0",
   glass: "#a9c4cf",
   metal: "#9aa0a6",
+  "roof.covering.primary": "#9c4f3d",
+  "roof.covering.secondary": "#59626b",
+  "roof.flat": "#8b8f92",
+  /** boards at the edge of a roof, and its underside */
+  "roof.fascia": "#f1ede4",
+  "roof.soffit": "#e9e3d6",
+  chimney: "#a8654f",
+  "chimney.cap": "#c9c2b6",
+  pillar: "#efeae0",
+  "conservatory.frame": "#f2f2ef",
   /** edge of floors where a house is open */
   "slab.edge": "#c4beb4",
   "railing.exterior": "#4a4f55",

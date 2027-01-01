@@ -1,9 +1,17 @@
 /*
  * The walking skeleton in a real browser: what node cannot prove, that is real drawing, real gestures, and popovers.
  */
+import type { Locator } from "@playwright/test";
 import { expect } from "@playwright/test";
 
 import { expectHouse, expectPicture, test } from "./helpers.ts";
+
+/** the plan is drawn again with every change: for a moment a thing on it can be gone */
+async function boxOf(item: Locator) {
+  let box: Awaited<ReturnType<Locator["boundingBox"]>> = null;
+  await expect.poll(async () => (box = await item.boundingBox())).not.toBeNull();
+  return box as unknown as { x: number; y: number; width: number; height: number };
+}
 
 test("canary: one fixed scene", async ({ page }, info) => {
   await page.goto("/viewer?project=example-cottage");
@@ -74,7 +82,7 @@ test("full loop: copy an example, edit, view, tune, switch, delete", async ({ pa
   await page.getByTestId("tab-viewer").click();
   await expect(page).toHaveURL(`/viewer?project=${key}`);
   await expectHouse(page);
-  await expect(page.getByTestId("viewer-canvas")).toHaveAttribute("aria-label", /2 rooms/);
+  await expect(page.getByTestId("viewer-canvas")).toHaveAttribute("aria-label", /1 room/);
 
   await page.goBack();
   await expect(page).toHaveURL(`/editor?project=${key}`);
@@ -127,6 +135,19 @@ test("editor without a project shows the list", async ({ page }) => {
   await expect(page.getByTestId("editor-title")).toHaveText("Empty plot");
 });
 
+test("tour-04: Open leads to the editor, Open in tuner from a tour page to the tuner", async ({ page }) => {
+  await page.goto("/tour/04");
+  await page.getByTestId("project-open:example-cottage").click();
+  await expect(page).toHaveURL("/editor?project=example-cottage");
+  await expectHouse(page);
+  // a house no other test changes at the same time
+  await page.goto("/tour/12");
+  const first = page.locator("#tool");
+  await expect(first.getByTestId("viewer-canvas")).toHaveAttribute("aria-label", /3D view/);
+  await first.getByTestId("editor-open-tuner").click();
+  await expect(page).toHaveURL("/tuner?project=tour-12");
+});
+
 test("tour-02: things to try tick themselves", async ({ page }) => {
   await page.goto("/tour/02");
   const code = page.getByTestId("embed-code").locator(".ace_text-layer");
@@ -146,14 +167,17 @@ test("tour-02: things to try tick themselves", async ({ page }) => {
 });
 
 test("tour-05: two rooms drawn with a real mouse, everything to try ticks", async ({ page }, info) => {
+  // the longest one, every frame with its shadows is drawn by the processor
+  test.slow();
   await page.goto("/tour/05");
   const plan = page.getByTestId("plan");
   await expect(plan).toBeVisible();
-  const box = await plan.boundingBox();
+  await expect(page.locator('[data-testid="plan-room:room-1"]')).toBeVisible();
+  const box = await boxOf(page.getByTestId("plan-room:room-1"));
   if (!box) {
-    throw new Error("plan has no size");
+    throw new Error("room has no size");
   }
-  // positions as shares of the plan: an empty one always shows the same area
+  // positions in sizes of the room which is there: 0,0 = its upper left corner, 1,1 = its lower right one
   const drag = async (from: [number, number], to: [number, number]) => {
     await page.mouse.move(box.x + from[0] * box.width, box.y + from[1] * box.height);
     await page.mouse.down();
@@ -164,42 +188,40 @@ test("tour-05: two rooms drawn with a real mouse, everything to try ticks", asyn
   const rooms = page.getByTestId("rooms").locator("li");
 
   await expect(page.getByTestId("tool-finish")).toBeHidden();
-  await page.getByTestId("tool-rectangle").click();
-  await drag([0.2, 0.3], [0.5, 0.6]);
   await expect(rooms).toHaveCount(1);
   await page.keyboard.press("Shift+R");
-  await drag([0.5, 0.3], [0.8, 0.6]);
+  await drag([1, 0], [1.8, 1]);
   await expect(rooms).toHaveCount(2);
   await done("draw");
   await expect(page.getByTestId("viewer-canvas")).toHaveAttribute("aria-label", /2 rooms/);
 
-  await drag([0.5, 0.6], [0.65, 0.75]);
+  await drag([1, 1], [1.45, 1.8]);
   await done("move");
   // brought back only roughly, it finds its old place by itself
-  await drag([0.65, 0.75], [0.51, 0.61]);
+  await drag([1.45, 1.8], [1.05, 1.05]);
   await expect(page.getByTestId("rooms").locator("li")).toHaveCount(2);
   await done("back");
   await expect(page.getByTestId("snap-hint")).toContainText("no snapping");
   await page.keyboard.down("Alt");
   await expect(page.getByTestId("snap-hint")).toHaveText("Snapping is off");
-  await drag([0.5, 0.6], [0.51, 0.61]);
+  await drag([1, 1], [1.08, 1.1]);
   await page.keyboard.up("Alt");
   await expect(page.getByTestId("snap-hint")).toContainText("no snapping");
   await page.keyboard.press("ControlOrMeta+z");
   await page.keyboard.press("ControlOrMeta+z");
   await done("undo");
 
-  await page.mouse.click(box.x + 0.2 * box.width, box.y + 0.45 * box.height);
+  await page.mouse.click(box.x, box.y + 0.5 * box.height);
   await expect(page.getByTestId("wall-kind:full")).toBeChecked();
   await page.getByTestId("wall-kind:low").check();
-  await page.mouse.click(box.x + 0.8 * box.width, box.y + 0.45 * box.height);
+  await page.mouse.click(box.x + 1.8 * box.width, box.y + 0.5 * box.height);
   await expect(page.getByTestId("wall-kind:full")).toBeChecked();
   await page.getByTestId("wall-kind:none").check();
   await done("kinds");
 
   await page.getByTestId("level-add").click();
   await page.keyboard.press("Shift+R");
-  await drag([0.2, 0.3], [0.5, 0.6]);
+  await drag([0, 0], [1, 1]);
   await done("floor");
   await expect(page.getByTestId("house-caption")).toHaveText("First floor – Room 3");
   await page.screenshot({ path: info.outputPath("two-floors.png") });
@@ -208,7 +230,7 @@ test("tour-05: two rooms drawn with a real mouse, everything to try ticks", asyn
 
   await page.getByTestId("tool-rectangle").click();
   await page.keyboard.down("Alt");
-  await drag([0.2, 0.8], [0.216, 0.95]);
+  await drag([0, 2.2], [0.05, 3]);
   await page.keyboard.up("Alt");
   await done("problem");
   await expect(page.getByTestId("editor-problems")).toHaveText("1 problem");
@@ -241,7 +263,7 @@ test("tour-05: two rooms drawn with a real mouse, everything to try ticks", asyn
   await expect(rooms).toHaveCount(3);
   await page.getByTestId("tour-reset").click();
   await page.keyboard.press("Enter");
-  await expect(rooms).toHaveCount(0);
+  await expect(rooms).toHaveCount(1);
 });
 
 test("pages use the whole width of the window", async ({ page }) => {
@@ -257,12 +279,8 @@ test("tour-06: door, windows, passage, brick", async ({ page }, info) => {
   await page.goto("/tour/06");
   await expectHouse(page);
   const plan = page.getByTestId("plan");
-  const box = await plan.boundingBox();
   const wall = async (room: string, side: "bottom" | "left" | "right", at: number) => {
-    const area = await page.locator(`[data-testid="plan-room:${room}"]`).boundingBox();
-    if (!area || !box) {
-      throw new Error("no such room");
-    }
+    const area = await boxOf(page.getByTestId(`plan-room:${room}`));
     return side === "bottom"
       ? { x: area.x + at * area.width, y: area.y + area.height }
       : { x: area.x + (side === "left" ? 0 : area.width), y: area.y + at * area.height };
@@ -308,10 +326,7 @@ test("tour-07: stairs, railing, taking a floor off", async ({ page }, info) => {
   const plan = page.getByTestId("plan");
   const done = (name: string) => expect(page.getByTestId(`try-${name}`)).toHaveClass("done");
   const inRoom = async (id: string, x: number, y: number) => {
-    const area = await page.locator(`[data-testid="plan-room:${id}"]`).boundingBox();
-    if (!area) {
-      throw new Error("no such room");
-    }
+    const area = await boxOf(page.getByTestId(`plan-room:${id}`));
     return [area.x + x * area.width, area.y + y * area.height] as const;
   };
   await expect(page.locator('[data-testid="plan-room:room-1"]')).toBeVisible();
@@ -334,7 +349,10 @@ test("tour-07: stairs, railing, taking a floor off", async ({ page }, info) => {
   await done("stairs");
   await page.getByTestId("stairs-type:U").check();
   await done("shape");
+  // as a U they fit: the line about the problem goes, and the plan gets its place
+  await expect(page.getByTestId("editor-findings").locator("li")).toHaveCount(0);
 
+  await page.waitForTimeout(500);
   const heightBefore = (await plan.boundingBox())?.height;
   await plan.focus();
   await page.keyboard.press("Shift+B");
@@ -357,11 +375,92 @@ test("tour-07: stairs, railing, taking a floor off", async ({ page }, info) => {
   const viewer = page.getByTestId("viewer-frame");
   await viewer.scrollIntoViewIfNeeded();
   await viewer.getByTestId("peel-off").click();
+  await expect(viewer.getByTestId("peel-label")).toHaveText("First floor");
+  await viewer.getByTestId("peel-off").click();
   await expect(viewer.getByTestId("peel-label")).toHaveText("Ground floor");
   await done("peel");
   await page.waitForLoadState("networkidle");
   await page.waitForTimeout(500);
   await viewer.screenshot({ path: info.outputPath("peeled.png") });
+});
+
+test("tour-08: roofs over rooms, hip, chimney, window, glass, porch, slope by hand", async ({ page }, info) => {
+  test.slow();
+  await page.goto("/tour/08");
+  const plan = page.getByTestId("plan");
+  const done = (name: string) => expect(page.getByTestId(`try-${name}`)).toHaveClass("done");
+  const shot = async (name: string) => {
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: info.outputPath(`${name}.png`) });
+  };
+  /** place inside of something on the plan, from 0 to 1 in both directions */
+  const inside = async (testId: string, x: number, y: number) => {
+    const area = await boxOf(page.getByTestId(testId));
+    return [area.x + x * area.width, area.y + y * area.height] as const;
+  };
+  await expectHouse(page);
+  await shot("floor");
+  await page.getByTestId("layer:roof").click();
+  await plan.focus();
+  await page.keyboard.press("a");
+  await done("cover");
+  await shot("covered");
+  await page.getByTestId("roof-type:hip").check();
+  await done("type");
+  await plan.focus();
+  await page.keyboard.press("t");
+  await page.keyboard.press("t");
+
+  const side = (await page
+    .locator('[data-testid^="plan-roof:"].dh-selected')
+    .nth(1)
+    .getAttribute("data-testid")) as string;
+  const back = (await page
+    .locator('[data-testid^="plan-roof:"].dh-selected')
+    .nth(3)
+    .getAttribute("data-testid")) as string;
+  await page.keyboard.press("c");
+  await page.mouse.click(...(await inside(side, 0.5, 0.05)));
+  await done("chimney");
+  await plan.focus();
+  await page.keyboard.press("Shift+W");
+  await page.mouse.click(...(await inside(side, 0.6, 0.5)));
+  await done("roof-window");
+  await shot("on-it");
+  await page.mouse.click(...(await inside(back, 0.5, 0.5)));
+  await page.getByTestId("roof-side-glass").check();
+  await done("glass");
+  await shot("glass");
+
+  await page.getByTestId("levels").locator("li").last().click();
+  await page.getByTestId("tool-porch").click();
+  const [left, bottom] = await inside("plan-room:room-1", 0.6, 1);
+  await page.mouse.move(left, bottom);
+  await page.mouse.down();
+  await page.mouse.move(left + 90, bottom + 70, { steps: 5 });
+  await page.mouse.up();
+  await done("annex");
+  await page.getByTestId("house-whole").click();
+  await shot("porch");
+  // tooltip of the last button is over the list
+  await page.mouse.move(5, 5);
+
+  await page.getByTestId("layer:roof").click();
+  await plan.focus();
+  await page.keyboard.press("Shift+O");
+  const area = await plan.boundingBox();
+  const [x, y] = [(area?.x ?? 0) + 30, (area?.y ?? 0) + 120];
+  for (const [dx, dy] of [
+    [0, 0],
+    [0, 80],
+    [60, 80],
+  ] as const) {
+    await page.mouse.click(x + dx, y + dy);
+  }
+  await page.keyboard.press("Enter");
+  await done("plane");
+  await page.getByTestId("view-house").click();
+  await shot("whole");
 });
 
 test("textures and theme arrive, glass shines without complaints", async ({ page }) => {
@@ -375,7 +474,7 @@ test("textures and theme arrive, glass shines without complaints", async ({ page
   await expectHouse(page);
   await page.waitForLoadState("networkidle");
   expect(loaded.every((entry) => entry.startsWith("200"))).toBe(true);
-  expect(loaded.filter((entry) => entry.includes(".webp")).length).toBe(6);
+  expect(loaded.filter((entry) => entry.includes(".webp")).length).toBe(9);
   await expect(page.getByTestId("event-log").locator("li")).toHaveCount(0);
 });
 

@@ -56,7 +56,11 @@ export const EDITOR_HELP: HelpRegistry = {
   },
   "opening-width": { name: "Width", what: "Width of the hole in the wall.", how: "Metres." },
   "opening-height": { name: "Height", what: "Height of the hole in the wall.", how: "Metres, not above the wall." },
-  "opening-sill": { name: "Above floor", what: "Where the hole starts.", how: "Metres from the floor, 0 for doors." },
+  "opening-sill": {
+    name: "Where it starts",
+    what: "Above the floor. In a roof: up the slope from its edge.",
+    how: "Metres, 0 for doors.",
+  },
   "opening-offset": {
     name: "From the corner",
     what: "Distance to the corner its wall starts at.",
@@ -77,10 +81,104 @@ export const EDITOR_HELP: HelpRegistry = {
     what: "Railing standing free, for galleries, balconies and landings.",
     how: "Click from point to point, end with Enter or a double click. Around stairs it comes by itself.",
   },
+  "tool-porch": {
+    name: "Porch",
+    what: "Roof on pillars, walls or glass, standing against the house.",
+    how: "Drag from corner to corner. A side drawn along a wall of the house stays open to it.",
+  },
+  "tool-conservatory": {
+    name: "Conservatory",
+    what: "Room of glass with a glass roof, standing against the house.",
+    how: "Drag from corner to corner, one side along a wall. Put a passage or a door into that wall.",
+  },
+  "roof-layer": {
+    name: "Roof",
+    what: "Shows the plan of all roofs, with its own tools.",
+    how: "Click it. Click a floor to get back to rooms.",
+  },
+  "roof-cover": {
+    name: "Roof over rooms",
+    what: "Puts roofs over everything which has none: a main one, wings which meet it, lower ones beside higher floors.",
+    how: "Click it. They are normal roofs afterwards, change or delete any of them.",
+  },
+  "tool-roof": {
+    name: "Roof",
+    what: "Draws one rectangular roof. Roofs which overlap meet by themselves.",
+    how: "Drag from corner to corner of the walls, overhang is added. Choose its type on the right.",
+  },
+  "tool-plane": {
+    name: "Slope by hand",
+    what: "For roofs of unusual shape: one slope, drawn corner by corner.",
+    how: "Click along the lower edge first, then the other corners, end with Enter. Gaps between slopes are shown in red.",
+  },
+  "tool-chimney": {
+    name: "Chimney",
+    what: "Puts a chimney through a roof.",
+    how: "Click on a roof. The ridge attracts. It moves with its roof.",
+  },
+  "tool-roof-window": {
+    name: "Roof window",
+    what: "Puts a window into the slope of a roof.",
+    how: "Click on a roof. The room under it is then open up to the roof.",
+  },
+  "roof-type": {
+    name: "Type",
+    what: "Flat, one slope, two slopes (gable), or four (hip).",
+    how: "Pick one. Sloped ones need a rectangle, a flat one takes any shape.",
+  },
+  "roof-pitch": { name: "Slope", what: "How steep it is.", how: "Degrees, 1-80. Typical houses have 30-45." },
+  "roof-hip-pitch": {
+    name: "Slope of short sides",
+    what: "Own slope of the two short sides of a hip roof.",
+    how: "Degrees, 1-80. Empty = the same as the others.",
+  },
+  "roof-ridge": { name: "Ridge", what: "Direction of the top line.", how: "Pick one, or press T." },
+  "roof-base": {
+    name: "Starts at",
+    what: "Height of its underside at the outer side of the walls. Lower than the walls = attic, walls are cut.",
+    how: "Metres from the ground.",
+  },
+  "roof-eaves": { name: "Overhang at eaves", what: "How far it reaches over its lower sides.", how: "Metres, 0-3." },
+  "roof-gables": { name: "Overhang at gables", what: "How far it reaches over the other sides.", how: "Metres, 0-3." },
+  "roof-thickness": { name: "Thickness", what: "Square to the slope.", how: "Metres, 0.05-1." },
+  "roof-texture": {
+    name: "Covering",
+    what: "Which of the two coverings of the style is used.",
+    how: "Main or second. What they are is decided by the style.",
+  },
+  "roof-side-glass": { name: "Glass", what: "Makes the side you clicked of glass.", how: "Switch it on or off." },
+  "roof-ungroup": {
+    name: "Edit on its own",
+    what: "Roofs made together share slope, height, overhang, thickness and covering. This one leaves them.",
+    how: "Click it.",
+  },
+  "plane-direction": {
+    name: "Water runs to",
+    what: "Direction of the slope, downwards: 0 = up on the plan, 90 = right.",
+    how: "Degrees.",
+  },
+  "plane-base": { name: "Lowest point", what: "Height of its underside there.", how: "Metres from the ground." },
+  "chimney-width": { name: "Width", what: "Along the first side of its roof.", how: "Metres, 0.2-3." },
+  "chimney-depth": { name: "Depth", what: "Across.", how: "Metres, 0.2-3." },
+  "chimney-height": { name: "Above the roof", what: "From the highest point of the roof.", how: "Metres, 0-5." },
+  "chimney-cap": { name: "Top", what: "A plate, a plate with pots, or nothing.", how: "Pick one." },
+  "annex-height": { name: "Height", what: "From its floor to the lowest edge of its roof.", how: "Metres, 0.5-20." },
+  "annex-support": {
+    name: "Roof stands on",
+    what: "Pillars, walls at the sides, or glass at the sides. The front stays open.",
+    how: "Pick one.",
+  },
+  "annex-sill": { name: "Low wall", what: "Wall under the glass.", how: "Metres, 0-2. 0 = glass from the floor." },
+  "annex-bay": { name: "Width of panes", what: "About how far bars are from each other.", how: "Metres, 0.3-3." },
+  "annex-texture": {
+    name: "Look of walls",
+    what: "Which of the three wall materials of the style is used.",
+    how: "Main, second or accent.",
+  },
   "selected-turn": {
     name: "Turn",
-    what: "Turns stairs a quarter to the right.",
-    how: "While placing them or when they are selected.",
+    what: "Turns stairs a quarter, the ridge of a roof, or the side it rises to.",
+    how: "While placing stairs, or when one of them is selected.",
   },
   "stairs-type": {
     name: "Shape",
@@ -112,7 +210,7 @@ export const EDITOR_HELP: HelpRegistry = {
   "tool-cancel": { name: "Cancel", what: "Drops what is unfinished, or unselects.", how: "Click it or press Escape." },
   "selected-delete": {
     name: "Delete",
-    what: "Removes the selected room, opening or corner.",
+    what: "Removes what is selected.",
     how: "Select something first, then click and confirm.",
   },
   "selected-duplicate": {

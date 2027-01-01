@@ -34,6 +34,8 @@ type ButtonOptions = {
   onClick: (button: HTMLButtonElement) => void;
   secondary?: boolean;
   danger?: boolean;
+  /** name in gcp-css-icons.css: shown instead of the label, which is then read aloud only */
+  icon?: string;
   /** where the tooltip goes */
   tip?: "left";
   /** tells apart the same button of many rows: added to data-testid after a colon */
@@ -110,7 +112,7 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
   }
 
   function button(options: ButtonOptions): HTMLElement & { button: HTMLButtonElement } {
-    const { testId, label, onClick, secondary, danger, row } = options;
+    const { testId, label, onClick, secondary, danger, icon, row } = options;
     const el = h(
       "button",
       {
@@ -118,8 +120,9 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
         "data-testid": row === undefined ? testId : `${testId}:${row}`,
         class: [secondary ? "secondary" : "", danger ? "gcp-error" : ""].join(" ").trim() || null,
         interestfor: tooltip(testId, options.tip),
+        "aria-label": icon ? label : null,
       },
-      label,
+      icon ? h("span", { class: "gcp-icon", "data-icon": icon }) : label,
     );
     el.addEventListener("click", () => onClick(el));
     return Object.assign(withKeybinding(el, testId), { button: el });

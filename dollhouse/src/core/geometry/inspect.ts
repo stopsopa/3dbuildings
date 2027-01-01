@@ -12,9 +12,13 @@ import type { DesignCode } from "../schema/codes.ts";
 import { finding } from "../schema/codes.ts";
 import type { Design, Finding, Level, Point, Room } from "../schema/types.ts";
 import { MIN_AREA, MIN_EDGE, samePoint } from "../tolerances.ts";
-import { commonArea, crossesItself, distance } from "./plane.ts";
+import type { Roofs } from "../roof/roofs.ts";
+import { placeRoofs } from "../roof/roofs.ts";
+import { isCut } from "../roof/solids.ts";
+import { named } from "./convex.ts";
+import { along, commonArea, crossesItself, directionOf, distance, rightOf } from "./plane.ts";
 import type { PlacedOpening } from "./openings.ts";
-import { placeOpenings } from "./openings.ts";
+import { nameOf as openingName, placeOpenings } from "./openings.ts";
 import type { PlannedWall } from "./walls.ts";
 import { planWalls } from "./walls.ts";
 
@@ -24,7 +28,7 @@ export type Inspection = {
   builtRooms: Room[];
   openings: Map<PlannedWall, PlacedOpening[]>;
   stairs: PlacedStairs[];
-};
+} & Roofs;
 
 /** people know rooms by name, ids are for files */
 const nameOf = ({ id, name }: Room) => `"${name || id}"`;
@@ -47,10 +51,10 @@ function inspectLevel(
   design: Design,
   level: Level,
   pathOf: (room: Room) => string,
-): Omit<Inspection, "openings" | "stairs"> {
+): Pick<Inspection, "problems" | "walls" | "builtRooms"> {
   const problems: Finding[] = [];
   const leaveOut = (room: Room, code: DesignCode, message: string) => {
-    const inside = design.openings.filter(({ host }) => host.roomId === room.id).length;
+    const inside = design.openings.filter(({ host }) => "roomId" in host && host.roomId === room.id).length;
     const also = inside > 0 ? ` with its ${inside} ${inside === 1 ? "opening" : "openings"}` : "";
     problems.push(finding(code, pathOf(room), `${message}, room is left out${also}`, room.id));
   };
@@ -102,5 +106,51 @@ export function inspectBuilding(design: Design): Inspection {
   const builtRooms = inspected.flatMap((level) => level.builtRooms);
   const { placed, problems: misplaced } = placeOpenings(design, walls, new Set(builtRooms.map(({ id }) => id)));
   const { placed: stairs, problems: lost } = placeStairs(design, builtRooms);
-  return { problems: [...problems, ...misplaced, ...lost], walls, builtRooms, openings: placed, stairs };
+  const { problems: ofRoofs, ...roofs } = placeRoofs(design, builtRooms, walls);
+  const tooHigh = dropAboveRoof(design, placed, roofs);
+  return {
+    problems: [...problems, ...misplaced, ...tooHigh, ...lost, ...ofRoofs],
+    walls,
+    builtRooms,
+    openings: placed,
+    stairs,
+    ...roofs,
+  };
+}
+
+/** a wall may end at a slanted roof: what would stick out of it is left out */
+function dropAboveRoof(
+  design: Design,
+  openings: Map<PlannedWall, PlacedOpening[]>,
+  { roofs }: Pick<Roofs, "roofs">,
+): Finding[] {
+  const problems: Finding[] = [];
+  for (const [wall, placed] of openings) {
+    const covers = roofs.filter(({ level }) => level.id === wall.level).flatMap((roof) => roof.covers);
+    if (covers.length === 0) {
+      continue;
+    }
+    const elevation = design.levels.find(({ id }) => id === wall.level)?.elevation ?? 0;
+    const forward = directionOf(wall.from, wall.to);
+    const side = rightOf(forward);
+    const kept = placed.filter(({ opening, start, end, top }) => {
+      const hole = [
+        [start, 1],
+        [end, 1],
+        [end, -1],
+        [start, -1],
+      ].map(([at = 0, half = 0]) => along(along(wall.from, forward, at), side, (half * wall.thickness) / 2));
+      if (!isCut(named(hole, ""), elevation + top, covers)) {
+        return true;
+      }
+      const path = `openings[${design.openings.indexOf(opening)}]`;
+      const message = `${openingName(opening, design)}: reaches above the roof, left out`;
+      problems.push(finding("opening-does-not-fit", path, message, opening.id));
+      return false;
+    });
+    if (kept.length < placed.length) {
+      openings.set(wall, kept);
+    }
+  }
+  return problems.sort((a, b) => ((a.entityId ?? "") < (b.entityId ?? "") ? -1 : 1));
 }

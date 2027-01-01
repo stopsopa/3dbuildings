@@ -4,6 +4,9 @@
  */
 import { along, directionOf, distance, dot, nearestOnSegment, rightOf, subtract } from "../../core/geometry/plane.ts";
 import type { PlannedWall } from "../../core/geometry/walls.ts";
+import type { SceneDescription } from "../../core/build.ts";
+import { onPlane } from "../../core/roof/planes.ts";
+import { chimneyOutline } from "../../core/roof/roofs.ts";
 import type { StairsLayout } from "../../core/interior/stairs.ts";
 import type { IdGenerator } from "../../core/ids.ts";
 import { DEFAULT_FRAME } from "../../core/schema/schemas.ts";
@@ -19,6 +22,7 @@ import {
   levelBelow,
   moveCorners,
   moveRoom,
+  isIn,
   splitEdge,
   updateOpening,
 } from "./commands.ts";
@@ -28,15 +32,51 @@ import type { NewOpening } from "./commands.ts";
 import type { Progress } from "./hints.ts";
 import type { Selection } from "./selection.ts";
 import { endsOf, layoutOf, pick } from "./selection.ts";
+import { addAnnex, addChimney, addPlane, addRoof } from "./roof-commands.ts";
+import type { Snapping } from "./roof-tools.ts";
+import { dragRoof, pickRoof, planeAt, snapRoof, snapToRidge, spotOnPlane } from "./roof-tools.ts";
 import type { Snapped } from "./snap.ts";
 import { snapOffset, snapPoint, snapSideways, snapToWalls, toGrid } from "./snap.ts";
 
-export type ToolName = "select" | "polygon" | "rectangle" | "door" | "window" | "passage" | "stairs" | "railing";
+export type ToolName =
+  | "select"
+  | "polygon"
+  | "rectangle"
+  | "door"
+  | "window"
+  | "passage"
+  | "stairs"
+  | "railing"
+  | "porch"
+  | "conservatory"
+  | "roof"
+  | "plane"
+  | "chimney"
+  | "roof-window";
+
+/** on the plan of a floor, and on the plan of the roofs */
+export const FLOOR_TOOLS: ToolName[] = [
+  "select",
+  "rectangle",
+  "polygon",
+  "door",
+  "window",
+  "passage",
+  "stairs",
+  "railing",
+  "porch",
+  "conservatory",
+];
+export const ROOF_TOOLS: ToolName[] = ["select", "roof", "plane", "chimney", "roof-window"];
 
 export type ToolContext = {
   design(): Design;
   ids: IdGenerator;
   levelId(): string;
+  /** the plan shows the roofs, not a floor */
+  onRoof(): boolean;
+  /** as it was last built */
+  scene(): SceneDescription;
   /** metres which count as "near" at the current zoom */
   reach(): number;
   /** metres in which things attract: more than reach(), so they are easy to hit */
@@ -61,6 +101,8 @@ export type Draft =
   | { kind: "room"; points: Point[]; closed: boolean }
   /** piece of a wall, and how far it is to both ends of the wall */
   | { kind: "stairs"; layout: StairsLayout }
+  /** chimney or window of a roof, as seen from above */
+  | { kind: "outline"; points: Point[] }
   | { kind: "opening"; from: Point; to: Point; before: number; after: number };
 
 export interface Tool {
@@ -83,12 +125,23 @@ export interface Tool {
   wantsPan?(): boolean;
 }
 
+const snappingOf = (context: ToolContext): Snapping => ({
+  reach: context.attraction(),
+  grid: context.grid(),
+  free: context.free(),
+});
+
 function snapTo(
   context: ToolContext,
   pointer: Point,
   moving: readonly Point[] = [],
   design: Design = context.design(),
 ): Point {
+  if (context.onRoof()) {
+    const snapped = snapRoof(design, pointer, snappingOf(context), moving);
+    context.snapped(snapped);
+    return snapped.point;
+  }
   const snapped = snapPoint(design, pointer, {
     levelId: context.levelId(),
     belowId: levelBelow(design, context.levelId())?.id,
@@ -124,6 +177,124 @@ function finishRailing(context: ToolContext, points: readonly Point[]): boolean 
   context.select({ kind: "railing", roomId: null, railingId: placed.railingId });
   context.done();
   return true;
+}
+
+function finishRoof(context: ToolContext, points: readonly Point[]): boolean {
+  const added = addRoof(context.design(), context.ids, points);
+  if (!added) {
+    return false;
+  }
+  context.snapped(null);
+  context.apply(added.design);
+  context.select({ kind: "roof", roomId: null, roofId: added.roofId });
+  context.done();
+  return true;
+}
+
+function finishPlane(context: ToolContext, points: readonly Point[]): boolean {
+  const selection = context.selection();
+  const added = addPlane(context.design(), context.ids, points, selection?.kind === "roof" ? selection.roofId : null);
+  if (!added) {
+    return false;
+  }
+  context.snapped(null);
+  context.apply(added.design);
+  context.select({ kind: "roof", roomId: null, roofId: added.roofId, planeId: added.planeId });
+  context.done();
+  return true;
+}
+
+const finishAnnex =
+  (kind: "porch" | "conservatory") =>
+  (context: ToolContext, points: readonly Point[]): boolean => {
+    const added = addAnnex(context.design(), context.ids, kind, context.levelId(), points, context.scene().walls);
+    if (!added) {
+      return false;
+    }
+    context.snapped(null);
+    context.apply(added.design);
+    context.select({ kind: "annex", roomId: null, annexId: added.annexId });
+    context.done();
+    return true;
+  };
+
+/** put on the side of a roof under the pointer with one click: chimney, window */
+function createOnRoofTool(context: ToolContext, what: "chimney" | "roof-window"): Tool {
+  let pointer: Point | null = null;
+  const start = startOf("window.roof");
+
+  const spot = () => {
+    const found = pointer ? planeAt(context.scene(), pointer) : null;
+    if (!found || !pointer) {
+      return null;
+    }
+    const snapping = snappingOf(context);
+    if (what === "chimney") {
+      const roof = context.design().roofs.find(({ id }) => id === found.roof.id);
+      return { ...found, at: snapToRidge(roof?.footprint ?? [], pointer, snapping), place: { offset: 0, sill: 0 } };
+    }
+    return { ...found, at: pointer, place: spotOnPlane(found.plane, pointer, start, snapping) };
+  };
+  return {
+    down(point) {
+      pointer = point;
+      const found = spot();
+      if (!found) {
+        return;
+      }
+      const { roof, plane, at, place } = found;
+      if (what === "chimney") {
+        const added = addChimney(context.design(), context.ids, roof.id, at);
+        context.apply(added.design);
+        context.select({ kind: "chimney", roomId: null, chimneyId: added.chimneyId });
+      } else {
+        const host = { roofId: roof.id, planeId: plane.id };
+        const added = addOpening(context.design(), context.ids, {
+          ...start,
+          ...place,
+          host,
+          type: "window.roof",
+          frame: DEFAULT_FRAME,
+        });
+        context.apply(added.design);
+        context.select({ kind: "opening", roomId: null, openingId: added.openingId });
+      }
+      context.done();
+    },
+    move(point) {
+      pointer = point;
+    },
+    up() {},
+    finish: () => false,
+    cancel() {
+      const had = pointer !== null;
+      pointer = null;
+      return had;
+    },
+    progress: () => ({ placed: 0, dragging: false }),
+    reset() {
+      pointer = null;
+    },
+    draft() {
+      const found = spot();
+      if (!found) {
+        return null;
+      }
+      const { at, plane, place, roof } = found;
+      if (what === "chimney") {
+        const chimney = { id: "", roofId: roof.id, ...at, width: 0.6, depth: 0.45, height: 0, cap: "none" as const };
+        const own = context.design().roofs.find(({ id }) => id === roof.id);
+        return { kind: "outline", points: chimneyOutline(chimney, own) };
+      }
+      const points = [
+        [0, 0],
+        [start.width, 0],
+        [start.width, start.height],
+        [0, start.height],
+      ].map(([along = 0, up = 0]) => onPlane(plane, place.offset + along, place.sill + up));
+      return { kind: "outline", points };
+    },
+  };
 }
 
 /** outline of stairs moved so that it clicks to the grid and to walls */
@@ -336,7 +507,7 @@ function createOpeningTool(context: ToolContext, type: string): Tool {
 }
 
 function neighboursOn(design: Design, roomId: string, edgeId: string, except?: string): Opening[] {
-  return design.openings.filter(({ id, host }) => id !== except && host.roomId === roomId && host.edgeId === edgeId);
+  return design.openings.filter((opening) => opening.id !== except && isIn(opening, roomId, edgeId));
 }
 
 function openingDraft({ from, to, offset }: Pick<Spot, "from" | "to" | "offset">, width: number): Draft {
@@ -351,7 +522,10 @@ function openingDraft({ from, to, offset }: Pick<Spot, "from" | "to" | "offset">
 }
 
 /** press, drag, release. Or click one corner, then the opposite one */
-function createRectangleTool(context: ToolContext): Tool {
+function createRectangleTool(
+  context: ToolContext,
+  finishShape: (context: ToolContext, points: readonly Point[]) => boolean,
+): Tool {
   let start: Point | null = null;
   let end: Point | null = null;
 
@@ -365,7 +539,7 @@ function createRectangleTool(context: ToolContext): Tool {
         ]
       : [];
   const finish = (): boolean => {
-    if (!finishRoom(context, corners())) {
+    if (!finishShape(context, corners())) {
       return false;
     }
     start = null;
@@ -440,6 +614,12 @@ function createSelectTool(context: ToolContext): Tool {
   }
 
   function dragged({ design, selection, from }: Drag, pointer: Point): Design {
+    const ofRoof = selection?.kind === "opening" && selection.roomId === null;
+    if (selection && (ofRoof || ["roof", "chimney", "annex"].includes(selection.kind))) {
+      const moved = dragRoof(design, context.scene(), selection, from, pointer, snappingOf(context), context.levelId());
+      context.snapped(moved.snapped);
+      return moved.design;
+    }
     if (selection?.kind === "stairs") {
       const stairs = design.stairs.find(({ id }) => id === selection.stairsId);
       const by = subtract(pointer, from);
@@ -467,17 +647,18 @@ function createSelectTool(context: ToolContext): Tool {
     const by = subtract(pointer, from);
     if (selection.kind === "opening") {
       const opening = design.openings.find(({ id }) => id === selection.openingId);
-      const ends = opening ? endsOf(room, opening.host.edgeId) : null;
-      if (!opening || !ends) {
+      const edgeId = opening && "edgeId" in opening.host ? opening.host.edgeId : null;
+      const ends = edgeId ? endsOf(room, edgeId) : null;
+      if (!opening || !ends || !edgeId) {
         return design;
       }
       const moved = opening.offset + dot(by, directionOf(...ends));
-      const others = neighboursOn(design, room.id, opening.host.edgeId, opening.id);
+      const others = neighboursOn(design, room.id, edgeId, opening.id);
       const snapping = { reach: context.attraction(), grid: context.grid(), free: context.free() };
       const offset = snapOffset(moved, opening.width, distance(...ends), others, snapping, opening.offset);
       return updateOpening(design, opening.id, { offset });
     }
-    if (selection.kind === "room") {
+    if (selection.kind !== "corner" && selection.kind !== "wall") {
       return moveRoom(design, room.id, shiftOfRoom(design, room, from, by));
     }
     const [start, end] = endsOf(room, selection.edgeId) as [Point, Point];
@@ -500,14 +681,9 @@ function createSelectTool(context: ToolContext): Tool {
   return {
     down(pointer) {
       const before = context.selection();
-      const selection = pick(
-        context.design(),
-        context.levelId(),
-        pointer,
-        context.reach(),
-        before?.roomId ?? null,
-        before?.kind === "stairs" ? before.stairsId : null,
-      );
+      const selection = context.onRoof()
+        ? pickRoof(context.design(), context.scene(), pointer, context.reach(), before)
+        : pick(context.design(), context.levelId(), pointer, context.reach(), before?.roomId ?? null, before);
       context.select(selection);
       lastDrag += 1;
       drag = { from: pointer, design: context.design(), selection, merge: `drag-${lastDrag}`, moved: false };
@@ -527,6 +703,9 @@ function createSelectTool(context: ToolContext): Tool {
       context.snapped(null);
     },
     doubleClick(pointer) {
+      if (context.onRoof()) {
+        return;
+      }
       const selection = pick(context.design(), context.levelId(), pointer, context.reach(), null);
       if (selection?.kind === "wall") {
         const at = snapTo(context, pointer);
@@ -553,8 +732,9 @@ function createSelectTool(context: ToolContext): Tool {
       const selection = drag?.moved ? drag.selection : null;
       const opening =
         selection?.kind === "opening" ? context.design().openings.find(({ id }) => id === selection.openingId) : null;
-      const room = context.design().rooms.find(({ id }) => id === opening?.host.roomId);
-      const ends = room && opening ? endsOf(room, opening.host.edgeId) : null;
+      const host = opening && "edgeId" in opening.host ? opening.host : null;
+      const room = context.design().rooms.find(({ id }) => id === host?.roomId);
+      const ends = room && host ? endsOf(room, host.edgeId) : null;
       return ends && opening
         ? openingDraft({ from: ends[0], to: ends[1], offset: opening.offset }, opening.width)
         : null;
@@ -576,7 +756,17 @@ export function createTool(name: ToolName, context: ToolContext): Tool {
     case "stairs":
       return createStairsTool(context);
     case "rectangle":
-      return createRectangleTool(context);
+      return createRectangleTool(context, finishRoom);
+    case "roof":
+      return createRectangleTool(context, finishRoof);
+    case "porch":
+    case "conservatory":
+      return createRectangleTool(context, finishAnnex(name));
+    case "plane":
+      return createPathTool(context, true, finishPlane);
+    case "chimney":
+    case "roof-window":
+      return createOnRoofTool(context, name);
     default:
       return createSelectTool(context);
   }

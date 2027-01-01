@@ -30,6 +30,12 @@ export const TOOL_TITLES: Record<ToolName, string> = {
   passage: "Passage",
   stairs: "Stairs",
   railing: "Railing",
+  porch: "Porch",
+  conservatory: "Conservatory",
+  roof: "Roof",
+  plane: "Slope drawn by hand",
+  chimney: "Chimney",
+  "roof-window": "Roof window",
 };
 
 const LEAVE: Hint = { button: "tool-cancel", text: "back to Select" };
@@ -50,7 +56,15 @@ function selected(kind: Selection["kind"]): Hint[] {
     case "room":
       return [...common, { button: "selected-duplicate", text: "duplicate" }, remove, leave];
     case "stairs":
-      return [...common, { button: "selected-turn", text: "turn" }, remove, leave];
+    case "roof":
+    case "annex":
+      return [
+        kind === "stairs" ? (common[0] as Hint) : { press: "Drag", text: "move it, or its corners and sides" },
+        common[1] as Hint,
+        { button: "selected-turn", text: "turn" },
+        remove,
+        leave,
+      ];
     default:
       return [...common, remove, leave];
   }
@@ -70,17 +84,23 @@ export function hintsFor(tool: ToolName, { placed, dragging }: Progress, selecti
             DROP,
           ];
     case "polygon":
+    case "plane":
       if (placed === 0) {
-        return [{ press: "Click", text: "first corner" }, LEAVE];
+        return tool === "plane"
+          ? [{ press: "Click", text: "along the lower edge first, where water runs off" }, LEAVE]
+          : [{ press: "Click", text: "first corner" }, LEAVE];
       }
       return placed < 3
         ? [{ press: "Click", text: `next corner, at least ${3 - placed} more` }, DROP]
         : [
-            { button: "tool-finish", text: "close the room (or click the first corner)", main: true },
+            { button: "tool-finish", text: "close the outline (or click the first corner)", main: true },
             { press: "Click", text: "next corner" },
             DROP,
           ];
     case "rectangle":
+    case "roof":
+    case "porch":
+    case "conservatory":
       return placed === 0
         ? [{ press: "Drag", text: "from corner to corner" }, { press: "Click", text: "two opposite corners" }, LEAVE]
         : [{ press: "Click", text: "or release at the opposite corner", main: true }, DROP];
@@ -88,6 +108,9 @@ export function hintsFor(tool: ToolName, { placed, dragging }: Progress, selecti
     case "window":
     case "passage":
       return [{ press: "Click", text: "on a wall" }, LEAVE];
+    case "chimney":
+    case "roof-window":
+      return [{ press: "Click", text: "on a roof" }, LEAVE];
     case "stairs":
       return [{ press: "Click", text: "where they stand" }, { button: "selected-turn", text: "turn" }, LEAVE];
     default:

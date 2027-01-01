@@ -607,15 +607,15 @@ Units meters, Y up, right-handed. Every entity has stable `id`. Top level:
   - Interior finish of a wall side = pastel colour or wallpaper, see "Interior".
   - `ghost: true` = neighbour house part (semi-detached/terraced), rendered faded. Ghost is inherited: openings of a ghost room are ghost; a roof covering only ghost rooms is ghost (a roof may set its own `ghost` for mixed cases); chimneys follow their roof.
 - **openings** — `{id, host: {roomId, edgeId} | {roofId, planeId}, type: pluginId, offset (metres from start vertex of edge), sill, width, height, params}`. Covers doors, windows, roof windows, and plain gaps: plugin `opening.passage` = opening with finished edges and no frame or leaf (archway, wide passage between rooms). Windows which touch share one post between them; this follows from where they stand, nothing is stored for it.
-- **conservatories** — footprint polygon + `frame: {type, color, profile}` + glazing grid + own glass roof params.
+- **conservatories** — `{id, level, footprint, height, sill (low wall under the glass), bay (width of a pane), texture, roof}`. Its roof has the fields of every roof and is glass unless a side says something else. Sides standing against the house are left out. Look of the frame = slot `conservatory.frame`.
 - **roofs** — `{id, group?, coversLevel, ghost?, type: flat|mono|gable|hip|custom, footprint: {id, x, z}[], baseElevation, pitchDeg, hipPitchDeg?, ridge?: "long"|"short", highEdgeId? (mono), overhang: {eaves, gables}, thickness, texture, planes: keyed by plane id {[planeId]: {glass?: bool, texture?}}, customPlanes?: […]}`.
   - `flat` — footprint any simple polygon. `mono`, `gable`, `hip` — footprint must be a **rectangle** (4 corners, any rotation; validated), one `pitchDeg` for the roof (`hip` may give different `hipPitchDeg` for its two end planes).
   - `custom` — planes drawn by hand: `customPlanes: [{id, outline: {id, x, z}[], pitchDeg, fallDirectionDeg, baseHeight, glass?, texture?}]` (outline seen from above, direction the water runs, height at its lowest edge).
   - `group` — several roofs edited as one (main roof + wings of L/T house).
   - `coversLevel` — id of the level this roof sits on top of (set automatically by "roof over selected rooms"); decides when the roof leaves during level peel.
   - Editor action "roof over selected rooms" generates footprint(s) once; roof then owns them (no live link to rooms).
-- **porches** — footprint + `support: walls|pillars|glass` (+ pillar params, textures) + embedded roof object (same roof schema and textures).
-- **chimneys** — `{roofId, position, width, depth, height above ridge, texture, cap}`.
+- **porches** — `{id, level, footprint, height, support: walls|pillars|glass, texture, roof}`, `roof` has the fields of every roof.
+- **chimneys** — `{id, roofId, x, z, width, depth, height (above the highest point of its roof), cap: slab|pots|none}`. Turned like its roof.
 - **icons** — `{id, anchor: {entityId, localPoint, normal, normalOffset}, svg: assetRef, size, event: eventName, label}`. SVG is sanitised at upload and shown only as picture (see "Untrusted content").
 - **stairs**, **railings**, **furniture** — interior things: stairs between levels, free-standing railings, furniture and fittings placed in rooms, people and cats. See "Interior".
 - **site** — `northDeg` (which way is north on the plan: 0 = top of the plan, clockwise; set with a compass rose in the editor — the one source for sun path and compass angles), ground patches (polygon + material: grass/concrete/driveway/gravel/water), fences (polyline + type), props (`{pluginId, position, rotation, params}`): trees, bushes, pool, swing, tank, shed, car, van… (vehicles: `params.color` = body paint colour)
@@ -629,7 +629,7 @@ Every `texture` field above holds a **material role** (`primary`, `secondary`, `
 - **Vertex id** — each footprint corner `{id, x, z}` (rooms, roofs, conservatories, porches, ground patches, fence polylines).
 - **Edge id** = id of the vertex the edge starts at (footprint order, counter-clockwise). Wall overrides, roof edge settings and opening hosts use it. Inserting or removing *other* corners changes nothing for this edge.
 - **Roof plane id** = id of the footprint edge the plane rises from (each pitched plane comes from exactly one edge); flat roof plane = `"top"`; hand-drawn planes of `custom` roof carry own ids. Pitch changes never renumber planes.
-- **Opening position** = `offset` in metres from the start vertex of its edge (or local 2D point on roof plane) → moving a corner keeps window the same distance from that corner.
+- **Opening position** = `offset` in metres from the start vertex of its edge (on a roof: along the lower edge of its side, `sill` is then measured up the slope) → moving a corner keeps window the same distance from that corner.
 - **Icon anchor** = `entityId` + point and normal in that entity's local space; nothing tied to generated faces or UVs.
 - Ids are short generated strings, unique within the design, never reused, never derived from position. Production ids: kind prefix + random part (`room-k3f9q2`, `v-8h2m1x`) — readable in files and error messages. Generator is **injectable**: editor, tools and importers never call randomness themselves, they ask the id generator they were given (see "Verification → Comparing documents").
 

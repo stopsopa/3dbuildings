@@ -257,21 +257,28 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
     const floors = design.data.levels
       .filter(({ id }) => design.data.rooms.some(({ level }) => level === id))
       .sort((a, b) => b.elevation - a.elevation);
+    const [highest] = floors;
+    const hasRoof = [
+      ...design.data.roofs.map(({ coversLevel }) => coversLevel),
+      ...[...design.data.porches, ...design.data.conservatories].map(({ level }) => level),
+    ].includes(highest?.id ?? "");
+    // the same steps as in the viewer
+    const openings = floors.map(({ name, id }, index) =>
+      index === 0 && !hasRoof ? "Whole house" : index === 0 ? "Without the roof" : `Open down to ${name || id}`,
+    );
+    const steps = hasRoof ? ["Whole house", ...openings] : openings;
     const changePeel = (peel: NonNullable<NonNullable<Config["interior"]>["peel"]>) =>
       change({ ...config, interior: { ...config.interior, peel: { ...config.interior?.peel, ...peel } } });
     const start = ui.radios(
       "tuner-peel-start",
       "Visitor starts with",
-      floors.map(({ name, id }, index) => ({
-        value: String(index),
-        label: index === 0 ? "Whole house" : `Open down to ${name || id}`,
-      })),
+      steps.map((label, index) => ({ value: String(index), label })),
       (value) => {
         changePeel({ start: Number(value) });
         viewer.setPeel(Number(value));
       },
     );
-    fills.push(() => start.set(String(Math.min(merged().interior.peel.start, Math.max(0, floors.length - 1)))));
+    fills.push(() => start.set(String(Math.min(merged().interior.peel.start, Math.max(0, steps.length - 1)))));
     const interiorTab = [
       start.element,
       toggle(

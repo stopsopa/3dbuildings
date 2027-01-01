@@ -3,6 +3,7 @@
  * their own root, and popover.css works only on [data-popover], so nothing leaks to the host page.
  */
 @import "../../vendor/gcp-css/gcp-css.css";
+@import "../../vendor/gcp-css/gcp-css-icons.css";
 @import "../../vendor/popover/popover.css";
 @import "../../vendor/popover/toast.css";
 

@@ -124,7 +124,7 @@ export const TOUR: Record<string, TourPage> = {
     ],
     judge:
       "Does turning follow your hand, is the house always completely visible at the start, is anything jumping while the frame changes size?",
-    limits: "No roofs yet (stage 4), so you look into the rooms.",
+    limits: "No garden around it yet (stage 5), rooms are empty (stage 6).",
     load: "viewer",
     example: `<div class="frame" data-testid="viewer-frame">${component("viewer", VIEWER_PROJECT)}</div>
         <h2>The code which put it here</h2>
@@ -147,7 +147,10 @@ export const TOUR: Record<string, TourPage> = {
     heading: "Rooms and walls",
     note: "Rooms are drawn on the plan, walls come out of them by themselves. Where two rooms touch there is one wall, and both own it. The outline is the middle of the walls.",
     tips: [
-      ["draw", "Draw two rooms side by side with Rectangle (Shift+R): the second one clicks to the first."],
+      [
+        "draw",
+        "Draw a second room right beside the one which is there, with Rectangle (Shift+R): it clicks to the first.",
+      ],
       ["move", "Drag the corner they share: both rooms follow."],
       [
         "back",
@@ -181,7 +184,7 @@ export const TOUR: Record<string, TourPage> = {
     ],
     judge:
       "Is placing quick enough? Do doors and windows look right, from outside and inside? Does the glass come alive when you turn the house?",
-    limits: "One door, one window and one style so far, more are made after the counting gate. No roof yet (stage 4).",
+    limits: "One door, one window and one style so far, more are made after the counting gate.",
     load: "editor",
     example: `<div class="fill">${component("editor", "tour-06")}</div>`,
     project: "tour-06",
@@ -194,17 +197,36 @@ export const TOUR: Record<string, TourPage> = {
       ["stairs", "Choose Ground floor, take Stairs (B), turn them with T and click against a wall."],
       ["shape", "Change their shape to L or U and watch the hole in the floor above."],
       ["railing", "Put a railing (Shift+B) somewhere, ended with Enter."],
-      ["peel", "Below, take floors off and put them back with the arrows (or PageUp / PageDown)."],
+      ["peel", "Below, take the roof and floors off and put them back with the arrows (or PageUp / PageDown)."],
     ],
     judge:
       "Are stairs easy to place? Is it clear that the hole belongs to them? Is opening the house floor by floor what you expected?",
-    limits:
-      "No roof to take off yet (stage 4), rooms are empty (stage 6). Stairs go only one floor up, no spiral ones.",
+    limits: "Rooms are empty (stage 6). Stairs go only one floor up, no spiral ones.",
     load: "editor viewer",
     example: `<div class="fill most">${component("editor", "tour-07")}</div>
         <h2>The same as a visitor sees it, with an example house</h2>
         <div class="frame" data-testid="viewer-frame">${component("viewer", "example-family-house", "second")}</div>`,
     project: "tour-07",
+  },
+  "08": {
+    heading: "Roofs",
+    note: "Roofs have their own plan: choose Roof above the floors. Simple roofs are put together, where two of them overlap they meet by themselves. Walls and ceilings below follow.",
+    tips: [
+      ["cover", "Choose Roof on the left and press Roof over rooms (A)."],
+      ["type", "Click a roof and make it a Hip. Turn its ridge with T."],
+      ["chimney", "Put a chimney (C) on a ridge, and drag the roof: it goes with it."],
+      ["roof-window", "Put a roof window (Shift+W) into a slope."],
+      ["glass", "Click one side of a roof and make it of glass."],
+      ["annex", "Choose Ground floor and draw a porch (Shift+P) or a conservatory (Shift+C) along a wall."],
+      ["plane", "Delete a roof and draw a slope by hand (Shift+O): the lower edge first."],
+    ],
+    judge:
+      "Is a whole roof quick enough to make? Is it clear how to change one part of it? Do shadows help? Does the house look right from all sides?",
+    limits:
+      "Outlines at odd angles get a flat roof or slopes by hand. No dormers as such (a small gable on a roof makes one), no gutters, no own door in a conservatory.",
+    load: "editor",
+    example: `<div class="fill">${component("editor", "tour-08")}</div>`,
+    project: "tour-08",
   },
   "12": {
     heading: "Saving and history",

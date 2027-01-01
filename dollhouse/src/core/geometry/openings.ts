@@ -39,7 +39,8 @@ export function straightPart(wall: PlannedWall): { start: number; end: number } 
 }
 
 /** people know openings by what they are */
-function nameOf({ type }: Opening, design: Design, roomId: string): string {
+export function nameOf({ type, host }: Opening, design: Design): string {
+  const roomId = "roomId" in host ? host.roomId : "";
   const room = design.rooms.find(({ id }) => id === roomId);
   return `${type.split(".")[0]} in "${room?.name || roomId}"`;
 }
@@ -53,10 +54,14 @@ export function placeOpenings(
   const problems: Finding[] = [];
   const say = (opening: Opening, code: DesignCode, message: string) => {
     const path = `openings[${design.openings.indexOf(opening)}]`;
-    problems.push(finding(code, path, `${nameOf(opening, design, opening.host.roomId)}: ${message}`, opening.id));
+    problems.push(finding(code, path, `${nameOf(opening, design)}: ${message}`, opening.id));
   };
 
   for (const opening of [...design.openings].sort(byId)) {
+    if ("roofId" in opening.host) {
+      // windows in roofs are placed with the roofs
+      continue;
+    }
     const { roomId, edgeId } = opening.host;
     const room = design.rooms.find(({ id }) => id === roomId);
     const index = room?.footprint.findIndex(({ id }) => id === edgeId) ?? -1;

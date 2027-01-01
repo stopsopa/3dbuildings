@@ -13,13 +13,15 @@ export type Lighting = {
   sunIntensity: number;
   ambientIntensity: number;
   glass: ResolvedConfig["glass"];
+  /** pixels of the picture they are made from */
+  shadows: number;
 };
 
 export interface RenderBackend {
   setParts(parts: readonly Part[]): void;
   setLook(look: Look): void;
   setLighting(lighting: Lighting): void;
-  /** metres each floor is lifted above its place, null = hidden. Nothing is built again for it */
+  /** metres each floor or roof (see peelKey) is lifted above its place, null = hidden. Nothing is built again for it */
   setLifts(lifts: ReadonlyMap<string, number | null>): void;
   setSize(width: number, height: number, pixelRatio: number): void;
   render(camera: Camera): void;

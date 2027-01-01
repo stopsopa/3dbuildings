@@ -10,10 +10,13 @@ import type { SceneDescription } from "../../core/build.ts";
 import { along, cross, directionOf, distance, leftOf, rightOf, subtract } from "../../core/geometry/plane.ts";
 import type { StairsLayout } from "../../core/interior/stairs.ts";
 import type { PlannedWall } from "../../core/geometry/walls.ts";
-import type { Design, Opening, Point } from "../../core/schema/types.ts";
+import { gapsOf, normalOf } from "../../core/roof/planes.ts";
+import type { PlacedRoof } from "../../core/roof/roofs.ts";
+import type { Design, Opening, Point, Vertex } from "../../core/schema/types.ts";
 import { svg } from "../../ui/dom.ts";
 import type { Selection } from "../model/selection.ts";
 import { endsOf } from "../model/selection.ts";
+import { outlineOfSelected } from "../model/roof-tools.ts";
 import type { Snapped } from "../model/snap.ts";
 import type { Draft } from "../model/tools.ts";
 
@@ -22,6 +25,9 @@ type PlacedInWall = SceneDescription["openings"][number];
 export type PlanContent = {
   design: Design;
   levelId: string;
+  /** roofs instead of a floor */
+  onRoof: boolean;
+  roofs: SceneDescription["roofs"];
   walls: readonly PlannedWall[];
   openings: readonly PlacedInWall[];
   stairs: SceneDescription["stairs"];
@@ -168,8 +174,8 @@ export function createPlanView(
 
   /** opening which cannot be built, where it was meant to be */
   function drawMisplaced(design: Design, { host, offset, width, id }: Opening): SVGElement[] {
-    const room = design.rooms.find((candidate) => candidate.id === host.roomId);
-    const ends = room ? endsOf(room, host.edgeId) : null;
+    const room = "roomId" in host ? design.rooms.find((candidate) => candidate.id === host.roomId) : undefined;
+    const ends = room && "edgeId" in host ? endsOf(room, host.edgeId) : null;
     if (!ends) {
       return [];
     }
@@ -207,6 +213,9 @@ export function createPlanView(
   function drawDraft(draft: Draft, halfWall: number): SVGElement[] {
     if (draft.kind === "stairs") {
       return [drawStairs(draft.layout, "dh-draft-stairs")];
+    }
+    if (draft.kind === "outline") {
+      return [svg("polygon", { class: "dh-draft", points: list(draft.points) })];
     }
     if (draft.kind === "opening") {
       const { from, to, before, after } = draft;
@@ -253,6 +262,133 @@ export function createPlanView(
     ];
   }
 
+  /** outline which can be dragged by its corners and sides, with sizes */
+  function drawHandles(outline: readonly Vertex[], held: string | null): SVGElement[] {
+    return [
+      svg("polygon", { class: "dh-held", points: list(outline) }),
+      ...outline.map((from, index) => sideLabel(from, outline[(index + 1) % outline.length] as Point)),
+      ...outline.map(({ id, x, z }) =>
+        svg("circle", {
+          class: `dh-corner${held === id ? " dh-active" : ""}`,
+          cx: x,
+          cy: z,
+          r: px(held === id ? 7 : 5),
+        }),
+      ),
+    ];
+  }
+
+  /** sides seen from above, each with an arrow the way water runs */
+  function drawRoof({ id, planes, windows, chimneys }: PlacedRoof, selected: Selection | null): SVGElement {
+    const sides = planes.flatMap((plane) => {
+      const own = selected?.kind === "roof" && selected.roofId === id;
+      const path = plane.regions
+        .flat()
+        .map((ring) => `M${ring.map(({ x, z }) => `${x} ${z}`).join("L")}Z`)
+        .join("");
+      if (path === "") {
+        return [];
+      }
+      const state = `${own ? " dh-selected" : ""}${own && selected.planeId === plane.id ? " dh-active" : ""}`;
+      const [x, , z] = normalOf(plane);
+      const ring = plane.regions[0]?.[0] ?? [];
+      const middle = {
+        x: ring.reduce((sum, point) => sum + point.x, 0) / ring.length,
+        z: ring.reduce((sum, point) => sum + point.z, 0) / ring.length,
+      };
+      const flat = Math.hypot(x, z);
+      const down = flat > 0 ? { x: x / flat, z: z / flat } : null;
+      const tip = down ? along(middle, down, px(16)) : middle;
+      const wings = down
+        ? [rightOf(down), leftOf(down)].map((side) => along(along(tip, down, -px(7)), side, px(4)))
+        : [];
+      return [
+        svg("path", {
+          class: `dh-roof-side${plane.glass ? " dh-glass" : ""}${state}`,
+          "fill-rule": "evenodd",
+          "data-testid": `plan-roof:${id}:${plane.id}`,
+          d: path,
+        }),
+        ...(down
+          ? [
+              svg("polyline", { class: "dh-walk", points: list([along(middle, down, -px(16)), tip]) }),
+              svg("polyline", { class: "dh-walk", points: list([wings[0] as Point, tip, wings[1] as Point]) }),
+            ]
+          : []),
+      ];
+    });
+    return svg(
+      "g",
+      { class: "dh-roof" },
+      ...sides,
+      ...windows.map(({ opening, lower }) =>
+        svg("polygon", {
+          class: `dh-roof-window${selected?.kind === "opening" && selected.openingId === opening.id ? " dh-selected" : ""}`,
+          "data-testid": `plan-opening:${opening.id}`,
+          points: list(lower),
+        }),
+      ),
+      ...chimneys.map(({ chimney, outline }) =>
+        svg("polygon", {
+          class: `dh-chimney${selected?.kind === "chimney" && selected.chimneyId === chimney.id ? " dh-selected" : ""}`,
+          "data-testid": `plan-chimney:${chimney.id}`,
+          points: list(outline),
+        }),
+      ),
+    );
+  }
+
+  /** everything on the plan of the roofs. Walls are shown pale below */
+  function drawRoofs({ design, walls, roofs, broken, selection }: PlanContent): SVGElement[] {
+    const outline = selection?.kind === "roof" ? outlineOfSelected(design, selection) : null;
+    const grip = selection?.kind === "roof" ? selection.grip : undefined;
+    return [
+      ...walls.map((wall) => svg("polygon", { class: "dh-below", points: list(wall.outline) })),
+      ...[...roofs].sort((a, b) => a.level.elevation - b.level.elevation).map((roof) => drawRoof(roof, selection)),
+      ...design.roofs
+        .filter(({ id, footprint }) => broken.has(id) && footprint.length > 2)
+        .map(({ id, footprint }) =>
+          svg("polygon", { class: "dh-room dh-broken", "data-testid": `plan-roof:${id}`, points: list(footprint) }),
+        ),
+      ...(outline ? drawHandles(outline, grip?.part === "corner" ? grip.id : null) : []),
+      ...design.roofs
+        .filter(({ id, type }) => type === "custom" && roofs.some((roof) => roof.id === id))
+        .flatMap(gapsOf)
+        .flatMap(({ from, to, gap }) => [
+          svg("line", { class: "dh-gap", "data-testid": "plan-gap", x1: from.x, y1: from.z, x2: to.x, y2: to.z }),
+          label(
+            { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 - px(12) },
+            `gap ${Math.round(gap * 100)} cm`,
+            "dh-bad",
+          ),
+        ]),
+    ];
+  }
+
+  /** porches and conservatories stand on a floor */
+  function drawAnnexes({ design, levelId, broken, selection }: PlanContent): SVGElement[] {
+    const named = [
+      ...design.porches.map((annex) => ({ annex, name: "Porch" })),
+      ...design.conservatories.map((annex) => ({ annex, name: "Conservatory" })),
+    ].filter(({ annex }) => annex.level === levelId);
+    return named.flatMap(({ annex: { id, footprint }, name }) => {
+      const selected = selection?.kind === "annex" && selection.annexId === id ? selection : null;
+      const middle = {
+        x: footprint.reduce((sum, { x }) => sum + x, 0) / footprint.length,
+        z: footprint.reduce((sum, { z }) => sum + z, 0) / footprint.length,
+      };
+      return [
+        svg("polygon", {
+          class: `dh-annex${selected ? " dh-selected" : ""}${broken.has(id) ? " dh-broken" : ""}`,
+          "data-testid": `plan-annex:${id}`,
+          points: list(footprint),
+        }),
+        label(middle, name),
+        ...(selected ? drawHandles(footprint, selected.grip?.part === "corner" ? selected.grip.id : null) : []),
+      ];
+    });
+  }
+
   function draw(): void {
     if (!content || size.width === 0 || size.height === 0) {
       return;
@@ -261,6 +397,15 @@ export function createPlanView(
     const [width, height] = [px(size.width), px(size.height)];
     const [left, top] = [center.x - width / 2, center.z - height / 2];
     root.setAttribute("viewBox", `${left} ${top} ${width} ${height}`);
+    if (content.onRoof) {
+      root.replaceChildren(
+        grid(left, top, width, height),
+        ...drawRoofs(content),
+        ...(draft ? drawDraft(draft, halfWall) : []),
+        ...(snapped ? drawSnapped(snapped) : []),
+      );
+      return;
+    }
     const rooms = design.rooms.filter(({ level }) => level === levelId);
     const level = design.levels.find(({ id }) => id === levelId);
     const below = design.levels
@@ -280,6 +425,7 @@ export function createPlanView(
           "data-testid": `plan-room:${id}`,
         }),
       ),
+      ...drawAnnexes(content),
       ...walls
         .filter((wall) => wall.level === levelId)
         .map(({ outline, kind }) => svg("polygon", { class: `dh-wall dh-${kind}`, points: list(outline) })),
@@ -319,7 +465,7 @@ export function createPlanView(
           drawOpening(placed, selection?.kind === "opening" && selection.openingId === placed.placed.opening.id),
         ),
       ...design.openings
-        .filter(({ id, host }) => broken.has(id) && rooms.some((room) => room.id === host.roomId))
+        .filter(({ id, host }) => broken.has(id) && "roomId" in host && rooms.some((room) => room.id === host.roomId))
         .flatMap((opening) => drawMisplaced(design, opening)),
       ...rooms.map(({ name, footprint }) =>
         label(
@@ -355,9 +501,18 @@ export function createPlanView(
   }
 
   function fit(): void {
-    const points = content?.design.rooms
-      .filter(({ level }) => level === content?.levelId)
-      .flatMap(({ footprint }) => footprint);
+    const shown = content;
+    const points =
+      shown &&
+      [
+        ...shown.design.rooms.filter(({ level }) => shown.onRoof || level === shown.levelId),
+        ...(shown.onRoof
+          ? shown.design.roofs.flatMap((roof) => [
+              roof,
+              ...roof.customPlanes.map(({ outline }) => ({ footprint: outline })),
+            ])
+          : [...shown.design.porches, ...shown.design.conservatories].filter(({ level }) => level === shown.levelId)),
+      ].flatMap(({ footprint }): Point[] => footprint);
     const area = points?.length
       ? {
           min: { x: Math.min(...points.map(({ x }) => x)) - MARGIN, z: Math.min(...points.map(({ z }) => z)) - MARGIN },
@@ -365,7 +520,11 @@ export function createPlanView(
         }
       : START_AREA;
     center = { x: (area.min.x + area.max.x) / 2, z: (area.min.z + area.max.z) / 2 };
-    const wanted = Math.min(size.width / (area.max.x - area.min.x), size.height / (area.max.z - area.min.z));
+    // a small house does not fill everything: there has to be space to draw the next room
+    const [width, height] = (["x", "z"] as const).map((axis) =>
+      Math.max(area.max[axis] - area.min[axis], START_AREA.max[axis] - START_AREA.min[axis]),
+    ) as [number, number];
+    const wanted = Math.min(size.width / width, size.height / height);
     scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, wanted));
     draw();
   }
@@ -489,7 +648,7 @@ export function createPlanView(
 
   return {
     show(next: PlanContent): void {
-      const levelChanged = content !== null && content.levelId !== next.levelId;
+      const levelChanged = content !== null && (content.levelId !== next.levelId || content.onRoof !== next.onRoof);
       content = next;
       if ((!fitted && size.width > 0) || levelChanged) {
         fitted = true;

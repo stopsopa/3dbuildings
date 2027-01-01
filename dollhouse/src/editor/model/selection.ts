@@ -5,13 +5,22 @@ import { distance, isInside, nearestOnSegment } from "../../core/geometry/plane.
 import type { StairsLayout } from "../../core/interior/stairs.ts";
 import { layStairs } from "../../core/interior/stairs.ts";
 import type { Design, Opening, Point, Room, Stairs } from "../../core/schema/types.ts";
+import type { Grip } from "./roof-commands.ts";
+import { findAnnex } from "./roof-commands.ts";
+import { gripAt, outlineOfSelected } from "./roof-tools.ts";
 
 /** edgeId is also the id of the corner the wall starts at */
 export type Selection =
   | { kind: "room"; roomId: string }
   | { kind: "wall"; roomId: string; edgeId: string }
   | { kind: "corner"; roomId: string; edgeId: string }
-  | { kind: "opening"; roomId: string; openingId: string }
+  /** roomId null: window in a roof */
+  | { kind: "opening"; roomId: string | null; openingId: string }
+  /** one side of it was clicked. grip: corner or side of its outline which is held */
+  | { kind: "roof"; roomId: null; roofId: string; planeId?: string; grip?: Grip }
+  | { kind: "chimney"; roomId: null; chimneyId: string }
+  /** porch or conservatory */
+  | { kind: "annex"; roomId: null; annexId: string; grip?: Grip }
   /** end: its far end is held, dragging it makes the stairs longer */
   | { kind: "stairs"; roomId: null; stairsId: string; end?: true }
   | { kind: "railing"; roomId: null; railingId: string };
@@ -26,6 +35,9 @@ export function endsOf(room: Room, edgeId: string): [Point, Point] | null {
 /** opening whose piece of wall is under the pointer */
 function openingAt(design: Design, rooms: readonly Room[], pointer: Point, reach: number): Opening | undefined {
   return design.openings.find(({ host, offset, width }) => {
+    if (!("roomId" in host)) {
+      return false;
+    }
     const room = rooms.find(({ id }) => id === host.roomId);
     const ends = room ? endsOf(room, host.edgeId) : null;
     if (!ends) {
@@ -51,8 +63,14 @@ export function pick(
   pointer: Point,
   reach: number,
   preferred: string | null,
-  selectedStairs: string | null = null,
+  selected: Selection | null = null,
 ): Selection | null {
+  const selectedStairs = selected?.kind === "stairs" ? selected.stairsId : null;
+  const annexOutline = selected?.kind === "annex" ? outlineOfSelected(design, selected) : null;
+  const grip = annexOutline ? gripAt(annexOutline, pointer, reach) : null;
+  if (grip && selected?.kind === "annex") {
+    return { kind: "annex", roomId: null, annexId: selected.annexId, grip };
+  }
   const held = design.stairs.find(({ id }) => id === selectedStairs);
   const end = held?.type === "straight" && held.fromLevel === levelId ? layoutOf(design, held)?.walk.at(-1) : undefined;
   if (held && end && distance(end, pointer) <= reach * 1.5) {
@@ -70,7 +88,7 @@ export function pick(
   const corner = nearest("corner", (room, edgeId) => distance((endsOf(room, edgeId) as [Point, Point])[0], pointer));
   const opening = corner ? undefined : openingAt(design, rooms, pointer, reach);
   if (opening) {
-    return { kind: "opening", roomId: opening.host.roomId, openingId: opening.id };
+    return { kind: "opening", roomId: "roomId" in opening.host ? opening.host.roomId : null, openingId: opening.id };
   }
   const found =
     corner ??
@@ -99,6 +117,12 @@ export function pick(
   if (stairs) {
     return { kind: "stairs", roomId: null, stairsId: stairs.id };
   }
+  const annex = [...design.porches, ...design.conservatories].find(
+    ({ level, footprint }) => level === levelId && isInside(pointer, footprint),
+  );
+  if (annex) {
+    return { kind: "annex", roomId: null, annexId: annex.id };
+  }
   const room = rooms.find(({ footprint }) => isInside(pointer, footprint));
   return room ? { kind: "room", roomId: room.id } : null;
 }
@@ -111,12 +135,23 @@ export function stillThere(design: Design, selection: Selection | null): Selecti
   if (selection?.kind === "railing") {
     return design.railings.some(({ id }) => id === selection.railingId) ? selection : null;
   }
+  if (selection?.kind === "roof") {
+    const roof = design.roofs.find(({ id }) => id === selection.roofId);
+    const lost = roof?.type === "custom" && !roof.customPlanes.some(({ id }) => id === selection.planeId);
+    return roof && !lost ? selection : null;
+  }
+  if (selection?.kind === "chimney") {
+    return design.chimneys.some(({ id }) => id === selection.chimneyId) ? selection : null;
+  }
+  if (selection?.kind === "annex") {
+    return findAnnex(design, selection.annexId) ? selection : null;
+  }
+  if (selection?.kind === "opening") {
+    return design.openings.some(({ id }) => id === selection.openingId) ? selection : null;
+  }
   const room = selection && design.rooms.find(({ id }) => id === selection.roomId);
   if (!room) {
     return null;
-  }
-  if (selection.kind === "opening") {
-    return design.openings.some(({ id }) => id === selection.openingId) ? selection : null;
   }
   return selection.kind === "room" || room.footprint.some(({ id }) => id === selection.edgeId) ? selection : null;
 }

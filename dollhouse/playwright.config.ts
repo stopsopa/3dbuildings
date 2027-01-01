@@ -39,7 +39,10 @@ export default defineConfig({
   snapshotPathTemplate: "tests/e2e/approved/{arg}{ext}",
   fullyParallel: true,
   forbidOnly: Boolean(process.env["CI"]),
-  ...(headed ? { workers: 1 } : {}),
+  // the processor draws every 3D view: many browsers at once only wait for each other
+  workers: headed ? 1 : 4,
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
   reporter: [["list"], ["html", { open: "never", outputFolder: "tests/e2e/.artifacts/report" }]],
   use: {
     baseURL: url,

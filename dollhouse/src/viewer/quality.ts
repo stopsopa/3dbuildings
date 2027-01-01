@@ -4,7 +4,7 @@
  *
  * - never changes while the user drags, decides after it
  * - slow: one tier down. Comfortably fast: one tier up, but not any more once it had to go down -> no "breathing"
- * So far a tier means sharpness only, shadows and effects join it with their stages.
+ * So far a tier means sharpness, size of shadows, and how glass shines.
  */
 export type Tier = "low" | "medium" | "high";
 export type DeviceHints = {
@@ -21,6 +21,8 @@ export type QualityState = Quality & { pinned: boolean; wentDown: boolean; sampl
 
 const TIERS: Tier[] = ["low", "medium", "high"];
 export const PIXEL_RATIO_CAP: Record<Tier, number> = { low: 1.5, medium: 2, high: 2 };
+/** pixels of the picture shadows are made from */
+export const SHADOW_SIZE: Record<Tier, number> = { low: 1024, medium: 2048, high: 2048 };
 
 /** one decision needs this many frames in a row */
 export const SAMPLES = 30;

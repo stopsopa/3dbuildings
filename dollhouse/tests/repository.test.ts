@@ -132,7 +132,7 @@ describe("registries cannot drift", () => {
     for (const [id, { name, what, how }] of Object.entries(all)) {
       assert.ok(name && what && how, `${id} has an empty text`);
       assert.ok(
-        code.includes(`"${id}"`) || /^(?:tab|opening|stairs-rail)-/.test(id),
+        code.includes(`"${id}"`) || /^(?:tab|opening|stairs-rail|chimney|annex)-/.test(id),
         `help "${id}" belongs to nothing`,
       );
     }

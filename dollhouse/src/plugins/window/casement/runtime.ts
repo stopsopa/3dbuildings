@@ -31,7 +31,7 @@ export default defineOpening({
     for (let index = 0; index < sashes; index += 1) {
       const [from, to] = [left + index * each, left + (index + 1) * each];
       const [inFrom, inTo, inBottom, inTop] = [from + rail, to - rail, bottom + rail, top - rail];
-      if (inTo <= inFrom || inTop <= inBottom) {
+      if (inTo - inFrom < GLASS || inTop - inBottom < GLASS) {
         // no space for glass: a closed board is better than a hole
         shapes.push(box("frame.primary", [from, bottom, middle - depth], [to, top, middle + depth]));
         continue;

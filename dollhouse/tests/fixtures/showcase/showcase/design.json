@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {},
   "walls": {
     "exteriorThickness": 0.3,
@@ -344,6 +344,21 @@
       "params": {}
     },
     {
+      "id": "opening-10",
+      "host": {
+        "roofId": "roof-1",
+        "planeId": "v-45"
+      },
+      "offset": 2.2,
+      "sill": 0.5,
+      "width": 0.8,
+      "height": 1.2,
+      "type": "window.roof",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
       "id": "opening-2",
       "host": {
         "roomId": "room-1",
@@ -545,6 +560,438 @@
       ],
       "height": 0.9,
       "style": "panel"
+    }
+  ],
+  "roofs": [
+    {
+      "id": "roof-1",
+      "coversLevel": "level-3",
+      "type": "hip",
+      "footprint": [
+        {
+          "id": "v-44",
+          "x": -0.15,
+          "z": -0.15
+        },
+        {
+          "id": "v-45",
+          "x": -0.15,
+          "z": 3.65
+        },
+        {
+          "id": "v-46",
+          "x": 5.15,
+          "z": 3.65
+        },
+        {
+          "id": "v-47",
+          "x": 5.15,
+          "z": -0.15
+        }
+      ],
+      "baseElevation": 8.1,
+      "pitchDeg": 40,
+      "hipPitchDeg": 60,
+      "overhang": {
+        "eaves": 0.4,
+        "gables": 0.25
+      },
+      "thickness": 0.25,
+      "texture": "primary",
+      "planes": {
+        "v-44": {
+          "glass": true
+        }
+      },
+      "customPlanes": []
+    },
+    {
+      "id": "roof-2",
+      "group": "group-1",
+      "coversLevel": "level-1",
+      "type": "gable",
+      "footprint": [
+        {
+          "id": "v-48",
+          "x": 2.85,
+          "z": 1.7
+        },
+        {
+          "id": "v-49",
+          "x": 2.85,
+          "z": 6.15
+        },
+        {
+          "id": "v-50",
+          "x": 7.15,
+          "z": 6.15
+        },
+        {
+          "id": "v-51",
+          "x": 7.15,
+          "z": 1.7
+        }
+      ],
+      "baseElevation": 2.7,
+      "pitchDeg": 30,
+      "ridge": "long",
+      "overhang": {
+        "eaves": 0.4,
+        "gables": 0.25
+      },
+      "thickness": 0.25,
+      "texture": "secondary",
+      "planes": {},
+      "customPlanes": []
+    },
+    {
+      "id": "roof-3",
+      "coversLevel": "level-1",
+      "type": "mono",
+      "footprint": [
+        {
+          "id": "v-52",
+          "x": 7,
+          "z": 0.85
+        },
+        {
+          "id": "v-53",
+          "x": 7,
+          "z": 4.15
+        },
+        {
+          "id": "v-54",
+          "x": 9.65,
+          "z": 4.15
+        },
+        {
+          "id": "v-55",
+          "x": 9.65,
+          "z": 0.85
+        }
+      ],
+      "baseElevation": 2.7,
+      "pitchDeg": 15,
+      "highEdgeId": "v-52",
+      "overhang": {
+        "eaves": 0.4,
+        "gables": 0.25
+      },
+      "thickness": 0.25,
+      "texture": "primary",
+      "planes": {},
+      "customPlanes": []
+    },
+    {
+      "id": "roof-4",
+      "group": "group-1",
+      "coversLevel": "level-1",
+      "type": "gable",
+      "footprint": [
+        {
+          "id": "v-56",
+          "x": 1,
+          "z": -0.15
+        },
+        {
+          "id": "v-57",
+          "x": 1,
+          "z": 3.65
+        },
+        {
+          "id": "v-58",
+          "x": 7.15,
+          "z": 3.65
+        },
+        {
+          "id": "v-59",
+          "x": 7.15,
+          "z": -0.15
+        }
+      ],
+      "baseElevation": 2.7,
+      "pitchDeg": 30,
+      "overhang": {
+        "eaves": 0.4,
+        "gables": 0.25
+      },
+      "thickness": 0.25,
+      "texture": "primary",
+      "planes": {},
+      "customPlanes": []
+    },
+    {
+      "id": "roof-5",
+      "coversLevel": "level-1",
+      "type": "flat",
+      "footprint": [
+        {
+          "id": "v-60",
+          "x": -0.15,
+          "z": 6
+        },
+        {
+          "id": "v-61",
+          "x": -0.15,
+          "z": 8.15
+        },
+        {
+          "id": "v-62",
+          "x": 5.15,
+          "z": 8.15
+        },
+        {
+          "id": "v-63",
+          "x": 5.15,
+          "z": 6
+        }
+      ],
+      "baseElevation": 2.7,
+      "pitchDeg": 40,
+      "overhang": {
+        "eaves": 0.4,
+        "gables": 0.25
+      },
+      "thickness": 0.2,
+      "texture": "primary",
+      "planes": {},
+      "customPlanes": []
+    },
+    {
+      "id": "roof-6",
+      "coversLevel": "level-1",
+      "type": "custom",
+      "footprint": [],
+      "baseElevation": 2.7,
+      "pitchDeg": 40,
+      "overhang": {
+        "eaves": 0.4,
+        "gables": 0.25
+      },
+      "thickness": 0.25,
+      "texture": "primary",
+      "planes": {},
+      "customPlanes": [
+        {
+          "id": "plane-1",
+          "outline": [
+            {
+              "id": "v-64",
+              "x": 0,
+              "z": 6
+            },
+            {
+              "id": "v-65",
+              "x": 0,
+              "z": -0.2
+            },
+            {
+              "id": "v-66",
+              "x": -4.2,
+              "z": 0.9
+            },
+            {
+              "id": "v-67",
+              "x": -3.1,
+              "z": 5.1
+            }
+          ],
+          "pitchDeg": 40,
+          "fallDirectionDeg": 255.32,
+          "baseHeight": 2.7
+        }
+      ]
+    }
+  ],
+  "chimneys": [
+    {
+      "id": "chimney-1",
+      "roofId": "roof-1",
+      "x": 2.5,
+      "z": 1.75,
+      "width": 0.7,
+      "depth": 0.45,
+      "height": 0.6,
+      "cap": "pots"
+    },
+    {
+      "id": "chimney-2",
+      "roofId": "roof-2",
+      "x": 5,
+      "z": 5,
+      "width": 0.6,
+      "depth": 0.45,
+      "height": 0.6,
+      "cap": "none"
+    }
+  ],
+  "porches": [
+    {
+      "id": "porch-1",
+      "level": "level-1",
+      "footprint": [
+        {
+          "id": "v-68",
+          "x": 9.5,
+          "z": 1.5
+        },
+        {
+          "id": "v-69",
+          "x": 9.5,
+          "z": 3.5
+        },
+        {
+          "id": "v-70",
+          "x": 11.1,
+          "z": 3.5
+        },
+        {
+          "id": "v-71",
+          "x": 11.1,
+          "z": 1.5
+        }
+      ],
+      "height": 2.1,
+      "support": "pillars",
+      "texture": "primary",
+      "roof": {
+        "type": "mono",
+        "pitchDeg": 12,
+        "highEdgeId": "v-68",
+        "overhang": {
+          "eaves": 0.2,
+          "gables": 0.15
+        },
+        "thickness": 0.12,
+        "texture": "primary",
+        "planes": {}
+      }
+    },
+    {
+      "id": "porch-2",
+      "level": "level-1",
+      "footprint": [
+        {
+          "id": "v-72",
+          "x": 1.5,
+          "z": -2
+        },
+        {
+          "id": "v-73",
+          "x": 1.5,
+          "z": 0
+        },
+        {
+          "id": "v-74",
+          "x": 3.5,
+          "z": 0
+        },
+        {
+          "id": "v-75",
+          "x": 3.5,
+          "z": -2
+        }
+      ],
+      "height": 2.1,
+      "support": "walls",
+      "texture": "accent",
+      "roof": {
+        "type": "mono",
+        "pitchDeg": 12,
+        "highEdgeId": "v-73",
+        "overhang": {
+          "eaves": 0.2,
+          "gables": 0.15
+        },
+        "thickness": 0.12,
+        "texture": "primary",
+        "planes": {}
+      }
+    },
+    {
+      "id": "porch-3",
+      "level": "level-1",
+      "footprint": [
+        {
+          "id": "v-76",
+          "x": 5,
+          "z": -2
+        },
+        {
+          "id": "v-77",
+          "x": 5,
+          "z": 0
+        },
+        {
+          "id": "v-78",
+          "x": 7,
+          "z": 0
+        },
+        {
+          "id": "v-79",
+          "x": 7,
+          "z": -2
+        }
+      ],
+      "height": 2.1,
+      "support": "glass",
+      "texture": "primary",
+      "roof": {
+        "type": "mono",
+        "pitchDeg": 12,
+        "highEdgeId": "v-77",
+        "overhang": {
+          "eaves": 0.2,
+          "gables": 0.15
+        },
+        "thickness": 0.12,
+        "texture": "primary",
+        "planes": {}
+      }
+    }
+  ],
+  "conservatories": [
+    {
+      "id": "conservatory-1",
+      "level": "level-1",
+      "footprint": [
+        {
+          "id": "v-80",
+          "x": -0.5,
+          "z": 8
+        },
+        {
+          "id": "v-81",
+          "x": -0.5,
+          "z": 11
+        },
+        {
+          "id": "v-82",
+          "x": 3.5,
+          "z": 11
+        },
+        {
+          "id": "v-83",
+          "x": 3.5,
+          "z": 8
+        }
+      ],
+      "height": 2.1,
+      "sill": 0,
+      "bay": 0.8,
+      "texture": "secondary",
+      "roof": {
+        "type": "hip",
+        "pitchDeg": 20,
+        "highEdgeId": "v-83",
+        "overhang": {
+          "eaves": 0.2,
+          "gables": 0.15
+        },
+        "thickness": 0.12,
+        "texture": "primary",
+        "planes": {}
+      }
     }
   ],
   "site": {

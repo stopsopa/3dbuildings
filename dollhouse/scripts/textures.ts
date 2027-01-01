@@ -71,6 +71,42 @@ function brick(): Painter {
   };
 }
 
+/** overlapping rows, the lower edge of each lies on the next one. Up in the picture is up the slope */
+function rows(options: {
+  columns: number;
+  rows: number;
+  /** of every other row, sideways */
+  shift: number;
+  /** from flat (0) to half round (1) */
+  round: number;
+  color: Rgb;
+  spread: number;
+  seed: number;
+}): Painter {
+  const [stain, grain] = [createNoise(options.seed, 12), createNoise(options.seed + 1, 180)];
+  const random = createRandom(options.seed + 2);
+  const shades = Array.from(
+    { length: options.columns * options.rows },
+    () => 1 - options.spread / 2 + random() * options.spread,
+  );
+  return (u, v) => {
+    const row = Math.floor(v * options.rows);
+    const x = u * options.columns + (row % 2) * options.shift;
+    const column = Math.floor(x) % options.columns;
+    const [inX, inY] = [x % 1, (v * options.rows) % 1];
+    // v grows downwards in the file: the lower edge of a row is its end, and its highest place
+    const lift = 0.35 + 0.65 * inY;
+    const bow = 1 - options.round + options.round * Math.sin(Math.PI * inX);
+    const joint = Math.min(1, Math.min(inX, 1 - inX) / 0.04, (1 - inY) / 0.06);
+    const shade = (shades[row * options.columns + column] as number) * (0.88 + 0.14 * stain(u, v) + 0.08 * grain(u, v));
+    return {
+      height: lift * bow * (0.4 + 0.6 * joint) + 0.05 * grain(u, v),
+      color: scaled(options.color, shade * (0.45 + 0.55 * joint) * (0.8 + 0.2 * bow)),
+      roughness: 0.75 + 0.15 * grain(u, v) + 0.1 * (1 - joint),
+    };
+  };
+}
+
 async function write(theme: string, name: string, painter: Painter, depth: number): Promise<void> {
   const surfaces = Array.from({ length: SIZE * SIZE }, (_, index) =>
     painter(((index % SIZE) + 0.5) / SIZE, (Math.floor(index / SIZE) + 0.5) / SIZE),
@@ -102,3 +138,15 @@ async function write(theme: string, name: string, painter: Painter, depth: numbe
 
 await write("generic", "plaster", plaster(), 1.2);
 await write("generic", "brick", brick(), 2.5);
+await write(
+  "generic",
+  "tiles",
+  rows({ columns: 10, rows: 8, shift: 0, round: 0.75, color: [176, 92, 66], spread: 0.22, seed: 11 }),
+  3,
+);
+await write(
+  "generic",
+  "slate",
+  rows({ columns: 8, rows: 10, shift: 0.5, round: 0, color: [98, 107, 116], spread: 0.3, seed: 21 }),
+  1.6,
+);

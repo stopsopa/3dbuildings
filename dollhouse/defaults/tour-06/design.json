@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {},
   "walls": {
     "exteriorThickness": 0.3,
@@ -70,51 +70,107 @@
         }
       ],
       "walls": {}
-    },
-    {
-      "id": "room-3",
-      "level": "level-1",
-      "name": "Porch",
-      "footprint": [
-        {
-          "id": "v-9",
-          "x": 1.5,
-          "z": 4.5
-        },
-        {
-          "id": "v-10",
-          "x": 1.5,
-          "z": 5.7
-        },
-        {
-          "id": "v-11",
-          "x": 3.5,
-          "z": 5.7
-        },
-        {
-          "id": "v-12",
-          "x": 3.5,
-          "z": 4.5
-        }
-      ],
-      "walls": {
-        "v-9": {
-          "kind": "low",
-          "height": 0.9
-        },
-        "v-10": {
-          "kind": "none"
-        },
-        "v-11": {
-          "kind": "low",
-          "height": 0.9
-        }
-      }
     }
   ],
   "openings": [],
   "stairs": [],
   "railings": [],
+  "roofs": [
+    {
+      "id": "roof-1",
+      "coversLevel": "level-1",
+      "type": "gable",
+      "footprint": [
+        {
+          "id": "v-9",
+          "x": -0.15,
+          "z": -0.15
+        },
+        {
+          "id": "v-10",
+          "x": -0.15,
+          "z": 4.65
+        },
+        {
+          "id": "v-11",
+          "x": 8.15,
+          "z": 4.65
+        },
+        {
+          "id": "v-12",
+          "x": 8.15,
+          "z": -0.15
+        }
+      ],
+      "baseElevation": 2.7,
+      "pitchDeg": 40,
+      "ridge": "long",
+      "overhang": {
+        "eaves": 0.4,
+        "gables": 0.25
+      },
+      "thickness": 0.25,
+      "texture": "primary",
+      "planes": {},
+      "customPlanes": []
+    }
+  ],
+  "chimneys": [
+    {
+      "id": "chimney-1",
+      "roofId": "roof-1",
+      "x": 5,
+      "z": 2.25,
+      "width": 0.6,
+      "depth": 0.45,
+      "height": 0.6,
+      "cap": "slab"
+    }
+  ],
+  "porches": [
+    {
+      "id": "porch-1",
+      "level": "level-1",
+      "footprint": [
+        {
+          "id": "v-13",
+          "x": 1.5,
+          "z": 4.5
+        },
+        {
+          "id": "v-14",
+          "x": 1.5,
+          "z": 6
+        },
+        {
+          "id": "v-15",
+          "x": 3.5,
+          "z": 6
+        },
+        {
+          "id": "v-16",
+          "x": 3.5,
+          "z": 4.5
+        }
+      ],
+      "height": 2.1,
+      "support": "pillars",
+      "texture": "primary",
+      "roof": {
+        "type": "mono",
+        "pitchDeg": 12,
+        "highEdgeId": "v-16",
+        "overhang": {
+          "eaves": 0.2,
+          "gables": 0.15
+        },
+        "thickness": 0.12,
+        "texture": "primary",
+        "planes": {}
+      }
+    }
+  ],
+  "conservatories": [],
   "site": {
     "northDeg": 0
   }

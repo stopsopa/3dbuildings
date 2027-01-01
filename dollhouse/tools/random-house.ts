@@ -6,7 +6,19 @@ import polygonClipping from "polygon-clipping";
 
 import { signedOutline } from "../src/core/geometry/plane.ts";
 import { createSequentialIds } from "../src/core/ids.ts";
-import type { Design, Opening, Point, Railing, Room, Stairs, WallSettings } from "../src/core/schema/index.ts";
+import type {
+  AnnexRoof,
+  Chimney,
+  Design,
+  Opening,
+  Point,
+  Porch,
+  Railing,
+  Roof,
+  Room,
+  Stairs,
+  WallSettings,
+} from "../src/core/schema/index.ts";
 import {
   DEFAULT_SLAB,
   RAILING_STYLES,
@@ -176,15 +188,101 @@ export function randomHouse(seed: number, nearTolerance = false): Design {
     height: between(0.6, 1.2),
     style: RAILING_STYLES[Math.floor(random() * 3)] as Railing["style"],
   }));
+  // ---- roofs: anywhere over the house, in the same directions, so that they meet in all ways
+  const box = (x: number, z: number, width: number, depth: number) =>
+    [
+      { x, z },
+      { x, z: z + depth },
+      { x: x + width, z: z + depth },
+      { x: x + width, z },
+    ].map(turned);
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
+  const look = (footprint: { id: string }[]): Omit<AnnexRoof, "type"> => ({
+    pitchDeg: pick([10, 30, 45, 45, 60, between(5, 70)]),
+    ...(random() < 0.2 ? { hipPitchDeg: between(20, 75) } : {}),
+    ...(random() < 0.5 ? { ridge: pick(["long", "short"] as const) } : {}),
+    highEdgeId: pick(footprint).id,
+    overhang: { eaves: pick([0, 0.4, between(0, 1)]), gables: pick([0, 0.25, between(0, 0.6)]) },
+    thickness: between(0.1, 0.4),
+    texture: pick(["primary", "secondary"] as const),
+    planes: random() < 0.2 ? { [pick(footprint).id]: { glass: true } } : {},
+  });
+  const at = (list: readonly number[]) => pick(list) + pick([0, -0.15, between(-1, 1)]);
+  const roofs = levels.flatMap((level): Roof[] =>
+    Array.from({ length: Math.floor(random() * 4) }, () => {
+      const footprint = box(at(columns), at(rows), between(2, 9), between(2, 9));
+      return {
+        id: ids("roof"),
+        coversLevel: level.id,
+        type: pick(["flat", "mono", "gable", "gable", "hip", "hip"] as const),
+        footprint,
+        baseElevation: level.elevation + level.height * pick([1, 1, 1, 0.5]),
+        customPlanes: [],
+        ...look(footprint),
+      };
+    }),
+  );
+  const chimneys = roofs
+    .filter(() => random() < 0.5)
+    .map(({ id, footprint }): Chimney => {
+      const [a, , c] = footprint as unknown as [Point, Point, Point];
+      const [u, w] = [pick([0.5, between(0.1, 0.9)]), pick([0.5, between(0.1, 0.9)])];
+      const b = footprint[1] as Point;
+      return {
+        id: ids("chimney"),
+        roofId: id,
+        x: a.x + (b.x - a.x) * u + (c.x - b.x) * w,
+        z: a.z + (b.z - a.z) * u + (c.z - b.z) * w,
+        width: between(0.3, 1.2),
+        depth: between(0.3, 0.8),
+        height: between(0, 1),
+        cap: pick(["slab", "pots", "none"] as const),
+      };
+    });
+  const roofWindows = roofs.flatMap(({ id, type, footprint }): Opening[] =>
+    Array.from({ length: Math.floor(random() * 4) }, (_, index) => ({
+      id: ids("opening"),
+      host: { roofId: id, planeId: type === "flat" ? "top" : pick(footprint).id },
+      offset: 0.5 + index * 1.2,
+      sill: pick([0.5, between(0, 3)]),
+      width: 0.8,
+      height: 1,
+      type: "window.roof",
+      frame: DEFAULT_FRAME,
+      pluginVersion: 1,
+      params: {},
+    })),
+  );
+  const annex = (prefix: string) => {
+    const footprint = box(at(columns), at(rows), between(1, 5), between(1, 4));
+    return {
+      id: ids(prefix),
+      level: (levels[0] as Design["levels"][number]).id,
+      footprint,
+      height: between(1.8, 2.6),
+      texture: "primary" as const,
+      roof: { type: pick(["flat", "mono", "gable", "hip"] as const), ...look(footprint) },
+    };
+  };
+  const porches =
+    random() < 0.5
+      ? [{ ...annex("porch"), support: pick(["pillars", "walls", "glass"] as const) } satisfies Porch]
+      : [];
+  const conservatories =
+    random() < 0.5 ? [{ ...annex("conservatory"), sill: pick([0, 0.5]), bay: between(0.5, 1.2) }] : [];
   return {
     schemaVersion: DESIGN_VERSION,
     meta: {},
     walls: { ...DEFAULT_WALLS },
     levels,
     rooms,
-    openings,
+    openings: [...openings, ...roofWindows],
     stairs,
     railings,
+    roofs,
+    chimneys,
+    porches,
+    conservatories,
     site,
   };
 }

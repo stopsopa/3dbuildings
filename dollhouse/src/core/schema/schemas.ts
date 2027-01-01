@@ -4,7 +4,7 @@
  */
 import * as v from "valibot";
 
-export const DESIGN_VERSION = 3;
+export const DESIGN_VERSION = 4;
 export const CONFIG_VERSION = 0;
 
 /** coordinates beyond this are a mistake, not a house */
@@ -24,6 +24,44 @@ const name = v.pipe(v.string(), v.maxLength(200));
 const openingSize = v.pipe(finite, v.minValue(0.1), v.maxValue(20));
 const pluginId = v.pipe(v.string(), v.regex(/^[a-z]+\.[a-z0-9-]+$/, "expected a name like door.panel"));
 export const DEFAULT_FRAME = "frame.upvc-white";
+
+/** custom = planes drawn by hand */
+export const ROOF_TYPES = ["flat", "mono", "gable", "hip", "custom"] as const;
+export const PORCH_SUPPORTS = ["pillars", "walls", "glass"] as const;
+export const CHIMNEY_CAPS = ["slab", "pots", "none"] as const;
+export const DEFAULT_ROOF = { pitchDeg: 40, thickness: 0.25, overhang: { eaves: 0.4, gables: 0.25 } };
+const corners = v.array(v.strictObject({ id, x: coordinate, z: coordinate }));
+const outline = v.pipe(corners, v.minLength(3, "an outline needs at least 3 corners"));
+/** what can be built is narrower, see roof/roofs.ts */
+const pitch = v.pipe(finite, v.minValue(0), v.maxValue(89));
+const reach = v.pipe(finite, v.minValue(0), v.maxValue(3));
+const covering = v.picklist(["primary", "secondary"]);
+
+/** the same for roofs of the house, of porches and of conservatories */
+const roofEntries = {
+  pitchDeg: v.optional(pitch, DEFAULT_ROOF.pitchDeg),
+  /** of the two short sides of a hip roof, when different */
+  hipPitchDeg: v.optional(pitch),
+  /** direction of the ridge: along the long or the short side */
+  ridge: v.optional(v.picklist(["long", "short"])),
+  /** mono: side it rises to */
+  highEdgeId: v.optional(id),
+  overhang: v.optional(
+    v.strictObject({
+      eaves: v.optional(reach, DEFAULT_ROOF.overhang.eaves),
+      gables: v.optional(reach, DEFAULT_ROOF.overhang.gables),
+    }),
+    DEFAULT_ROOF.overhang,
+  ),
+  thickness: v.optional(thickness, DEFAULT_ROOF.thickness),
+  texture: v.optional(covering, "primary"),
+  /** settings of single sides, by the edge they rise from. Flat roof: "top" */
+  planes: v.optional(
+    v.record(id, v.strictObject({ glass: v.optional(v.boolean()), texture: v.optional(covering) })),
+    {},
+  ),
+};
+const annexRoof = v.strictObject({ type: v.picklist(["flat", "mono", "gable", "hip"]), ...roofEntries });
 
 export const WALL_TEXTURES = ["primary", "secondary", "accent"] as const;
 /** low = counter or balustrade, none = nothing stands there (open plan) */
@@ -81,8 +119,11 @@ export const designSchema = v.strictObject({
   openings: v.array(
     v.strictObject({
       id,
-      /** wall it sits in, measured from the corner the wall starts at */
-      host: v.strictObject({ roomId: id, edgeId: id }),
+      /**
+       * wall it sits in, measured from the corner the wall starts at. Or side of a roof: offset along its lower edge,
+       * sill up the slope
+       */
+      host: v.union([v.strictObject({ roomId: id, edgeId: id }), v.strictObject({ roofId: id, planeId: id })]),
       offset: coordinate,
       sill: v.pipe(finite, v.minValue(0), v.maxValue(20)),
       width: openingSize,
@@ -122,6 +163,75 @@ export const designSchema = v.strictObject({
       path: v.pipe(v.array(v.strictObject({ id, x: coordinate, z: coordinate })), v.minLength(2)),
       height: v.optional(v.pipe(finite, v.minValue(0.3), v.maxValue(2)), 1),
       style: v.optional(v.picklist(RAILING_STYLES), "bars"),
+    }),
+  ),
+  roofs: v.array(
+    v.strictObject({
+      id,
+      /** edited together: main roof and its wings */
+      group: v.optional(id),
+      /** level it stands on: it is taken off before this level is */
+      coversLevel: id,
+      type: v.picklist(ROOF_TYPES),
+      /** outer side of the walls, overhang is added. Empty for custom */
+      footprint: corners,
+      /** underside of the roof above the outer side of the walls */
+      baseElevation: v.pipe(coordinate, v.minValue(0)),
+      ...roofEntries,
+      customPlanes: v.optional(
+        v.array(
+          v.strictObject({
+            id,
+            outline,
+            pitchDeg: pitch,
+            /** where water runs: compass of the plan, 0 = up, 90 = right */
+            fallDirectionDeg: finite,
+            /** underside at the lowest point */
+            baseHeight: v.pipe(coordinate, v.minValue(0)),
+          }),
+        ),
+        [],
+      ),
+    }),
+  ),
+  chimneys: v.array(
+    v.strictObject({
+      id,
+      roofId: id,
+      /** middle of it */
+      x: coordinate,
+      z: coordinate,
+      width: v.optional(v.pipe(finite, v.minValue(0.2), v.maxValue(3)), 0.6),
+      depth: v.optional(v.pipe(finite, v.minValue(0.2), v.maxValue(3)), 0.45),
+      /** above the highest point of the roof */
+      height: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(5)), 0.6),
+      cap: v.optional(v.picklist(CHIMNEY_CAPS), "slab"),
+    }),
+  ),
+  porches: v.array(
+    v.strictObject({
+      id,
+      level: id,
+      footprint: outline,
+      height,
+      support: v.optional(v.picklist(PORCH_SUPPORTS), "pillars"),
+      texture: v.optional(v.picklist(WALL_TEXTURES), "primary"),
+      roof: annexRoof,
+    }),
+  ),
+  conservatories: v.array(
+    v.strictObject({
+      id,
+      level: id,
+      footprint: outline,
+      height,
+      /** low wall under the glass, 0 = none */
+      sill: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(2)), 0.5),
+      /** width of one pane */
+      bay: v.optional(v.pipe(finite, v.minValue(0.3), v.maxValue(3)), 0.8),
+      texture: v.optional(v.picklist(WALL_TEXTURES), "primary"),
+      /** glass, sides can be switched to the covering one by one */
+      roof: annexRoof,
     }),
   ),
   site: v.optional(v.strictObject({ northDeg: v.optional(finite, 0) }), {}),
