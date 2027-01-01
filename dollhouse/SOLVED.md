@@ -580,3 +580,20 @@ Each section: original problem and proposed solution, followed by the decision t
 **Solution.** Split by topic into `dollhouse/plan/` (one file per current top-level section: `geometry.md`, `plugins.md`, `themes.md`, `verification.md`, …) with `PLAN.md` kept as a short index: goals, decisions, build order, links. Each guide and each `BRIEF.md` names the one or two plan files to read. Content is moved, not rewritten.
 
 **Decision (2027-01-01).** Rejected by user: "doesn't matter, it is more for machine than a human". `PLAN.md` stays one file; no split into `dollhouse/plan/`. Nothing changed in the plan.
+
+## 64. There is no smaller finishing line before the very end
+
+**Problem.** Thirteen stages, about 70 elements, ten themes, editor, tuner, 21 tour pages. Nothing usable on the real site is defined before all of it is done, and the host-side integration — the stated main requirement — would be tried for the first time at the end.
+
+**Solution.** Name milestones at which the component is actually mounted in the real host project, so integration problems surface early:
+
+| milestone | after stage | what the real site can do |
+| --- | --- | --- |
+| **M1 — embed** | 2 | show a simple house (walls, doors, windows, `generic` look) on a page; admin edits and saves through host's API |
+| **M2 — whole house** | 6 | levels, roofs, garden, interior with reference elements; peel |
+| **M3 — presentable** | 8 | icons with host events, full tuner — usable for real content in `generic` theme |
+| **M4 — complete** | 13 | full catalogue, all themes |
+
+Each milestone ends with a short check in the host project, not only on tour pages.
+
+**Decision (2027-01-01).** Milestones in the host project **not adopted**. User's direction instead: focus on good scaffolding for everything and test all of it against **one generic variant of each asset**; only then count how many final bespoke variants have to be created and decide what to do with subagents. Applied in `PLAN.md` → Build order: stages 0–10 build the complete machine with reference elements in `generic` only; new stage 11 "Counting gate — STOP" (`xx catalogue` report: elements to make, work per theme, total bespoke variants, raw material, measured cost of one); stage 12+ = only what is decided there. Consequence: the two pilot themes (`english-cottage`, `blueprint`) are no longer built before the freeze — the theme engine is proven by `generic` plus a small test theme fixture exercising every mechanism. Catalogue and theme production workflows remain as the description of *how*, not a commitment to do all.

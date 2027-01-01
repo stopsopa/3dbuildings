@@ -909,7 +909,7 @@ Initial builtin set: openings without leaf (passage), doors (panel, glazed, fren
 
 The planned set is data, not prose: **`dollhouse/catalogue.plan.json`** lists every planned element and theme (kind, id, name, reference or not, notes) — the single list `xx catalogue` reports against, the only ids `new-plugin` / `new-theme` accept, and the source the tables in this plan follow.
 
-The builtin catalogue stays **complete** (every item listed above and in "Interior") — size of the list is not a reason to cut it. What makes a large catalogue safe is not doing less, it is the order of work: first make one of each kind properly, prove it with tools the user can run and judge, and only then multiply.
+The builtin catalogue is **planned complete** (every item listed above and in "Interior") — size of the list alone is not a reason to cut it; how much of it is made for v1, and by whom, is decided with real numbers at the counting gate. What makes a large catalogue safe is not doing less, it is the order of work: first make one of each kind properly, prove it with tools the user can run and judge, and only then multiply.
 
 **Step 1 — reference elements in `generic` look (main session).** One carefully made plugin per *kind*, chosen so that together they exercise every part of the plugin contract:
 
@@ -945,9 +945,9 @@ The builtin catalogue stays **complete** (every item listed above and in "Interi
 | `xx catalogue` | table of all planned items: done / missing / failing, triangles, size |
 | `xx dev` → "Catalogue" tour page | see and try every finished element |
 
-**Step 4 — corrections, proof against themes, approval.** User reviews reference elements (shape, proportions, level of detail, colours, params offered, tooltips) and the tools (are failures understandable, is anything important not checked). Corrections applied to references **and turned into rules** in `PLUGIN_GUIDE.md` ("level of detail like the reference chair", "every door has …"). **Before anything is multiplied**, the plugin contract meets its hardest customer: the theme engine and the two pilot themes are built against the reference elements only (build stage 9) — that is where it shows what a plugin must expose for themes (opening size, frame profile, anchor points for decorations). Only after that: plugin contract, theme API, both conformance suites and both guides are **frozen together** (build stage 10).
+**Step 4 — corrections, proof against themes, approval.** User reviews reference elements (shape, proportions, level of detail, colours, params offered, tooltips) and the tools (are failures understandable, is anything important not checked). Corrections applied to references **and turned into rules** in `PLUGIN_GUIDE.md` ("level of detail like the reference chair", "every door has …"). **Before anything is multiplied**, the plugin contract meets its hardest customer: the theme engine with `generic` and the test theme, built against the reference elements only (build stage 9) — that is where it shows what a plugin must expose for themes (opening size, frame profile, anchor points for decorations). Then plugin contract, theme API, both conformance suites and both guides are **frozen together** (build stage 10), and the **counting gate** (stage 11) decides how much of the catalogue is made and how.
 
-**Step 5 — production by parallel subagents.** Same mechanics as themes:
+**Step 5 — production (for what the counting gate decided; by parallel subagents if so decided).** Same mechanics as themes:
 
 - `scripts/new-plugin.ts <kind> <name>` creates the plugin directory with the prescribed layout (`runtime.ts`, `editor.ts`, `plugin.test.ts`, `models/`, `ASSETS.md`, `REQUESTS.md`) as a passing copy of the reference of its kind, plus `BRIEF.md` written by main session (what the element is, sizes, params, which reference to follow).
 - one subagent per plugin directory (or per small family: "all windows"), many in parallel; each loops: change → `node --test <its directory>` → fix, until green; writes only inside its directory; cannot weaken tests; needs from engine go to its `REQUESTS.md`.
@@ -957,7 +957,7 @@ The builtin catalogue stays **complete** (every item listed above and in "Interi
 
 **Step 6 — collect and review.** Main session reads `REQUESTS.md` files, extends engine where justified, runs whole suite. `xx catalogue` shows the full table; contact sheets and the "Catalogue" tour page now show everything; user reviews by eye, corrections go back to the single plugin's worker.
 
-**Step 7 — combinations.** With all elements existing: showcase project extended to use every one of them; fuzz generator places random elements with random params in random rooms and gardens; `generic` and the two pilot themes are extended to answer every new exterior element (same build stage), the remaining themes follow (theme × plugin matrix in "Themes"). Interior elements × themes is not a combination to cover — interior has one style.
+**Step 7 — combinations.** With all elements existing: showcase project extended to use every one of them; fuzz generator places random elements with random params in random rooms and gardens; `generic` is extended to answer every new exterior element in the same step, product themes follow as decided (theme × plugin matrix in "Themes"). Interior elements × themes is not a combination to cover — interior has one style.
 
 **Vehicles (`prop.car`, `prop.van`)** — GLB models (low-poly, CC0) with named material slots: `body` (paint), `glass`, `trim`, `tyres`. Params: `{color: hex (body paint, colour picker in inspector), trimColor?: hex}`. Body colour is applied per instance (instance colour on the `body` part, no material copies) → many cars in different colours share one GLB download and one material. Other slots stay as authored. Footprint = model bounding rectangle, used by editor for snapping onto driveway/ground patches. Same "colour slot" mechanism is generic: any GLB prop may declare slots in its plugin (`slots: {body: "color"}`) and gets colour params for free.
 
@@ -1162,9 +1162,9 @@ Suite proves theme is **complete, safe and within budget** — it cannot prove i
 
 Order matters — engine first, themes after, so theme workers never wait for or fight over shared code:
 
-0. **Gate:** nothing below starts before the guided tour is approved and contracts are frozen (see "Guided demo tour → Approval and freeze"); `generic` and the two pilot themes already exist at that point.
-1. **Already prepared by then (build stages 2, 9 and 10):** slot registry, theme contract + `defineTheme`, render modes, decorator hooks, showcase project, `generic` and the two pilot themes, conformance suite green on all three, `scripts/new-theme.ts <id>` (copies `generic` into a new directory, so every theme starts complete and passing), `THEME_GUIDE.md` (rules below + how to run tests + lessons from the pilots), `apiVersion: 1` frozen.
-2. **Scaffold the remaining seven — one prepared directory per theme, same fixed structure in each.** Script creates `src/themes/<id>/` with the complete prescribed layout (every file and subdirectory from "Theme contract and directory" already in place): working copy of `generic` as `theme.ts`, `textures/` `models/` `builders/` `decorators/` present, `theme.test.ts` wired, `ASSETS.md` and `REQUESTS.md` as empty templates, **`BRIEF.md`** filled by main session for that theme (look to reach in words, path of its reference picture in `theme-references/`, which elements need own model/builder, which decorators are expected, what to avoid). Each is a passing copy of `generic` → at any moment all themes work, only look differs. Structure is part of the contract: conformance suite fails on missing, extra or misplaced files, so all theme directories stay uniform and a worker cannot invent own layout.
+0. **Gate:** nothing below starts before the guided tour is approved, contracts are frozen, and the counting gate has decided which themes are made and by whom (see "Build order → Counting gate"). Until then only `generic` and the test theme exist.
+1. **Already prepared by then (build stages 2, 9 and 10):** slot registry, theme contract + `defineTheme`, render modes, decorator hooks, showcase project, `generic` theme and the test theme, conformance suite green on both, `scripts/new-theme.ts <id>` (copies `generic` into a new directory, so every theme starts complete and passing), `THEME_GUIDE.md` (rules below + how to run tests), `apiVersion: 1` frozen.
+2. **Scaffold the themes chosen at the gate — one prepared directory per theme, same fixed structure in each.** Script creates `src/themes/<id>/` with the complete prescribed layout (every file and subdirectory from "Theme contract and directory" already in place): working copy of `generic` as `theme.ts`, `textures/` `models/` `builders/` `decorators/` present, `theme.test.ts` wired, `ASSETS.md` and `REQUESTS.md` as empty templates, **`BRIEF.md`** filled by main session for that theme (look to reach in words, path of its reference picture in `theme-references/`, which elements need own model/builder, which decorators are expected, what to avoid). Each is a passing copy of `generic` → at any moment all themes work, only look differs. Structure is part of the contract: conformance suite fails on missing, extra or misplaced files, so all theme directories stay uniform and a worker cannot invent own layout.
 3. **Fan out: one subagent per theme**, all at once. Each is handed exactly one thing — its directory — which already contains everything it needs (`BRIEF.md` pointing at its reference picture, starting code, tests); shared `THEME_GUIDE.md` is referenced from the brief. Loop: change → `node --test src/themes/<id>/` → fix → repeat until green, then report.
 4. **Rules for theme workers:**
    - write only inside own `src/themes/<id>/`; never edit engine, suite, fixture, other themes;
@@ -1568,7 +1568,7 @@ What still needs human eyes, and only that: whether it is *beautiful* (themes, l
 
 ## Guided demo tour (learn every use case, approve, then freeze)
 
-Before any work is multiplied by parallel agents — the breadth of the catalogue, then the remaining themes — the whole product must be walked through, understood, corrected and approved by the user. Tool for that: a **guided tour** — chain of demo pages, each showing one thing on a live example and asking the user to try it, each leading to the next.
+Before any work is multiplied — more catalogue elements, product themes, by subagents or otherwise — the whole product must be walked through on one generic variant of everything, understood, corrected and approved by the user. Tool for that: a **guided tour** — chain of demo pages, each showing one thing on a live example and asking the user to try it, each leading to the next.
 
 ### How a tour page looks
 
@@ -1603,7 +1603,7 @@ Before any work is multiplied by parallel agents — the breadth of the catalogu
 | 14 | Tuner: motion | orbit map, direction and speed, timeline, "play from start" |
 | 15 | Tuner: light and glass | sun modes, time of day, animated day, glass shine |
 | 16 | Any screen | device preview sizes, a breakpoint override, rotate phone |
-| 17 | Styles | switch between themes available so far, see every exterior element change, interior stay pastel |
+| 17 | Styles | switch between themes available so far (before the gate: `generic` and the test theme), see every exterior element change, interior stay pastel |
 | 18 | Catalogue | browse every builtin element, change its params, see contact sheets, run the listed test commands |
 | 19 | Performance | stats overlay, "simulate low tier", heavy-design warning |
 | 20 | Publish | "Optimise for publish", compare request count before/after |
@@ -1616,9 +1616,9 @@ Tour is not built at the end: **each build stage delivers its tour page(s) as pa
 ### Approval and freeze
 
 1. User walks the complete tour, gives corrections naming page ids; corrections are made, affected pages revisited.
-2. To prove the theme engine — and the plugin contract under it — on real needs before freezing either, main session builds `generic` plus **two pilot themes** of opposite kinds — `english-cottage` (textures, own models, decorators) and `blueprint` (render mode only) — on the reference elements, shown on tour page 17. What these two needed from the engine and from plugins is what everything built later will need.
+2. The theme engine — and the plugin contract under it — is proven before freezing without building any product theme: `generic` covers every reference element, and a small **test theme** (fixture, never shipped) uses every mechanism a real theme may use: own model for one element, own builder for another, every decorator hook, every render mode (`pbr`, `flat`, `clay`, `lines`), `userColors` in all three settings. If a mechanism cannot be exercised by the test theme, it is not ready to freeze.
 3. User approves → **freeze**: design schema, config schema, settings, HTTP contract, plugin contract, theme API (`apiVersion: 1`), slot registry, showcase project, both conformance suites, prescribed theme directory layout. From here these change only by explicit decision, additively where possible.
-4. Only then the multiplying starts, against the frozen solution: first the full catalogue ("Plugin modules → Catalogue production", reviewed on tour page 18), then the remaining seven themes ("Themes → Production workflow", reviewed on tour page 17).
+4. Then the **counting gate** (see "Build order"): remaining work is counted and the user decides what is multiplied and how. Only after that decision does any fan-out start, against the frozen solution — catalogue elements reviewed on tour page 18, themes on tour page 17.
 
 ## Build order
 
@@ -1642,7 +1642,7 @@ Goal: empty but complete machine — every tool, every directory, every test typ
 
 The JSON text box stays for the whole project as "raw design" tab of editor: any house can be authored from day one, before its graphical tool exists.
 
-### Stages 1–13 — one capability across all layers each
+### Stages 1 onward — one capability across all layers each
 
 Parallel tracks available in most stages: **G** geometry (`core/`), **E** editor (tools, inspector), **V** viewer (rendering, controls), **P** platform (API, storage, settings), **T** tuner.
 
@@ -1656,17 +1656,33 @@ Parallel tracks available in most stages: **G** geometry (`core/`), **E** editor
 | 6 | **Interior** | finishes, wallpapers, furniture set, wall-mounted items, figures, cats | furniture catalog, snapping, finish pickers | interior drawn through glass / when peeled | wallpaper/picture uploads | furnished typical house within budget on low tier |
 | 7 | **Icons and events** | anchors | icon placement tool, events list | overlay, occlusion, level-aware icons, events module | `events.ts` endpoint | click on icon reaches host page handler in demo |
 | 8 | **Tuner complete** | – | – | T: motion tools (orbit map, timeline), lighting modes, presets, glass, device preview, breakpoints, config layers with inherited badges | `settings.defaults` | a project fully tuned and replayed "from start" |
-| 9 | **Theme engine + pilot themes (on reference elements)** | theme API, decorator hooks, render modes, plugin hooks themes need, both conformance suites final | theme preview dropdown | T: Style tab | theme discovery + `index.json`, asset packs, publish | `generic`, `english-cottage`, `blueprint` complete and green for every reference element |
-| 10 | **Tour approval and freeze** | corrections only | corrections only | corrections only | corrections only | user walked whole guided tour (reference elements, three themes), corrections done; plugin contract, theme API and all other contracts frozen (see "Guided demo tour") |
-| 11 | **Catalogue breadth** | – | catalog panels complete | – | – | full builtin set built by parallel subagents against frozen contract, all green, reviewed on "Catalogue" tour page; `generic` + pilot themes extended to every new exterior element (see "Plugin modules → Catalogue production") |
-| 12 | **Remaining themes** | – | – | – | – | seven themes by parallel subagents against frozen solution, each green on suite and reviewed on tour page 17 |
-| 13 | **Hardening** | – | polish | polish | polish | Playwright suite on tour pages, real-phone measurements recorded, README (embedding, settings, HTTP contract, own storage backend, plugins, themes) |
+| 9 | **Theme engine, proven on `generic`** | theme API, decorator hooks, render modes, plugin hooks themes need, both conformance suites final | theme preview dropdown | T: Style tab | theme discovery + `index.json`, asset packs, publish | `generic` complete and green for every reference element; every theme mechanism (own model, own builder, each decorator hook, each render mode) exercised by a small **test theme** kept as fixture — not a product theme |
+| 10 | **Tour approval and freeze** | corrections only | corrections only | corrections only | corrections only | user walked whole guided tour (one generic variant of everything), corrections done; all contracts frozen (see "Guided demo tour") |
+| 11 | **Counting gate — STOP** | – | – | – | – | `xx catalogue` report of everything still to be made (see "Counting gate" below); user decides what is built, in which order, and whether by subagents |
+| 12+ | **Bespoke variants** (only what was decided at the gate) | – | – | – | – | per decision: remaining catalogue elements, product themes — each green on its suite and reviewed on tour pages 17 / 18 |
+| last | **Hardening** | – | polish | polish | polish | Playwright suite on tour pages, real-phone measurements recorded, README (embedding, settings, HTTP contract, own storage backend, plugins, themes) |
 
 Notes on the order:
 
-- Slot registry and `generic` theme come in stage 2, not with themes: every surface needs a look from the moment it exists, and later stages add their slots as they add elements. Two pilot themes are built in stage 9 on the reference elements to prove the engine and the plugin contract together; everything is frozen in stage 10; only then work is multiplied — catalogue in stage 11, the other seven themes in stage 12.
+- Slot registry and `generic` theme come in stage 2, not with themes: every surface needs a look from the moment it exists, and later stages add their slots as they add elements.
 - Tuner grows with the viewer (one tab per stage from 2 on); stage 8 is only its heavy widgets.
-- Stages 2–6 build only the **reference element** of each kind they introduce (one door, one window, one tree…). The breadth of the catalogue is stage 11, after the freeze: nothing is multiplied before its contract has been proven by real themes. The remaining themes come last, because every theme must answer every exterior element.
+- **Scaffolding and one generic variant of everything come first; nothing is multiplied before the count.** Stages 0–10 build the complete machine — every mechanism, every tool, every test — and exactly **one generic variant of each kind of asset**: the reference element of each plugin kind (one door, one window, one tree, one car…) in the `generic` theme. Everything is tested against those. No second door, no product theme, no subagent fan-out is started before stage 11.
+
+### Counting gate (stage 11)
+
+When the machine is complete and approved, the amount of remaining work is *counted*, not assumed — and only then the decision about subagents is taken.
+
+`xx catalogue` prints, from `catalogue.plan.json` and what exists on disk:
+
+| what is counted | how |
+| --- | --- |
+| catalogue elements still to make | planned plugins minus existing ones, per kind (doors, windows, furniture…) |
+| theme work per theme | slots to give materials + exterior elements to answer (how many plain `materials`, how many need own `model` / `builder`) + decorators expected |
+| total bespoke variants | elements × themes actually needing own shape, as one number and as a table |
+| raw material needed | textures and models to produce or fetch, by source (procedural / CC0 download / missing) |
+| measured cost of one | time and effort the *reference* elements and the test theme really took → estimate for the rest |
+
+With those numbers the user decides: which elements and themes are made at all for v1, in what order, which by the main session and which by parallel subagents (and how many at a time), and what is postponed. The decision is written into this plan as the definition of stage 12+; the production workflows ("Catalogue production", "Themes → Production workflow") describe *how* such work is done once decided — they are not a commitment to do all of it.
 - Stages 3–7 depend on 1–2 but little on each other → two of them may run side by side when that speeds things up (e.g. 5 and 6), each with own tracks.
 - Each stage opens with its contract step (schema additions + migration from previous stage's fixtures + failing tests) and closes with integration tests and updated showcase project.
 
