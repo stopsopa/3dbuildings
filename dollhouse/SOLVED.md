@@ -168,3 +168,11 @@ Each section: original problem and proposed solution, followed by the decision t
 - write a design hash into `design.events.ts`; viewer warns when it does not match the loaded design.
 
 **Decision (2027-01-01).** Accepted as proposed. Applied in `PLAN.md` → Viewer → new subsection "Icon overlay" (positions only when something moved; occlusion by one ray per icon against merged occluder with `three-mesh-bvh`, only when camera moved and throttled in motion; hidden icons `inert` and out of tab order; nearer icon wins overlap; all decisions in one pure node-testable function) and Data formats → "Generated events module" (`DOLLHOUSE_EVENTS_REVISION` compared by viewer, warning with added/removed names). Added beyond proposal: group badge with list when icons crowd, `viewer.focusIcon(id)`, warning on `viewer.on()` with unknown event name, guided rename/delete of events in editor.
+
+## 17. Config is tied to one house shape but does not know it
+
+**Problem.** `config.json` stores absolute camera position and zoom limits. Extend the house in the editor and the old start view may sit inside a wall, with zoom limits too tight.
+
+**Solution.** Store camera as values relative to the house bounding sphere (direction + distance as multiple of radius). Tuner also records the design hash; viewer/tuner warn when it differs.
+
+**Decision (2027-01-01).** Accepted as proposed. Applied in `PLAN.md` → `config.json` → new paragraph "Config follows the house" (+ `tunedFor` field): all view values relative to house size (already done with tuner work), viewer self-corrects config at load (fit, clamps), config records shape it was tuned on, shape change above 10 % / level count change triggers editor toast + `dollhouse:retune-suggested` event and tuner banner with "Looks good"; public viewer stays silent. Differs from proposal: records house size + level count instead of a full design hash, so small edits (moving a window) do not raise false alarms. Added: `preview.png` per project for before/after comparison.

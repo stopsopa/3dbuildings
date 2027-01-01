@@ -4,12 +4,6 @@ Ordered roughly by impact. Each section: what is wrong (plain words) → what to
 
 ---
 
-## 17. Config is tied to one house shape but does not know it
-
-**Problem.** `config.json` stores absolute camera position and zoom limits. Extend the house in the editor and the old start view may sit inside a wall, with zoom limits too tight.
-
-**Solution.** Store camera as values relative to the house bounding sphere (direction + distance as multiple of radius). Tuner also records the design hash; viewer/tuner warn when it differs.
-
 ## 18. Polygon direction and tolerances are undefined
 
 **Problem.** Footprints are `[x, z]` with Y up. Seen from above, clockwise and counter-clockwise swap compared with a normal 2D screen. If the order is not fixed, "inside" and "outside" of walls flip and textures land on the wrong side. Snapping also needs one agreed "close enough" distance; scattered magic numbers cause gaps.

@@ -450,6 +450,7 @@ Editor keeps references valid when topology changes:
 
 ```
 { schemaVersion,
+  tunedFor: { size: [w, h, d], levels, at },   // house shape this config was tuned on, see "Config follows the house"
   theme:  { id, options: {…} },       // visual style of whole house, see "Themes"
   view:   { azimuthDeg, elevationDeg, distance, targetOffset: [x,y,z], fov },
   limits: { zoom: {min, max}, elevationDeg: {min, max}, pan: bool },
@@ -475,6 +476,19 @@ Editor keeps references valid when topology changes:
 **View** — where user looks from at start. Stored as angles around the house, not as raw camera coordinates: `azimuthDeg` (compass direction camera stands in, 0 = looking at front), `elevationDeg` (0 = eye level, 90 = straight from above), `distance` (zoom, as multiple of house bounding radius: 1 = house just fits), `targetOffset` (what point of the house is in screen centre). Relative values survive later edits of the house (extension added → view still frames it).
 
 **Limits** — `zoom.min/max` in same units as `distance`; `elevationDeg.min/max` (default min 2° → never under ground); `pan` off by default (house stays centred). Usually same for all houses of one site → set once in component `settings.defaults.limits`, project `config.json` holds them only when this house needs different ones (see "Config layers").
+
+**Config follows the house** — presentation is tuned while looking at one particular shape of the house; later the house changes in the editor (extension added, level removed). Config must survive that, and must say when it needs a fresh look.
+
+- **Relative by design** — nothing in config is an absolute position: view angles, `distance`, zoom limits and `targetOffset` are in units of house size, peel start is a step number, sun is a direction. After any edit the same numbers still frame the whole house.
+- **Self-correcting at load** — viewer never trusts config blindly: start view is checked against current house and pulled back until house fits the frame (`fit`); start distance clamped into zoom limits; peel start clamped to existing steps; breakpoint overrides pass same checks. A changed house therefore can look *less ideal*, never *broken* (camera inside a wall, empty frame).
+- **Config remembers what it was tuned on** — `tunedFor: {size, levels, at}`: outer size of the house (rounded to 0.1 m), number of levels, time of tuning. Written by tuner on save.
+- **Noticing the change** — "shape changed" = any dimension differs by more than 10 % or level count differs (small edits like moving a window do not count):
+  - *editor*, on save of such a change when project has a config: toast "House shape changed since presentation was tuned — review in tuner" + event `dollhouse:retune-suggested {key, was, now}` so host admin panel can mark the project;
+  - *tuner*, on open: banner (`alert-box` type `important`) "Tuned for 8.0 × 6.2 × 10.0 m, 2 levels — house is now 12.4 × 6.2 × 10.0 m, 2 levels" with list of things worth a look (start view, zoom limits, motion, breakpoints, start peel) each with "Show" button jumping to its tab; **"Looks good"** button accepts current state and updates `tunedFor`;
+  - *viewer* (public page): silent — it only applies the self-correction above; no warnings for visitors. With `debug` setting it logs the mismatch.
+- **Picture per project** — tuner save also renders a small preview from start view (software renderer, stage 1 colours) stored as project asset `preview.png`; after a shape change the project picker shows old and new preview side by side → admin sees at a glance whether retuning is needed.
+
+Checked by tests: fixture house + config, then house enlarged ×2 / shrunk / level added / level removed → viewer's computed start frame still contains whole house in every case; `tunedFor` mismatch detected exactly above threshold and not below; "Looks good" clears it.
 
 **Config layers** — every value of `config.json` may come from several places; later wins, merged per field:
 
