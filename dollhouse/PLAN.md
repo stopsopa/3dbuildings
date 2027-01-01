@@ -743,6 +743,57 @@ Whole-chain tests (run for **every discovered plugin**, so a new plugin is cover
 
 Initial builtin set: doors (panel, glazed, french, sliding, garage), windows (fixed, casement, sash, bay segment), roof coverings (tile, slate, metal, flat membrane, glass), frames (uPVC white, aluminium anthracite, timber), props (tree ×3, bush, pool, swing, fuel tank, shed, car, van), ground (grass, concrete, block paving, gravel), fences (timber panel, picket, hedge, wall), interior set (see "Interior").
 
+### Catalogue production (full set, in the right order)
+
+The builtin catalogue stays **complete** (every item listed above and in "Interior") — size of the list is not a reason to cut it. What makes a large catalogue safe is not doing less, it is the order of work: first make one of each kind properly, prove it with tools the user can run and judge, and only then multiply.
+
+**Step 1 — reference elements in `generic` look (main session).** One carefully made plugin per *kind*, chosen so that together they exercise every part of the plugin contract:
+
+| kind | reference element | what it proves |
+| --- | --- | --- |
+| door | panel door | opening filled by frame + leaf, colour param |
+| window | casement window | frame + glass + joined windows (mullions) |
+| roof covering | clay tile | slot material with real-size repeat on sloped planes |
+| frame type | uPVC white | shared frame profile used by doors and windows |
+| fence | timber panel | element repeated along a line (instancing) |
+| ground | grass | polygon surface material |
+| procedural prop | tree | builder with random-but-seeded shape |
+| model prop | car | GLB model, colour parts, footprint |
+| furniture (floor) | table + chair | placement in room, snapping, instancing |
+| furniture (wall) | picture | wall-mounted reference without hole |
+| furniture (run) | kitchen run | length-driven composition of units |
+| living | cat | variants (pose, coat) from one plugin |
+
+**Step 2 — present the testing tools on those references.** Everything the later mass production will be judged by is shown working, on the reference elements only:
+
+- plugin conformance suite green for each reference (see "Plugin tests");
+- **contact sheet** pictures (software renderer): each element alone, from 3 sides, with default and extreme params;
+- the elements placed in the showcase project and on a tour page **"Catalogue"** (live viewer + editor, every reference element selectable, its params editable);
+- a deliberately broken copy of one reference (wrong footprint, missing help text, over triangle budget) kept as fixture → shows that the tools really catch mistakes, with readable messages.
+
+**Step 3 — user runs the tools himself.** Documented on the tour page and in the `xx` menu:
+
+| command | shows |
+| --- | --- |
+| `xx test plugins` | conformance suite for all plugins, one line per plugin |
+| `xx test plugin door.panel` | one plugin, full detail |
+| `xx renders plugins` | regenerate contact sheets → open folder |
+| `xx catalogue` | table of all planned items: done / missing / failing, triangles, size |
+| `xx dev` → "Catalogue" tour page | see and try every finished element |
+
+**Step 4 — corrections and approval.** User reviews reference elements (shape, proportions, level of detail, colours, params offered, tooltips) and the tools (are failures understandable, is anything important not checked). Corrections applied to references **and turned into rules** in `PLUGIN_GUIDE.md` ("level of detail like the reference chair", "every door has …"). Approved → plugin contract, conformance suite and guide are **frozen** for the production run.
+
+**Step 5 — production by parallel subagents.** Same mechanics as themes:
+
+- `scripts/new-plugin.ts <kind> <name>` creates the plugin directory with the prescribed layout (`runtime.ts`, `editor.ts`, `plugin.test.ts`, `models/`, `ASSETS.md`, `REQUESTS.md`) as a passing copy of the reference of its kind, plus `BRIEF.md` written by main session (what the element is, sizes, params, which reference to follow).
+- one subagent per plugin directory (or per small family: "all windows"), many in parallel; each loops: change → `node --test <its directory>` → fix, until green; writes only inside its directory; cannot weaken tests; needs from engine go to its `REQUESTS.md`.
+- no shared file is edited (registries are discovered by directory) → no conflicts, no worktrees needed.
+- models and textures: CC0 sources only, each recorded in the plugin's `ASSETS.md`; suite fails on an asset without a licence line.
+
+**Step 6 — collect and review.** Main session reads `REQUESTS.md` files, extends engine where justified, runs whole suite. `xx catalogue` shows the full table; contact sheets and the "Catalogue" tour page now show everything; user reviews by eye, corrections go back to the single plugin's worker.
+
+**Step 7 — combinations.** With all elements existing: showcase project extended to use every one of them; fuzz generator places random elements with random params in random rooms and gardens; later each theme answers every exterior element (theme × plugin matrix in "Themes"). Interior elements × themes is not a combination to cover — interior has one style.
+
 **Vehicles (`prop.car`, `prop.van`)** — GLB models (low-poly, CC0) with named material slots: `body` (paint), `glass`, `trim`, `tyres`. Params: `{color: hex (body paint, colour picker in inspector), trimColor?: hex}`. Body colour is applied per instance (instance colour on the `body` part, no material copies) → many cars in different colours share one GLB download and one material. Other slots stay as authored. Footprint = model bounding rectangle, used by editor for snapping onto driveway/ground patches. Same "colour slot" mechanism is generic: any GLB prop may declare slots in its plugin (`slots: {body: "color"}`) and gets colour params for free.
 
 ## Interior
@@ -1267,8 +1318,11 @@ How one suite serves all three:
 | `build` | build all bundles (viewer, editor, tuner, themes) into `dist/` and print size table |
 | `dev` | build, then start example server (`dollhouseMiddleware.ts`, rebuild on change) and **print the URLs worth visiting**: guided tour start, admin demo page (editor + tuner), public demo page (viewers), API base, last Playwright report |
 | `test` | unit tests — all node tests (`npm test`); optional argument = file or name filter |
+| `test plugins` / `test plugin <id>` | plugin conformance suite for all / one plugin |
+| `test themes` / `test theme <id>` | theme conformance suite for all / one theme |
+| `catalogue` | table of all planned catalogue items and themes: done / missing / failing |
 | `verify` | full gate (`npm run verify`) |
-| `renders` | regenerate software-rendered pictures |
+| `renders` | regenerate software-rendered pictures; `renders plugins` / `renders themes` = contact sheets only |
 | `e2e` | Playwright **headed**, slowed down — for watching |
 | `e2e headless` | Playwright headless — what AI and CI run |
 | `e2e report` | open last Playwright report |
@@ -1320,6 +1374,7 @@ Before any theme work is handed to parallel agents, the whole product must be wa
 | 15 | Tuner: light and glass | sun modes, time of day, animated day, glass shine |
 | 16 | Any screen | device preview sizes, a breakpoint override, rotate phone |
 | 17 | Styles | switch between themes available so far, see every exterior element change, interior stay pastel |
+| 17b | Catalogue | browse every builtin element, change its params, see contact sheets, run the listed test commands |
 | 18 | Performance | stats overlay, "simulate low tier", heavy-design warning |
 | 19 | Publish | "Optimise for publish", compare request count before/after |
 | 20 | Summary | checklist of everything seen → what is approved, what needs correction |
@@ -1357,7 +1412,7 @@ Goal: empty but complete machine — every tool, every directory, every test typ
 
 The JSON text box stays for the whole project as "raw design" tab of editor: any house can be authored from day one, before its graphical tool exists.
 
-### Stages 1–12 — one capability across all layers each
+### Stages 1–13 — one capability across all layers each
 
 Parallel tracks available in most stages: **G** geometry (`core/`), **E** editor (tools, inspector), **V** viewer (rendering, controls), **P** platform (API, storage, settings), **T** tuner.
 
@@ -1371,15 +1426,17 @@ Parallel tracks available in most stages: **G** geometry (`core/`), **E** editor
 | 6 | **Interior** | finishes, wallpapers, furniture set, wall-mounted items, figures, cats | furniture catalog, snapping, finish pickers | interior drawn through glass / when peeled | wallpaper/picture uploads | furnished showcase within budget on low tier |
 | 7 | **Icons and events** | anchors | icon placement tool, events list | overlay, occlusion, level-aware icons, events module | `events.ts` endpoint | click on icon reaches host page handler in demo |
 | 8 | **Tuner complete** | – | – | T: motion tools (orbit map, timeline), lighting modes, presets, glass, device preview, breakpoints, config layers with inherited badges | `settings.defaults` | a project fully tuned and replayed "from start" |
-| 9 | **Theme engine + pilot themes** | theme API, decorator hooks, render modes, both conformance suites final | theme preview dropdown | T: Style tab | theme discovery, asset packs, publish | `generic`, `english-cottage`, `blueprint` complete and green |
-| 10 | **Tour approval and freeze** | corrections only | corrections only | corrections only | corrections only | user walked whole guided tour, corrections done, contracts frozen (see "Guided demo tour") |
-| 11 | **Remaining themes** | – | – | – | – | seven themes by parallel subagents against frozen solution, each green on suite and reviewed on tour page 17 |
-| 12 | **Hardening** | – | polish | polish | polish | Playwright suite on tour pages, real-phone measurements recorded, README (embedding, settings, HTTP contract, own storage backend, plugins, themes) |
+| 9 | **Catalogue** | reference elements corrected, plugin contract frozen | catalog panels complete | – | – | user approved reference elements and test tools (see "Plugin modules → Catalogue production"), then full builtin set built by parallel subagents, all green, reviewed on "Catalogue" tour page |
+| 10 | **Theme engine + pilot themes** | theme API, decorator hooks, render modes, both conformance suites final | theme preview dropdown | T: Style tab | theme discovery, asset packs, publish | `generic`, `english-cottage`, `blueprint` complete and green |
+| 11 | **Tour approval and freeze** | corrections only | corrections only | corrections only | corrections only | user walked whole guided tour, corrections done, contracts frozen (see "Guided demo tour") |
+| 12 | **Remaining themes** | – | – | – | – | seven themes by parallel subagents against frozen solution, each green on suite and reviewed on tour page 17 |
+| 13 | **Hardening** | – | polish | polish | polish | Playwright suite on tour pages, real-phone measurements recorded, README (embedding, settings, HTTP contract, own storage backend, plugins, themes) |
 
 Notes on the order:
 
-- Slot registry and `generic` theme come in stage 2, not with themes: every surface needs a look from the moment it exists, and later stages add their slots as they add elements. Two pilot themes are built in stage 9 to prove the engine, the other seven wait for stage 11 — after the tour is approved and everything is frozen in stage 10.
+- Slot registry and `generic` theme come in stage 2, not with themes: every surface needs a look from the moment it exists, and later stages add their slots as they add elements. Two pilot themes are built in stage 10 to prove the engine, the other seven wait for stage 12 — after the tour is approved and everything is frozen in stage 11.
 - Tuner grows with the viewer (one tab per stage from 2 on); stage 8 is only its heavy widgets.
+- Stages 2–6 build only the **reference element** of each kind they introduce (one door, one window, one tree…). The breadth of the catalogue is stage 9: approved references first, then subagents. Themes come after, because every theme must answer every exterior element.
 - Stages 3–7 depend on 1–2 but little on each other → two of them may run side by side when that speeds things up (e.g. 5 and 6), each with own tracks.
 - Each stage opens with its contract step (schema additions + migration from previous stage's fixtures + failing tests) and closes with integration tests and updated showcase project.
 
