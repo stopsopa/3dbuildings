@@ -14,9 +14,12 @@ import {
   Color,
   DataTexture,
   DirectionalLight,
+  EdgesGeometry,
   EquirectangularReflectionMapping,
   FloatType,
   InstancedMesh,
+  LineBasicMaterial,
+  LineSegments,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -47,6 +50,13 @@ import type { BackendEvents, Lighting, RenderBackend } from "./render-backend.ts
 import { UnsupportedBrowserError } from "./render-backend.ts";
 
 const ANISOTROPY = 4;
+/** veil over what is selected: seen, but what is under it too */
+const VEIL = 0.16;
+/** edges of bigger things (trees, fences) would be a tangle of lines */
+const FEW_TRIANGLES = 300;
+const MARK_ORDER = 3;
+
+type Drawn = Mesh | LineSegments;
 
 function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
   try {
@@ -142,12 +152,12 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
   let house: Bounds | null = null;
   let look = plainLook();
   let lighting: Lighting | null = null;
-  let meshes: Mesh[] = [];
-  const levelOf = new WeakMap<Mesh, string>();
+  let meshes: Drawn[] = [];
+  const levelOf = new WeakMap<Drawn, string>();
   let lifts: ReadonlyMap<string, number | null> = new Map();
   let swings: ReadonlyMap<string, number> = new Map();
   /** leaves of doors and windows: closed ones are merged, each open one is a mesh which turns */
-  let leaves: { mesh: Mesh; part: Part | null }[] = [];
+  let leaves: { mesh: Drawn; part: Part | null }[] = [];
   let disposed = false;
   /** by address: shared by all surfaces which use them */
   const textures = new Map<string, Promise<Texture | null>>();
@@ -251,7 +261,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     return material;
   }
 
-  function clearMeshes(gone: readonly Mesh[] = meshes): void {
+  function clearMeshes(gone: readonly Drawn[] = meshes): void {
     for (const mesh of gone) {
       scene.remove(mesh);
       mesh.geometry.dispose();
@@ -273,20 +283,15 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     const { positions, normals, colors, indices } = ghostMesh(own, look, ghost, house);
     const geometry = geometryOf(positions, normals, undefined, indices);
     geometry.setAttribute("color", new BufferAttribute(new Float32Array(colors), 4));
-    const keep = <T extends Material>(name: string, make: () => T): T => {
-      const made = (materials.get(name) as unknown as T | undefined) ?? make();
-      materials.set(name, made as unknown as MeshStandardMaterial);
-      return made;
-    };
     // drawn twice: first only how far away it is, so that walls behind its front walls do not shine through
     const depth = new Mesh(
       geometry,
-      keep("ghost depth", () => new MeshBasicMaterial({ colorWrite: false })),
+      kept("ghost depth", () => new MeshBasicMaterial({ colorWrite: false })),
     );
     depth.renderOrder = GHOST_ORDER - 0.5;
     const faded = new Mesh(
       geometry,
-      keep("ghost", () => new MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 1 })),
+      kept("ghost", () => new MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 1 })),
     );
     faded.renderOrder = GHOST_ORDER;
     addMesh(level, depth);
@@ -315,7 +320,46 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     });
   }
 
-  function addMesh(level: string, mesh: Mesh): void {
+  function kept<T extends Material>(name: string, make: () => T): T {
+    const made = (materials.get(name) as unknown as T | undefined) ?? make();
+    materials.set(name, made as unknown as MeshStandardMaterial);
+    return made;
+  }
+
+  function addMarks(level: string, own: readonly Part[]): void {
+    for (const { positions, normals, indices } of own.filter(({ marked }) => marked)) {
+      const geometry = geometryOf(positions, normals, undefined, indices);
+      const veil = new Mesh(
+        geometry,
+        kept(
+          "veil",
+          () =>
+            new MeshBasicMaterial({
+              color: SLOTS.selection,
+              transparent: true,
+              opacity: VEIL,
+              depthWrite: false,
+              // lies on the same surface: without it the two would flicker
+              polygonOffset: true,
+              polygonOffsetFactor: -2,
+              polygonOffsetUnits: -2,
+            }),
+        ),
+      );
+      veil.renderOrder = MARK_ORDER;
+      addMesh(level, veil);
+      if (indices.length / 3 < FEW_TRIANGLES) {
+        const edges = new LineSegments(
+          new EdgesGeometry(geometry, 30),
+          kept("edges", () => new LineBasicMaterial({ color: SLOTS.selection })),
+        );
+        edges.renderOrder = MARK_ORDER;
+        addMesh(level, edges);
+      }
+    }
+  }
+
+  function addMesh(level: string, mesh: Drawn): void {
     levelOf.set(mesh, level);
     meshes.push(mesh);
   }
@@ -353,8 +397,8 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     }
     for (const { mesh, part } of leaves) {
       if (part?.swing) {
-        const { at, axis, degrees } = part.swing;
-        const turn = ((swings.get(part.entityId) ?? 0) * degrees * Math.PI) / 180;
+        const { key, at, axis, degrees } = part.swing;
+        const turn = ((swings.get(key) ?? 0) * degrees * Math.PI) / 180;
         mesh.quaternion.setFromAxisAngle(new Vector3(...axis), turn);
         // turned around its hinges, not around the middle of the house
         const hinge = new Vector3(...at);
@@ -366,7 +410,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
   }
 
   const keyOf = ({ level, roof }: Part) => peelKey(level, roof === true);
-  const isOpen = ({ entityId }: Part) => (swings.get(entityId) ?? 0) > 0;
+  const isOpen = ({ swing }: Part) => swing !== undefined && swings.has(swing.key);
 
   /** everything of the parts by surface, glass by the side it looks to */
   function addSurfaces(level: string, own: readonly Part[]): void {
@@ -398,6 +442,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     const add = (level: string, own: readonly Part[], part: Part | null) => {
       const before = meshes.length;
       addSurfaces(level, own);
+      addMarks(level, own);
       for (const mesh of meshes.slice(before)) {
         leaves.push({ mesh, part });
         scene.add(mesh);
@@ -432,6 +477,10 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       const { single: own, repeated } = splitCopies(all.filter((part) => !isFaded(part) && !part.swing));
       repeated.forEach((copies) => addRepeated(level, copies));
       addSurfaces(level, own);
+      addMarks(
+        level,
+        all.filter(({ swing }) => !swing),
+      );
     }
     for (const mesh of meshes) {
       scene.add(mesh);

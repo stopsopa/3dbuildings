@@ -62,7 +62,6 @@ export type PlacedRoof = {
   kind: "roof" | "porch" | "conservatory";
   level: Level;
   planes: RoofPlane[];
-  gutters: boolean;
   covers: Cover[];
   windows: PlacedWindow[];
   chimneys: PlacedChimney[];
@@ -200,7 +199,6 @@ export function placeRoofs(
       kind,
       level: over,
       shape,
-      gutters: shape.gutters,
       planes: planesOf(shape),
       covers: [],
       windows: [],

@@ -25,7 +25,7 @@ export interface RenderBackend {
   setLighting(lighting: Lighting): void;
   /** metres each floor or roof (see peelKey) is lifted above its place, null = hidden. Nothing is built again for it */
   setLifts(lifts: ReadonlyMap<string, number | null>): void;
-  /** how far doors and windows are open (see Part.swing): id of the opening -> 0 to 1. Missing = closed */
+  /** how far things are turned (see Part.swing and swing.ts), by key. Missing = at rest */
   setSwings(swings: ReadonlyMap<string, number>): void;
   setSize(width: number, height: number, pixelRatio: number): void;
   render(camera: Camera): void;

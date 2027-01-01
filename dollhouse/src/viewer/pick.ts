@@ -81,15 +81,43 @@ function distanceTo({ positions, indices }: Part, { from, towards }: Ray): numbe
   return nearest;
 }
 
+/** the ray as the part sees it, which is turned around its line: the same as turning the part itself back */
+function turnedBack({ from, towards }: Ray, { at, axis, degrees }: NonNullable<Part["swing"]>, share: number): Ray {
+  const turn = (-share * degrees * Math.PI) / 180;
+  const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+  const [x, y, z] = axis;
+  const turned = ([a, b, c]: Vec3): Vec3 => {
+    const along = (x * a + y * b + z * c) * (1 - cos);
+    return [
+      a * cos + (y * c - z * b) * sin + x * along,
+      b * cos + (z * a - x * c) * sin + y * along,
+      c * cos + (x * b - y * a) * sin + z * along,
+    ];
+  };
+  const [a, b, c] = turned([from[0] - at[0], from[1] - at[1], from[2] - at[2]]);
+  return { from: [a + at[0], b + at[1], c + at[2]], towards: turned(towards) };
+}
+
 /** the neighbour is see-through for the pointer too, floors which were taken off are not there */
-export function pickPart(parts: readonly Part[], ray: Ray, lifts: Lifts = new Map()): Hit | null {
+/** swings: what is moving is found where it is now. An open door also where it was, so it can be closed there */
+export function pickPart(
+  parts: readonly Part[],
+  ray: Ray,
+  lifts: Lifts = new Map(),
+  swings: ReadonlyMap<string, number> = new Map(),
+): Hit | null {
   let best: { part: Part; far: number } | null = null;
   for (const part of parts) {
     const bounds = part.ghost || lifts.get(peelKey(part.level, part.roof === true)) === null ? null : boxOf(part);
-    if (!bounds || !meets(ray, bounds)) {
+    if (!bounds) {
       continue;
     }
-    const far = distanceTo(part, ray);
+    const share = part.swing ? swings.get(part.swing.key) : undefined;
+    const rays = [
+      ...(share === undefined || part.swing?.kind === "opens" ? [ray] : []),
+      ...(part.swing && share !== undefined ? [turnedBack(ray, part.swing, share)] : []),
+    ];
+    const far = Math.min(...rays.map((one) => (meets(one, bounds) ? distanceTo(part, one) : Infinity)));
     if (far < (best?.far ?? Infinity)) {
       best = { part, far };
     }

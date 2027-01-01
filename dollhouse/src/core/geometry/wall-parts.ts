@@ -247,7 +247,13 @@ export function buildElement(
     ...(still.length > 0 ? [assemble(info, still, place)] : []),
     ...leaves.map(({ shapes, at, axis, degrees }, index): Part => ({
       ...assemble({ ...info, label: `${info.label}/leaf-${index + 1}` }, shapes, place),
-      swing: { at: place.point(at), axis: place.direction(axis === "x" ? [1, 0, 0] : [0, 1, 0]), degrees },
+      swing: {
+        key: info.entityId,
+        kind: "opens",
+        at: place.point(at),
+        axis: place.direction(axis === "x" ? [1, 0, 0] : [0, 1, 0]),
+        degrees,
+      },
     })),
   ];
 }

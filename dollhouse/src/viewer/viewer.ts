@@ -14,7 +14,7 @@ import type { MountOptions } from "../component/element.ts";
 import type { Environment, Size } from "../component/environment.ts";
 import { browserEnvironment } from "../component/environment.ts";
 import type { SceneDescription } from "../core/build.ts";
-import type { Part, Shape } from "../core/parts.ts";
+import type { Part, Shape, Vec3 } from "../core/parts.ts";
 import { buildScene } from "../core/build.ts";
 import { buildBase } from "../core/site/build-site.ts";
 import { modelsOf, readModel, withModels } from "../core/site/models.ts";
@@ -27,6 +27,7 @@ import type { DollhouseSettings } from "../settings/settings.ts";
 import { validateSettings } from "../settings/settings.ts";
 import type { Theme } from "../theme-api/theme.ts";
 import type { View } from "./camera.ts";
+import type { Look } from "./dress/look.ts";
 import { lookOf } from "./dress/look.ts";
 import {
   sunDirection,
@@ -56,7 +57,12 @@ export { DOLLHOUSE_VERSION } from "../version.ts";
 const FALLBACK_THEME = "generic";
 
 /** what the pointer is on. on(height): where its ray comes down to this height */
-export type Spot = { hit: Hit | null; on: (height: number) => Point | null };
+export type Spot = {
+  hit: Hit | null;
+  /** from the eye */
+  towards: Vec3;
+  on: (height: number) => Point | null;
+};
 
 /** the editor works on the house itself. Everything it does not take turns the house, as always */
 export type HouseTool = {
@@ -76,6 +82,8 @@ const CLICK_REACH = 4;
 export type ViewerOptions = MountOptions & {
   /** internal, for the editor */
   tool?: HouseTool;
+  /** internal: the theme has arrived */
+  onLook?: (look: Look) => void;
   /** last config layer */
   config?: ConfigLayer;
   /** the house itself instead of a project key: nothing is loaded */
@@ -249,6 +257,21 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   function toggleOpening(id: string): void {
     const open = swings.toggle(id, environment.now(), !environment.reducedMotion() && visible);
     base.emit("opening", { id, open });
+    moveSwings();
+  }
+
+  /** seat of a swing: pushed away from who looks at it */
+  function poke({ swing, entityId }: Part, towards: Vec3): void {
+    if (!swing || environment.reducedMotion()) {
+      return;
+    }
+    const way = towards[0] * swing.axis[2] - towards[2] * swing.axis[0];
+    swings.poke(swing.key, environment.now(), way < 0 ? -1 : 1);
+    base.emit("poked", { id: entityId, piece: swing.key });
+    moveSwings();
+  }
+
+  function moveSwings(): void {
     cancelSwing?.();
     const turn = () => {
       const now = environment.now();
@@ -261,15 +284,19 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
 
   const canOpen = (spot: Spot): string | null => {
     const part = config.openings.click ? spot.hit?.part : undefined;
-    return part && shown.some(({ swing, entityId }) => swing && entityId === part.entityId) ? part.entityId : null;
+    const opens = ({ swing, entityId }: Part) => swing?.kind === "opens" && entityId === part?.entityId;
+    return part && shown.some(opens) ? part.entityId : null;
   };
+
+  const canRock = ({ hit }: Spot): boolean => hit?.part.swing?.kind === "rocks";
 
   function spotAt({ clientX, clientY }: { clientX: number; clientY: number }): Spot {
     const box = canvas.getBoundingClientRect();
     const [x, y] = [((clientX - box.left) / size.width) * 2 - 1, 1 - ((clientY - box.top) / size.height) * 2];
     const ray = rayThrough(currentCamera(), x, y);
     return {
-      hit: pickPart(shown, ray, liftsAt(scene.levels, peel, peel, 1)),
+      hit: pickPart(shown, ray, liftsAt(scene.levels, peel, peel, 1), swings.at(environment.now())),
+      towards: ray.towards,
       on: (height) => onHeight(ray, height),
     };
   }
@@ -313,7 +340,9 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       };
       // another one may have been chosen meanwhile
       if (!base.destroyed() && shownTheme === id) {
-        backend?.setLook(lookOf(module.default, entry.textures, themes));
+        const look = lookOf(module.default, entry.textures, themes);
+        backend?.setLook(look);
+        options.onLook?.(look);
         requestDraw();
       }
     } catch (error) {
@@ -430,7 +459,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
         cancelHover = null;
         if (size.width > 0 && pointers.size === 0) {
           const spot = spotAt(at);
-          canvas.style.cursor = options.tool?.hover(spot) ?? (canOpen(spot) ? "pointer" : "");
+          canvas.style.cursor = options.tool?.hover(spot) ?? (canOpen(spot) || canRock(spot) ? "pointer" : "");
         }
       });
     };
@@ -502,11 +531,18 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
           pressed = null;
           if (taken) {
             taken = false;
-            options.tool?.up(spotAt(event));
+            const spot = spotAt(event);
+            options.tool?.up(spot);
+            // the editor selects it, and it moves all the same
+            if (clicked && spot.hit && canRock(spot)) {
+              poke(spot.hit.part, spot.towards);
+            }
           } else if (clicked && size.width > 0) {
             const spot = spotAt(event);
             const id = options.tool?.click(spot) ? null : canOpen(spot);
-            if (id) {
+            if (spot.hit && canRock(spot)) {
+              poke(spot.hit.part, spot.towards);
+            } else if (id) {
               toggleOpening(id);
             }
           }

@@ -193,6 +193,33 @@ function wood(): Painter {
   };
 }
 
+/** bright lines of light on the bottom of a pool, where waves gather it */
+function water(): Painter {
+  const CELLS = 7;
+  const random = createRandom(81);
+  const points = Array.from({ length: CELLS * CELLS }, () => ({ x: random(), y: random() }));
+  const [bend, calm] = [createNoise(82, 9), createNoise(83, 5)];
+  return (u, v) => {
+    const [x, y] = [u * CELLS + bend(u, v) * 0.5, v * CELLS + bend(v, u) * 0.5];
+    let [nearest, second] = [Infinity, Infinity];
+    for (const dx of [-1, 0, 1]) {
+      for (const dy of [-1, 0, 1]) {
+        const [column, row] = [Math.floor(x) + dx, Math.floor(y) + dy];
+        const point = points[((row + CELLS) % CELLS) * CELLS + ((column + CELLS) % CELLS)] as { x: number; y: number };
+        const far = Math.hypot(column + point.x - x, row + point.y - y);
+        [nearest, second] = far < nearest ? [far, nearest] : [nearest, Math.min(second, far)];
+      }
+    }
+    const line = Math.max(0, 1 - (second - nearest) / 0.22) ** 2;
+    const deep = calm(u, v);
+    return {
+      height: 0.5 * bend(u, v) + 0.2 * line,
+      color: [62 + 20 * deep + 120 * line, 168 + 16 * deep + 66 * line, 198 + 14 * deep + 42 * line],
+      roughness: 0.25,
+    };
+  };
+}
+
 async function write(theme: string, name: string, painter: Painter, depth: number): Promise<void> {
   const surfaces = Array.from({ length: SIZE * SIZE }, (_, index) =>
     painter(((index % SIZE) + 0.5) / SIZE, (Math.floor(index / SIZE) + 0.5) / SIZE),
@@ -241,3 +268,4 @@ await write("generic", "paving", paving(), 2.2);
 await write("generic", "gravel", gravel(), 2.5);
 await write("generic", "leaves", leaves(), 3);
 await write("generic", "wood", wood(), 1);
+await write("generic", "water", water(), 2);

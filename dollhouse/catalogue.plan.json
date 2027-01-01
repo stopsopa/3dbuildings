@@ -142,6 +142,11 @@
       "name": "Water"
     },
     {
+      "kind": "ground",
+      "id": "ground.pool",
+      "name": "Pool"
+    },
+    {
       "kind": "prop",
       "id": "prop.tree",
       "name": "Tree",
@@ -161,11 +166,6 @@
       "kind": "prop",
       "id": "prop.bush",
       "name": "Bush"
-    },
-    {
-      "kind": "prop",
-      "id": "prop.pool",
-      "name": "Pool"
     },
     {
       "kind": "prop",
@@ -192,6 +192,46 @@
       "kind": "prop",
       "id": "prop.van",
       "name": "Van"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.sedan",
+      "name": "Sedan"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.combi",
+      "name": "Combi"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.motorcycle",
+      "name": "Motorcycle"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.bicycle",
+      "name": "Bicycle"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.ball",
+      "name": "Ball"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.basketball",
+      "name": "Basketball"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.soccer-ball",
+      "name": "Soccer ball"
+    },
+    {
+      "kind": "hose",
+      "id": "hose.garden",
+      "name": "Garden hose"
     },
     {
       "kind": "furniture",

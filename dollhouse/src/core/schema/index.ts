@@ -60,6 +60,9 @@ export function idsOf(design: Design): string[] {
     ...[...roofs, ...porches, ...conservatories].flatMap((item) => [item, ...item.footprint]),
     ...roofs.flatMap(({ customPlanes }) => customPlanes.flatMap((plane) => [plane, ...plane.outline])),
     ...chimneys,
+    ...[...roofs, ...[...porches, ...conservatories].map(({ roof }) => roof)].flatMap(({ planes }) =>
+      Object.values(planes).flatMap(({ pipes = [] }) => pipes),
+    ),
     ...site.ground.flatMap((patch) => [patch, ...patch.outline]),
     ...site.fences.flatMap((fence) => [fence, ...fence.path]),
     ...site.props,

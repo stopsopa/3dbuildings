@@ -135,6 +135,9 @@ function checkReferences(design: Design): Finding[] {
       const message = `side "${plane}" not found in roof "${owner}"`;
       findings.push(finding("unknown-reference", `${path}.planes.${plane}`, message, owner));
     }
+    for (const [plane, { pipes = [] }] of Object.entries(planes)) {
+      pipes.forEach((pipe, at) => unique(pipe.id, `${path}.planes.${plane}.pipes[${at}].id`));
+    }
   };
   const checkLevel = (level: string, path: string, owner: string) => {
     if (!levels.has(level)) {

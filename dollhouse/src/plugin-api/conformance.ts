@@ -146,7 +146,9 @@ function propComplaints(runtime: PropRuntime, params: Params): string[] {
   const built = runtime.build
     ? every.map((random) => (runtime.build as NonNullable<PropRuntime["build"]>)(params, random))
     : [model ? [model] : []];
-  return built.flatMap((shapes) => {
+  const hanging = runtime.hanging?.(params) ?? [];
+  return built.flatMap((still) => {
+    const shapes = [...still, ...hanging.flatMap((piece) => piece.shapes)];
     const lowest = Math.min(...shapes.flatMap(({ positions }) => positions.filter((_, index) => index % 3 === 1)));
     const painted = Object.keys(runtime.paint?.(params) ?? {});
     const slots = new Set(shapes.flatMap(({ groups }) => groups.map(({ slot }) => slot as string)));
@@ -172,8 +174,26 @@ function partComplaints(runtime: Runtime, params: Params): string[] {
       return fenceComplaints(runtime, params);
     case "prop":
       return propComplaints(runtime, params);
+    case "hose": {
+      const path = [
+        { x: 0, z: 0 },
+        { x: 2, z: 1 },
+        { x: 2.1, z: 4 },
+        { x: 2, z: 1.2 },
+      ];
+      const limits: Limits = [
+        [-1, 3],
+        [0, 1.2],
+        [-1, 5],
+      ];
+      const wall = { x: 0, z: 0, out: { x: 1, z: 0 } };
+      return [null, wall].flatMap((start) => {
+        const shapes = runtime.build(params, path, start, () => 0);
+        return shapes.length === 0 ? ["has nothing to show"] : shapeComplaints(shapes, limits);
+      });
+    }
     case "ground":
-      return isSlot(runtime.slot) && runtime.slot.startsWith("ground.")
+      return isSlot(runtime.slot) && /^(?:ground|pool)\./.test(runtime.slot)
         ? []
         : [`has no surface for ground: ${runtime.slot}`];
     default:
@@ -207,7 +227,7 @@ export function complaintsOf(runtime: Runtime, editor: ElementEditor): string[] 
   if (runtime.kind === "frame") {
     return complaints;
   }
-  if (runtime.kind === "fence" || runtime.kind === "prop" || runtime.kind === "ground") {
+  if (runtime.kind === "fence" || runtime.kind === "prop" || runtime.kind === "ground" || runtime.kind === "hose") {
     for (let index = 0; index < (fields.length > 0 ? CASES / 4 : 1); index += 1) {
       const params = sets.next().value as Params;
       const allowed = v.safeParse(editor.params, params).success;

@@ -1047,22 +1047,22 @@
       "level": "level-1",
       "footprint": [
         {
-          "id": "v-116",
+          "id": "v-130",
           "x": -0.5,
           "z": 8
         },
         {
-          "id": "v-117",
+          "id": "v-131",
           "x": -0.5,
           "z": 11
         },
         {
-          "id": "v-118",
+          "id": "v-132",
           "x": 3.5,
           "z": 11
         },
         {
-          "id": "v-119",
+          "id": "v-133",
           "x": 3.5,
           "z": 8
         }
@@ -1074,7 +1074,7 @@
       "roof": {
         "type": "hip",
         "pitchDeg": 20,
-        "highEdgeId": "v-119",
+        "highEdgeId": "v-133",
         "overhang": {
           "eaves": 0.2,
           "gables": 0.15
@@ -1218,6 +1218,68 @@
             "z": -2
           }
         ]
+      },
+      {
+        "id": "ground-6",
+        "type": "ground.pool",
+        "outline": [
+          {
+            "id": "v-108",
+            "x": 9.6,
+            "z": 9.6
+          },
+          {
+            "id": "v-109",
+            "x": 9.6,
+            "z": 12.6
+          },
+          {
+            "id": "v-110",
+            "x": 12,
+            "z": 12.6
+          },
+          {
+            "id": "v-111",
+            "x": 12,
+            "z": 9.6
+          }
+        ]
+      },
+      {
+        "id": "ground-7",
+        "type": "ground.pool",
+        "outline": [
+          {
+            "id": "v-112",
+            "x": -3.5,
+            "z": 7
+          },
+          {
+            "id": "v-113",
+            "x": -3.5,
+            "z": 8.2
+          },
+          {
+            "id": "v-114",
+            "x": -2.2,
+            "z": 8.2
+          },
+          {
+            "id": "v-115",
+            "x": -2.2,
+            "z": 7.6
+          },
+          {
+            "id": "v-116",
+            "x": -2.9,
+            "z": 7.6
+          },
+          {
+            "id": "v-117",
+            "x": -2.9,
+            "z": 7
+          }
+        ]
       }
     ],
     "fences": [
@@ -1226,27 +1288,27 @@
         "type": "fence.timber-panel",
         "path": [
           {
-            "id": "v-108",
+            "id": "v-118",
             "x": -6.5,
             "z": 12.5
           },
           {
-            "id": "v-109",
+            "id": "v-119",
             "x": -6.5,
             "z": -4.5
           },
           {
-            "id": "v-110",
+            "id": "v-120",
             "x": 3,
             "z": -4.8
           },
           {
-            "id": "v-111",
+            "id": "v-121",
             "x": 14.5,
             "z": -4.5
           },
           {
-            "id": "v-112",
+            "id": "v-122",
             "x": 14.5,
             "z": 12.5
           }
@@ -1257,20 +1319,49 @@
       },
       {
         "id": "fence-2",
+        "type": "hose.garden",
+        "path": [
+          {
+            "id": "v-123",
+            "x": 0,
+            "z": 9
+          },
+          {
+            "id": "v-124",
+            "x": 1,
+            "z": 12
+          },
+          {
+            "id": "v-125",
+            "x": 3,
+            "z": 11.6
+          },
+          {
+            "id": "v-126",
+            "x": 3,
+            "z": 12.4
+          }
+        ],
+        "closed": false,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "fence-3",
         "type": "fence.timber-panel",
         "path": [
           {
-            "id": "v-113",
+            "id": "v-127",
             "x": -6,
             "z": 1
           },
           {
-            "id": "v-114",
+            "id": "v-128",
             "x": -5,
             "z": 1
           },
           {
-            "id": "v-115",
+            "id": "v-129",
             "x": -5.5,
             "z": 2.5
           }
@@ -1291,6 +1382,73 @@
         "x": 7.2,
         "z": 11,
         "rotationDeg": 15,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "prop-10",
+        "type": "prop.bicycle",
+        "x": 4.2,
+        "z": 10,
+        "rotationDeg": 30,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "prop-11",
+        "type": "prop.bicycle",
+        "x": 4.2,
+        "z": 11.5,
+        "rotationDeg": 30,
+        "pluginVersion": 1,
+        "params": {
+          "lean": "left"
+        }
+      },
+      {
+        "id": "prop-12",
+        "type": "prop.ball",
+        "x": 3,
+        "z": 10.4,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "prop-13",
+        "type": "prop.swing",
+        "x": -3,
+        "z": -3.4,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "prop-14",
+        "type": "prop.swing",
+        "x": -4.3,
+        "z": 11.6,
+        "rotationDeg": 90,
+        "pluginVersion": 1,
+        "params": {
+          "seats": "two"
+        }
+      },
+      {
+        "id": "prop-15",
+        "type": "prop.basketball",
+        "x": 3.5,
+        "z": 10.4,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "prop-16",
+        "type": "prop.soccer-ball",
+        "x": 4,
+        "z": 10.8,
+        "rotationDeg": 0,
         "pluginVersion": 1,
         "params": {}
       },
@@ -1337,6 +1495,42 @@
           "height": 3,
           "width": 3
         }
+      },
+      {
+        "id": "prop-6",
+        "type": "prop.sedan",
+        "x": 1,
+        "z": -3.2,
+        "rotationDeg": 90,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "prop-7",
+        "type": "prop.combi",
+        "x": -5,
+        "z": 5,
+        "rotationDeg": 10,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "prop-8",
+        "type": "prop.van",
+        "x": 12.6,
+        "z": 9.6,
+        "rotationDeg": 200,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "prop-9",
+        "type": "prop.motorcycle",
+        "x": 9.9,
+        "z": 3.9,
+        "rotationDeg": 60,
+        "pluginVersion": 1,
+        "params": {}
       }
     ]
   }

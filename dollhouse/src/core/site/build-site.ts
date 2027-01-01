@@ -8,12 +8,15 @@ import type { FenceRuntime, Params } from "../../plugin-api/index.ts";
 import { completeParams } from "../../plugin-api/index.ts";
 import { findRuntime } from "../../plugins/registry.ts";
 import type { SlotName } from "../../theme-api/slots.ts";
-import { level } from "../geometry/convex.ts";
+import { grow, level } from "../geometry/convex.ts";
+import type { Region } from "../geometry/regions.ts";
+import { cutOut } from "../geometry/regions.ts";
 import { directionOf, distance } from "../geometry/plane.ts";
 import type { Bounds, Copies, Part, Place, Shape } from "../parts.ts";
 import { assemble, box, copied, joined, placing, prism } from "../parts.ts";
+import type { Point } from "../schema/types.ts";
 import type { PlacedFence, PlacedGround, PlacedProp, PlacedSite } from "./place.ts";
-import { GROUND_TOP, propRuntime } from "./place.ts";
+import { GROUND_TOP, groundAt, groundTop, propRuntime } from "./place.ts";
 
 export const SITE = "site";
 
@@ -46,7 +49,7 @@ function remember<T>(kept: Map<string, T>, key: string, make: () => T): T {
   return made;
 }
 const built = new Map<string, Shape | null>();
-const standing = new Map<string, Part>();
+const standing = new Map<string, Part[]>();
 
 /** one broken element must not take the house with it. null = a stand-in is needed */
 function attempt(key: string, build: () => Shape[]): Shape | null {
@@ -65,10 +68,22 @@ const keyOf = (id: string, params: Params, colors: readonly string[] = []) =>
 
 function buildGround({ ground, regions }: PlacedGround): Part[] {
   const runtime = findRuntime(ground.type);
-  const slot: SlotName = runtime?.kind === "ground" ? runtime.slot : "missing";
-  const shapes = regions.map((rings) =>
-    prism({ rings, bottom: level(0), top: level(GROUND_TOP), side: () => slot, slots: { top: slot, bottom: slot } }),
-  );
+  const look = runtime?.kind === "ground" ? runtime : null;
+  const slab = (rings: Region, slot: SlotName, top: number) =>
+    prism({ rings, bottom: level(0), top: level(top), side: () => slot, slots: { top: slot, bottom: slot } });
+  const surface = (rings: Region) => slab(rings, look?.slot ?? "missing", look?.top ?? GROUND_TOP);
+  const shapes = regions.flatMap((region) => {
+    const [outline = [], ...holes] = region;
+    const { edge } = look ?? {};
+    const inner = edge ? grow(outline, () => -edge.width) : null;
+    // too narrow for a border: then all of it is water
+    return edge && inner
+      ? [
+          ...cutOut(region, [inner]).map((rings) => slab(rings, edge.slot, edge.height)),
+          ...cutOut([inner], holes).map(surface),
+        ]
+      : [surface(region)];
+  });
   const info = { entityId: ground.id, kind: "ground", level: SITE, label: ground.id };
   return shapes.length > 0 ? [{ ...info, ...joined(shapes) }] : [];
 }
@@ -79,8 +94,26 @@ const STAND_IN: Pick<FenceRuntime, "step"> & { post: Shape; panel: Shape } = {
   panel: box("missing", [0.05, 0.1, -0.02], [1.95, 0.9, 0.02]),
 };
 
-function buildFence({ fence, sections }: PlacedFence): Part {
+/** stand-in for a line which cannot be built */
+function lineOf(from: Point, to: Point): Shape {
+  const along = directionOf(from, to);
+  const turnDeg = (Math.atan2(along.z, along.x) * 180) / Math.PI;
+  const place: Place = { at: [from.x, 0, from.z], turnDeg, scale: [1, 1, 1] };
+  const bar = box("missing", [0, 0, -0.02], [distance(from, to), 0.04, 0.02]);
+  return assemble({ entityId: "", kind: "", level: "", label: "" }, [bar], placing(place));
+}
+
+function buildFence({ fence, sections, wall }: PlacedFence, patches: readonly PlacedGround[]): Part {
   const found = findRuntime(fence.type);
+  if (found?.kind === "hose") {
+    const own = completeParams(found, fence.params, fence.pluginVersion);
+    const rings = patches.map(({ ground }) => ({ ring: ground.outline, top: groundTop(ground.type) }));
+    const shape = attempt(`${fence.id} ${JSON.stringify([fence, wall, rings])}`, () =>
+      found.build(own, fence.path, wall, (x, z) => groundAt({ x, z }, rings)),
+    );
+    const info = { entityId: fence.id, kind: "fence", level: SITE, label: fence.id };
+    return { ...info, ...(shape ?? joined(sections.map(([from, to]) => lineOf(from, to)))) };
+  }
   const runtime = found?.kind === "fence" ? found : null;
   const params = runtime ? completeParams(runtime, fence.params, fence.pluginVersion) : {};
   const whole = keyOf(fence.type, params);
@@ -114,7 +147,31 @@ function buildFence({ fence, sections }: PlacedFence): Part {
 const boxOf = (slot: SlotName, { width, depth, height }: PlacedProp["size"], color?: string): Shape =>
   box(slot, [-width / 2, 0, -depth / 2], [width / 2, height, depth / 2], color);
 
-function buildProp({ prop, size, height }: PlacedProp): Part {
+function buildProp(placed: PlacedProp): Part[] {
+  const { prop, height } = placed;
+  const runtime = propRuntime(prop.type);
+  const still = buildStill(placed);
+  const params = runtime ? completeParams(runtime, prop.params, prop.pluginVersion) : {};
+  const place = placing({ at: [prop.x, height, prop.z], turnDeg: prop.rotationDeg, scale: [1, 1, 1] });
+  return [
+    still,
+    ...(runtime?.hanging?.(params) ?? []).map(({ shapes, at, axis, degrees }, index): Part => {
+      const label = `${prop.id}/hanging-${index + 1}`;
+      return {
+        ...assemble({ entityId: prop.id, kind: "prop", level: SITE, label }, shapes, place),
+        swing: {
+          key: label,
+          kind: "rocks",
+          at: place.point(at),
+          axis: place.direction(axis === "x" ? [1, 0, 0] : [0, 1, 0]),
+          degrees,
+        },
+      };
+    }),
+  ];
+}
+
+function buildStill({ prop, size, height }: PlacedProp): Part {
   const info = { entityId: prop.id, kind: "prop", level: SITE, label: prop.id };
   const place: Place = { at: [prop.x, height, prop.z], turnDeg: prop.rotationDeg, scale: [1, 1, 1] };
   const runtime = propRuntime(prop.type);
@@ -142,8 +199,11 @@ function buildProp({ prop, size, height }: PlacedProp): Part {
 export function buildSite({ ground, fences, props }: PlacedSite): Part[] {
   return [
     ...ground.flatMap(buildGround),
-    ...fences.map((placed) => remember(standing, JSON.stringify(placed), () => buildFence(placed))),
-    ...props.map((placed) => remember(standing, JSON.stringify(placed), () => buildProp(placed))),
+    ...fences.flatMap((placed) => {
+      const under = ground.map(({ ground: { outline, type } }) => [outline, type]);
+      return remember(standing, JSON.stringify([placed, under]), () => [buildFence(placed, ground)]);
+    }),
+    ...props.flatMap((placed) => remember(standing, JSON.stringify(placed), () => buildProp(placed))),
   ];
 }
 

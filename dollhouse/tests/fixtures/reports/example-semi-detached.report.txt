@@ -1,4 +1,4 @@
-TOTAL levels 2 | rooms 6 | parts 76 | triangles 11562 | draw groups 33 | area 2284.81 m2 | volume 180.17 m3
+TOTAL levels 2 | rooms 6 | parts 81 | triangles 11562 | draw groups 33 | area 2284.96 m2 | volume 180.17 m3
 wall room-1/v-1 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.15 0.00 -0.15 .. 0.15 2.70 4.50 | area 28.96 m2 | volume 3.65 m3 | triangles 12 | watertight yes | #14453fae
 wall room-1/v-3+room-3/v-9 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 5.35 0.00 0.00 .. 5.65 2.70 4.50 | area 28.10 m2 | volume 3.58 m3 | triangles 16 | watertight yes | #58e40960
 wall room-1/v-4 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.15 0.00 -0.15 .. 5.50 2.70 0.15 | area 29.45 m2 | volume 3.18 m3 | triangles 104 | watertight yes | #15537fd1
@@ -63,9 +63,14 @@ roof roof/roof-1/v-28 | slots roof.covering.secondary roof.fascia roof.soffit | 
 chimney chimney-1 | slots chimney chimney.cap | level level-2 | box 4.92 5.40 3.49 .. 5.49 10.19 4.51 | area 15.09 m2 | volume 1.87 m3 | triangles 60 | watertight yes | #be9aad39
 roof roof/roof-2/v-30 | slots roof.covering.secondary roof.fascia roof.soffit | level level-2 neighbour | box 5.90 5.06 4.00 .. 11.40 9.21 8.55 | area 71.89 m2 | volume 8.17 m3 | triangles 12 | watertight yes | #23bc3b07
 roof roof/roof-2/v-32 | slots roof.covering.secondary roof.fascia roof.soffit | level level-2 neighbour | box 5.90 5.06 -0.55 .. 11.40 9.21 4.00 | area 71.89 m2 | volume 8.17 m3 | triangles 12 | watertight yes | #c6ad29e1
-gutter gutter/roof-1 | slots gutter | level level-2 | box -0.40 0.05 -0.67 .. 5.90 5.31 8.67 | area 8.18 m2 | volume 0.06 m3 | triangles 360 | watertight yes | #1fe2be20
-gutter gutter/roof-2 | slots gutter | level level-2 neighbour | box 5.90 0.05 -0.67 .. 11.40 5.31 8.67 | area 7.44 m2 | volume 0.05 m3 | triangles 360 | watertight yes | #e30a6385
-gutter gutter/conservatory-1 | slots gutter | level level-1 | box 0.45 0.05 10.85 .. 4.55 2.16 11.02 | area 2.37 m2 | volume 0.01 m3 | triangles 180 | watertight yes | #ab5fe289
+gutter gutter/roof-1 | slots gutter | level level-2 | box -0.40 5.25 -0.67 .. 5.90 5.31 8.67 | area 5.88 m2 | volume 0.02 m3 | triangles 240 | watertight yes | #887113af
+pipe pipe/roof-1/v-26/pipe-roof-1-v-26-1 | slots gutter | level level-2 | box 0.00 0.05 8.20 .. 0.07 5.26 8.65 | area 1.15 m2 | volume 0.02 m3 | triangles 60 | watertight yes | #9cc0bff0
+pipe pipe/roof-1/v-28/pipe-roof-1-v-28-1 | slots gutter | level level-2 | box 5.44 0.05 -0.64 .. 5.51 5.26 -0.20 | area 1.15 m2 | volume 0.02 m3 | triangles 60 | watertight yes | #5d50e2e6
+gutter gutter/roof-2 | slots gutter | level level-2 neighbour | box 5.90 5.25 -0.67 .. 11.40 5.31 8.67 | area 5.14 m2 | volume 0.02 m3 | triangles 240 | watertight yes | #90a37808
+pipe pipe/roof-2/v-30/pipe-roof-2-v-30-1 | slots gutter | level level-2 neighbour | box 10.94 0.05 8.20 .. 11.01 5.26 8.65 | area 1.15 m2 | volume 0.02 m3 | triangles 60 | watertight yes | #1117c582
+pipe pipe/roof-2/v-32/pipe-roof-2-v-32-1 | slots gutter | level level-2 neighbour | box 10.94 0.05 -0.64 .. 11.01 5.26 -0.20 | area 1.15 m2 | volume 0.02 m3 | triangles 60 | watertight yes | #094f88ff
+gutter gutter/conservatory-1 | slots gutter | level level-1 | box 0.45 2.10 10.90 .. 4.55 2.16 11.02 | area 1.93 m2 | volume 0.01 m3 | triangles 120 | watertight yes | #173f22c1
+pipe pipe/conservatory-1/v-34/pipe-conservatory-1-v-34-1 | slots gutter | level level-1 | box 0.65 0.05 10.85 .. 0.72 2.11 11.00 | area 0.45 m2 | volume 0.01 m3 | triangles 60 | watertight yes | #c42dc9e8
 conservatory floor/conservatory-1 | slots interior.floor slab.edge | level level-1 | box 0.50 0.00 8.00 .. 4.50 0.01 10.80 | area 22.54 m2 | volume 0.11 m3 | triangles 12 | watertight yes | #d4c0891e
 conservatory conservatory-1 | slots conservatory.frame glass wall.exterior.primary | level level-1 | box 0.50 0.00 8.00 .. 4.50 2.66 10.80 | area 55.60 m2 | volume 1.34 m3 | triangles 728 | watertight yes | #3fbc030b
 roof roof/conservatory-1/v-34 | slots conservatory.frame glass | level level-1 | box 0.45 2.08 8.15 .. 4.55 2.77 10.90 | area 37.01 m2 | volume 0.34 m3 | triangles 252 | watertight yes | #323d3ba7
@@ -73,5 +78,5 @@ ground ground-1 | slots ground.grass | level site | box -3.00 0.00 -5.00 .. 5.50
 ground ground-2 | slots ground.concrete | level site | box -2.90 0.00 -5.00 .. -0.20 0.03 4.00 | area 49.30 m2 | volume 0.73 m3 | triangles 12 | watertight yes | #d48a561c
 ground ground-3 | slots ground.paving | level site | box 3.30 0.00 -5.00 .. 4.70 0.03 0.00 | area 14.38 m2 | volume 0.21 m3 | triangles 12 | watertight yes | #1c600539
 fence fence-1 | slots fence.primary fence.secondary | level site | box -2.97 0.00 4.43 .. 5.57 1.68 16.97 | area 128.86 m2 | volume 1.33 m3 | triangles 3696 | watertight yes | #f0862f39
-prop prop-1 | slots metal plastic rubber vehicle.body vehicle.glass vehicle.light vehicle.tail vehicle.trim | level site | box -2.43 0.03 -3.75 .. -0.57 1.50 0.55 | area 51.36 m2 | volume 7.77 m3 | triangles 1424 | watertight yes | #405dadf7
+prop prop-1 | slots metal plastic rubber vehicle.body vehicle.glass vehicle.light vehicle.tail vehicle.trim | level site | box -2.43 0.03 -3.75 .. -0.57 1.50 0.55 | area 51.51 m2 | volume 7.77 m3 | triangles 1424 | watertight yes | #779756f2
 prop prop-2 | slots foliage.primary foliage.secondary trunk | level site | box -2.56 0.03 12.27 .. 0.69 5.43 15.48 | area 66.49 m2 | volume 18.49 m3 | triangles 1964 | watertight yes | #b4dad01a

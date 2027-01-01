@@ -63,11 +63,18 @@ function canonicalRoof({
     texture,
     planes: Object.fromEntries(
       Object.entries(planes)
-        .filter(([, plane]) => plane.glass !== undefined || plane.texture !== undefined)
+        .filter(([, plane]) => Object.values(plane).some((value) => value !== undefined))
         .sort(([a], [b]) => (a < b ? -1 : 1))
-        .map(([plane, { glass, texture: own }]) => [
+        .map(([plane, { glass, texture: own, gutter, pipes }]) => [
           plane,
-          { ...(glass === undefined ? {} : { glass }), ...(own === undefined ? {} : { texture: own }) },
+          {
+            ...(glass === undefined ? {} : { glass }),
+            ...(own === undefined ? {} : { texture: own }),
+            ...(gutter === undefined ? {} : { gutter }),
+            ...(pipes === undefined
+              ? {}
+              : { pipes: [...pipes].sort(byId).map(({ id, offset }) => ({ id, offset: snap(offset) })) }),
+          },
         ]),
     ),
   };

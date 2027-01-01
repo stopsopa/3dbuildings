@@ -44,7 +44,7 @@ import type { CreateBackend } from "../viewer/render-backend.ts";
 import type { HouseTool, Spot } from "../viewer/viewer.ts";
 import { createDollhouseViewer } from "../viewer/viewer.ts";
 import { GROUND_TOP } from "../core/site/place.ts";
-import { dragSite, selectionOf, withDraft } from "./model/site-tools.ts";
+import { dragSite, pickSite, selectionOf, withDraft } from "./model/site-tools.ts";
 import type { CodeEditor, CreateCodeEditor } from "./code-editor.ts";
 import { createAceCodeEditor } from "./code-editor.ts";
 import { EDITOR_HELP } from "./help.ts";
@@ -82,7 +82,22 @@ import {
 } from "./model/roof-commands.ts";
 import type { Selection } from "./model/selection.ts";
 import { endsOf, stillThere } from "./model/selection.ts";
-import { deleteFromSite, duplicateProp, moveFence, moveGround, updateProp } from "./model/site-commands.ts";
+import {
+  addPointAfter,
+  addPointAt,
+  deleteFromSite,
+  duplicateProp,
+  moveFence,
+  moveGround,
+  removePoint,
+  turnProp,
+  updateGround,
+  updateProp,
+  usualGround,
+} from "./model/site-commands.ts";
+import { addPipe, deletePipe, movePipe, pipesOf } from "./model/pipe-commands.ts";
+import { createSwatches } from "./swatches.ts";
+import { dragRoof } from "./model/roof-tools.ts";
 import type { Layer, Tool, ToolName } from "./model/tools.ts";
 import { createTool, TOOLS_OF } from "./model/tools.ts";
 import { createUndo } from "./model/undo.ts";
@@ -112,6 +127,12 @@ const HOUSE_REACH = 0.3;
 const FREE_LABEL = detectPlatform() === "mac" ? "⌥ Option" : FREE_KEY;
 /** stairs are turned by this */
 const QUARTER = 90;
+const withoutGrip = (selection: Selection): Selection => {
+  const { grip: _held, ...rest } = selection as Extract<Selection, { kind: "fence" }>;
+  return rest;
+};
+type GroundTool = Extract<ToolName, "ground" | "ground-shape">;
+const isGroundTool = (name: ToolName): name is GroundTool => name === "ground" || name === "ground-shape";
 const siteIdOf = (selection: Extract<Selection, { kind: "ground" | "fence" | "prop" }>): string =>
   selection.kind === "ground" ? selection.groundId : selection.kind === "fence" ? selection.fenceId : selection.propId;
 /** of the house beside the plan. Floors are taken off by what is edited, see emphasis.ts */
@@ -312,6 +333,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         layer,
         site: scene.site,
         roofs: scene.roofs,
+        gutters: scene.gutters,
         walls: scene.walls,
         openings: scene.openings,
         stairs: scene.stairs,
@@ -323,7 +345,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       });
       drawHouse(design);
       drawLevels(design);
-      drawCatalogue();
+      drawCatalogue(design);
       inspector.show({ design, levelId, layer, selection, walls: scene.walls });
       hint.dataset["free"] = String(free);
       hint.textContent = free ? "Snapping is off" : `Hold ${FREE_LABEL} = no snapping`;
@@ -343,7 +365,11 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         ...viewButtons,
       })) {
         const pressed =
-          name === toolName || name === view || (name === "grid" && grid) || (name === "whole" && wholeHouse);
+          name === toolName ||
+          (name === "ground" && isGroundTool(toolName)) ||
+          name === view ||
+          (name === "grid" && grid) ||
+          (name === "whole" && wholeHouse);
         button.classList.toggle("secondary", !pressed);
         button.setAttribute("aria-pressed", String(pressed));
       }
@@ -387,6 +413,8 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
           return findAnnex(design, selection.annexId)?.kind ?? null;
         case "opening":
           return "roof window";
+        case "pipe":
+          return "downpipe";
         case "ground":
         case "fence":
         case "prop": {
@@ -400,6 +428,12 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       }
     };
     let drawnHouse: unknown[] = [];
+    /** chosen on the left, null = nobody did */
+    let groundType: string | null = null;
+    const swatches = createSwatches();
+    let shownCatalogue = "";
+    /** rectangle or any shape, as it was drawn last */
+    let groundTool: GroundTool = "ground";
     /** the last thing was done in the picture of the house, not on the plan */
     let handOnHouse = false;
     function drawHouse(design: Design): void {
@@ -409,7 +443,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         return;
       }
       drawnHouse = input;
-      const placing = withDraft(design, toolName, draft);
+      const placing = withDraft(design, toolName, draft, groundType);
       const built = placing ? buildScene(placing) : scene;
       const [chosen_, whole] = [selection, wholeHouse];
       const markOnly = layer !== "floor";
@@ -431,10 +465,17 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     }
 
     /** one line of a list on the left, chosen with a click or the space bar */
-    function listItem(testId: string, label: string, selected: boolean, choose: () => void): HTMLElement {
+    function listItem(
+      testId: string,
+      label: string,
+      selected: boolean,
+      choose: () => void,
+      picture: HTMLElement | null = null,
+    ): HTMLElement {
       const item = h(
         "li",
         { "data-testid": testId, tabindex: 0, role: "option", "aria-selected": String(selected) },
+        picture,
         label,
       );
       item.addEventListener("click", choose);
@@ -465,16 +506,53 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       levelRemove.button.disabled = all.length < 2 || layer !== "floor";
     }
 
-    function drawCatalogue(): void {
+    /** materials while ground is drawn or selected, otherwise things */
+    function drawCatalogue(design: Design): void {
       catalogueTitle.hidden = layer !== "garden";
       catalogue.hidden = layer !== "garden";
-      catalogue.replaceChildren(
-        ...EDITORS.filter(({ id }) => findRuntime(id)?.kind === "prop").map(({ id, label }) =>
-          listItem(`thing:${id}`, label, toolName === "prop" && id === propType, () => {
-            propType = id;
-            use("prop");
+      const drawing = isGroundTool(toolName);
+      groundDraw.element.hidden = layer !== "garden" || !drawing;
+      groundDraw.set(toolName);
+      const patchId = !drawing && selection?.kind === "ground" ? selection.groundId : null;
+      const patch = design.site.ground.find(({ id }) => id === patchId);
+      const material = patch?.type ?? groundType ?? usualGround(design);
+      const next = JSON.stringify([layer, toolName, propType, drawing, patchId, material]);
+      if (next === shownCatalogue) {
+        return;
+      }
+      shownCatalogue = next;
+      swatches.forget();
+      catalogueTitle.textContent = drawing || patch ? "Ground" : "Things";
+      if (drawing || patch) {
+        catalogue.replaceChildren(
+          ...EDITORS.flatMap(({ id, label }) => {
+            const runtime = findRuntime(id);
+            const choose = () => {
+              if (patch) {
+                apply(updateGround(undo.current(), patch.id, { type: id }), "ground-type");
+              } else {
+                groundType = id;
+                scheduleDraw();
+              }
+            };
+            return runtime?.kind === "ground"
+              ? [listItem(`material:${id}`, label, id === material, choose, swatches.make(runtime.slot))]
+              : [];
           }),
-        ),
+        );
+        return;
+      }
+      catalogue.replaceChildren(
+        ...EDITORS.filter(({ id }) => ["prop", "hose"].includes(findRuntime(id)?.kind ?? ""))
+          .sort((a, b) => a.label.localeCompare(b.label))
+          .map(({ id, label }) => {
+            const name = findRuntime(id)?.kind === "hose" ? "hose" : "prop";
+            const chosen = toolName === name && (name === "hose" || id === propType);
+            return listItem(`thing:${id}`, label, chosen, () => {
+              propType = name === "prop" ? id : propType;
+              use(name);
+            });
+          }),
       );
     }
 
@@ -550,6 +628,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         levelId: () => levelId,
         layer: () => layer,
         propType: () => propType,
+        groundType: () => groundType,
         scene: () => scene,
         reach: () => plan.metres(REACH_PX),
         attraction: () => plan.metres(ATTRACTION_PX),
@@ -634,6 +713,14 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
             if (prop) {
               apply(updateProp(undo.current(), propId, { x: prop.x + by.x, z: prop.z + by.z }), `nudge-${propId}`);
             }
+          } else if (selection?.kind === "pipe") {
+            const { pipeId } = selection;
+            const pipe = pipesOf(undo.current(), selection).find(({ id }) => id === pipeId);
+            if (pipe) {
+              // right and down go away from the start of the gutter
+              const offset = pipe.offset + by.x + by.z;
+              apply(movePipe(undo.current(), selection, pipeId, offset), `nudge-${pipeId}`);
+            }
           } else if (selection?.kind === "chimney") {
             const { chimneyId } = selection;
             const chimney = undo.current().chimneys.find(({ id }) => id === chimneyId);
@@ -653,7 +740,15 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
 
     let carried: { selection: Selection; design: Design; from: Point; height: number; merge: string } | null = null;
     let carries = 0;
+    /** for a double click on a hose or fence */
+    let pressedLine: { id: string; time: number; at: Point } | null = null;
     const isDrawing = () => layer === "garden" && toolName !== "select";
+    const pipeAt = ({ hit }: Spot): Selection | null => {
+      const [kind, roofId, planeId, pipeId] = hit?.part.label.split("/") ?? [];
+      return kind === "pipe" && roofId && planeId && pipeId
+        ? { kind: "pipe", roomId: null, roofId, planeId, pipeId }
+        : null;
+    };
     /** things from every plan, ground and fences only from the plan of the garden: the lawn is everywhere */
     const gardenAt = ({ hit }: Spot): Selection | null => {
       const found = hit ? selectionOf(hit.part) : null;
@@ -675,7 +770,38 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
           }
           return point !== null;
         }
-        const found = gardenAt(spot);
+        const pipe = pipeAt(spot);
+        if (pipe && spot.hit) {
+          show("roof", levelId, pipe, true);
+          carries += 1;
+          const [x, height, z] = spot.hit.at;
+          carried = { selection: pipe, design: undo.current(), from: { x, z }, height, merge: `drag-house-${carries}` };
+          return true;
+        }
+        const picked = gardenAt(spot);
+        const point = spot.on(GROUND_TOP);
+        const near =
+          picked?.kind === "fence" && point && canCarry(picked)
+            ? pickSite(undo.current(), point, HOUSE_REACH, selection)
+            : null;
+        if (picked?.kind === "fence" && point && layer === "garden" && !(near && "grip" in near)) {
+          const DOUBLE = { ms: 500, metres: 0.4 };
+          const now = environment.now();
+          const again =
+            pressedLine?.id === picked.fenceId &&
+            now - pressedLine.time < DOUBLE.ms &&
+            Math.hypot(point.x - pressedLine.at.x, point.z - pressedLine.at.z) < DOUBLE.metres;
+          pressedLine = { id: picked.fenceId, time: now, at: point };
+          const added = again ? addPointAt(undo.current(), ids, picked.fenceId, point) : null;
+          if (added) {
+            pressedLine = null;
+            apply(added.design);
+            select({ ...picked, grip: { part: "corner", id: added.pointId } });
+            return true;
+          }
+        }
+        // one of its points, when the hand is on it
+        const found = near?.kind === "fence" ? near : picked;
         const height = spot.hit?.at[1] ?? 0;
         // moved along the height it was taken at, so it stays under the hand
         const from = spot.on(height) ?? (spot.hit && { x: spot.hit.at[0], z: spot.hit.at[2] });
@@ -695,7 +821,11 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         if (carried) {
           const { design, selection: what, from, merge } = carried;
           const options_ = { reach: HOUSE_REACH, grid, free };
-          apply(dragSite(design, what, from, point, options_).design, merge);
+          const next =
+            what.kind === "pipe"
+              ? dragRoof(design, scene, what, from, point, options_, levelId)
+              : dragSite(design, what, from, point, options_);
+          apply(next.design, merge);
         } else {
           handle(() => tool.move(point));
         }
@@ -723,8 +853,8 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
           }
           return "crosshair";
         }
-        const found = gardenAt(spot);
-        return canCarry(found) ? "move" : found ? "pointer" : null;
+        const found = pipeAt(spot) ?? gardenAt(spot);
+        return found?.kind === "pipe" || canCarry(found) ? "move" : found ? "pointer" : null;
       },
     };
 
@@ -769,85 +899,105 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         },
         "duplicate",
       ),
-      remove: button("selected-delete", "Delete", (source) => {
-        const chosen = selection;
-        if (chosen?.kind === "roof") {
-          const design = undo.current();
-          const roof = design.roofs.find(({ id }) => id === chosen.roofId);
-          const { planeId } = chosen;
-          if (roof?.type === "custom" && planeId !== undefined && roof.customPlanes.length > 1) {
-            ui.confirm(source, "Delete this slope?", "Delete", () =>
-              apply(deletePlane(undo.current(), chosen.roofId, planeId)),
+      remove: button(
+        "selected-delete",
+        "Delete",
+        (source) => {
+          const chosen = selection;
+          if (chosen?.kind === "roof") {
+            const design = undo.current();
+            const roof = design.roofs.find(({ id }) => id === chosen.roofId);
+            const { planeId } = chosen;
+            if (roof?.type === "custom" && planeId !== undefined && roof.customPlanes.length > 1) {
+              ui.confirm(source, "Delete this slope?", "Delete", () =>
+                apply(deletePlane(undo.current(), chosen.roofId, planeId)),
+              );
+              return;
+            }
+            const on = [
+              ...design.chimneys.filter(({ roofId }) => roofId === chosen.roofId),
+              ...design.openings.filter(({ host }) => "roofId" in host && host.roofId === chosen.roofId),
+            ].length;
+            const also = on > 0 ? ` With ${on} ${on === 1 ? "thing" : "things"} on it.` : "";
+            ui.confirm(source, `Delete this roof?${also}`, "Delete", () =>
+              apply(deleteRoof(undo.current(), chosen.roofId)),
             );
-            return;
+          } else if (chosen?.kind === "ground" || chosen?.kind === "fence" || chosen?.kind === "prop") {
+            const goneId = siteIdOf(chosen);
+            const held = "grip" in chosen && chosen.grip?.part === "corner" ? chosen.grip.id : null;
+            const without = held ? removePoint(undo.current(), goneId, held) : undo.current();
+            if (without !== undo.current()) {
+              apply(without);
+              select(withoutGrip(chosen));
+              return;
+            }
+            ui.confirm(source, `Delete this ${nameOfSelected(undo.current())}?`, "Delete", () =>
+              apply(deleteFromSite(undo.current(), goneId)),
+            );
+          } else if (chosen?.kind === "pipe") {
+            apply(deletePipe(undo.current(), chosen, chosen.pipeId));
+            select(null);
+          } else if (chosen?.kind === "chimney") {
+            ui.confirm(source, "Delete this chimney?", "Delete", () =>
+              apply(deleteChimney(undo.current(), chosen.chimneyId)),
+            );
+          } else if (chosen?.kind === "annex") {
+            ui.confirm(source, `Delete this ${findAnnex(undo.current(), chosen.annexId)?.kind}?`, "Delete", () =>
+              apply(deleteAnnex(undo.current(), chosen.annexId)),
+            );
+          } else if (chosen?.kind === "stairs") {
+            ui.confirm(source, "Delete these stairs? The floor above closes.", "Delete", () =>
+              apply(deleteStairs(undo.current(), chosen.stairsId)),
+            );
+          } else if (chosen?.kind === "railing") {
+            ui.confirm(source, "Delete this railing?", "Delete", () =>
+              apply(deleteRailing(undo.current(), chosen.railingId)),
+            );
+          } else if (chosen?.kind === "opening") {
+            ui.confirm(source, "Delete this opening? It closes.", "Delete", () =>
+              apply(deleteOpening(undo.current(), chosen.openingId)),
+            );
+          } else if (chosen?.kind === "corner") {
+            apply(removeCorner(undo.current(), chosen.roomId, chosen.edgeId));
+          } else if (chosen) {
+            const room = undo.current().rooms.find(({ id }) => id === chosen.roomId);
+            ui.confirm(source, `Delete "${room?.name || chosen.roomId}"?`, "Delete", () =>
+              apply(deleteRoom(undo.current(), chosen.roomId)),
+            );
           }
-          const on = [
-            ...design.chimneys.filter(({ roofId }) => roofId === chosen.roofId),
-            ...design.openings.filter(({ host }) => "roofId" in host && host.roofId === chosen.roofId),
-          ].length;
-          const also = on > 0 ? ` With ${on} ${on === 1 ? "thing" : "things"} on it.` : "";
-          ui.confirm(source, `Delete this roof?${also}`, "Delete", () =>
-            apply(deleteRoof(undo.current(), chosen.roofId)),
-          );
-        } else if (chosen?.kind === "ground" || chosen?.kind === "fence" || chosen?.kind === "prop") {
-          const goneId = siteIdOf(chosen);
-          ui.confirm(source, `Delete this ${nameOfSelected(undo.current())}?`, "Delete", () =>
-            apply(deleteFromSite(undo.current(), goneId)),
-          );
-        } else if (chosen?.kind === "chimney") {
-          ui.confirm(source, "Delete this chimney?", "Delete", () =>
-            apply(deleteChimney(undo.current(), chosen.chimneyId)),
-          );
-        } else if (chosen?.kind === "annex") {
-          ui.confirm(source, `Delete this ${findAnnex(undo.current(), chosen.annexId)?.kind}?`, "Delete", () =>
-            apply(deleteAnnex(undo.current(), chosen.annexId)),
-          );
-        } else if (chosen?.kind === "stairs") {
-          ui.confirm(source, "Delete these stairs? The floor above closes.", "Delete", () =>
-            apply(deleteStairs(undo.current(), chosen.stairsId)),
-          );
-        } else if (chosen?.kind === "railing") {
-          ui.confirm(source, "Delete this railing?", "Delete", () =>
-            apply(deleteRailing(undo.current(), chosen.railingId)),
-          );
-        } else if (chosen?.kind === "opening") {
-          ui.confirm(source, "Delete this opening? It closes.", "Delete", () =>
-            apply(deleteOpening(undo.current(), chosen.openingId)),
-          );
-        } else if (chosen?.kind === "corner") {
-          apply(removeCorner(undo.current(), chosen.roomId, chosen.edgeId));
-        } else if (chosen) {
-          const room = undo.current().rooms.find(({ id }) => id === chosen.roomId);
-          ui.confirm(source, `Delete "${room?.name || chosen.roomId}"?`, "Delete", () =>
-            apply(deleteRoom(undo.current(), chosen.roomId)),
-          );
-        }
-      }),
+        },
+        "delete",
+      ),
       grid: button("plan-grid", "Grid", () => handle(() => (grid = !grid)), "grid"),
       whole: button("house-whole", "All floors", () => handle(() => (wholeHouse = !wholeHouse)), "floors"),
-      turn: button("selected-turn", "Turn", () => {
-        if (selection?.kind === "stairs") {
-          const { stairsId } = selection;
-          const stairs = undo.current().stairs.find(({ id }) => id === stairsId);
-          const rotationDeg = ((stairs?.rotationDeg ?? 0) + QUARTER) % 360;
-          apply(updateStairs(undo.current(), stairsId, { rotationDeg }));
-        } else if (selection?.kind === "prop") {
-          const { propId } = selection;
-          const prop = undo.current().site.props.find(({ id }) => id === propId);
-          apply(updateProp(undo.current(), propId, { rotationDeg: ((prop?.rotationDeg ?? 0) + QUARTER) % 360 }));
-        } else if (selection?.kind === "roof") {
-          const { roofId } = selection;
-          const roof = undo.current().roofs.find(({ id }) => id === roofId);
-          apply(roof ? updateRoof(undo.current(), roofId, turnedRoof(roof, roof.footprint)) : undo.current());
-        } else if (selection?.kind === "annex") {
-          const annex = findAnnex(undo.current(), selection.annexId)?.annex;
-          if (annex) {
-            apply(updateAnnexRoof(undo.current(), annex.id, turnedRoof(annex.roof, annex.footprint)));
+      turn: button(
+        "selected-turn",
+        "Turn",
+        () => {
+          if (selection?.kind === "stairs") {
+            const { stairsId } = selection;
+            const stairs = undo.current().stairs.find(({ id }) => id === stairsId);
+            const rotationDeg = ((stairs?.rotationDeg ?? 0) + QUARTER) % 360;
+            apply(updateStairs(undo.current(), stairsId, { rotationDeg }));
+          } else if (selection?.kind === "prop") {
+            const { propId } = selection;
+            const prop = undo.current().site.props.find(({ id }) => id === propId);
+            apply(turnProp(undo.current(), propId));
+          } else if (selection?.kind === "roof") {
+            const { roofId } = selection;
+            const roof = undo.current().roofs.find(({ id }) => id === roofId);
+            apply(roof ? updateRoof(undo.current(), roofId, turnedRoof(roof, roof.footprint)) : undo.current());
+          } else if (selection?.kind === "annex") {
+            const annex = findAnnex(undo.current(), selection.annexId)?.annex;
+            if (annex) {
+              apply(updateAnnexRoof(undo.current(), annex.id, turnedRoof(annex.roof, annex.footprint)));
+            }
+          } else {
+            handle(() => tool.turn?.());
           }
-        } else {
-          handle(() => tool.turn?.());
-        }
-      }),
+        },
+        "turn",
+      ),
       cover: button("roof-cover", "Roof over rooms", () => {
         const { design, roofIds } = coverRooms(undo.current(), ids);
         const size = (roofId: string) => outlineArea(design.roofs.find(({ id }) => id === roofId)?.footprint ?? []);
@@ -879,10 +1029,21 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       plane: button("tool-plane", "Slope by hand", () => use("plane")),
       chimney: button("tool-chimney", "Chimney", () => use("chimney")),
       "roof-window": button("tool-roof-window", "Roof window", () => use("roof-window")),
-      ground: button("tool-ground", "Ground", () => use("ground")),
-      "ground-shape": button("tool-ground-shape", "Ground, any shape", () => use("ground-shape")),
-      fence: button("tool-fence", "Fence", () => use("fence")),
-      prop: button("tool-prop", "Thing", () => use("prop")),
+      pipe: button("tool-pipe", "Downpipe", () => use("pipe")),
+      ground: button(
+        "tool-ground",
+        "Ground",
+        () => {
+          // pressed again it changes the shape
+          if (isGroundTool(toolName)) {
+            groundTool = toolName === "ground" ? "ground-shape" : "ground";
+          }
+          use(groundTool);
+        },
+        "bricks",
+      ),
+      fence: button("tool-fence", "Fence", () => use("fence"), "fence"),
+      prop: button("tool-prop", "Thing", () => use("prop"), "thing"),
     };
     const toolButtons = Object.fromEntries(
       Object.entries(toolWrapped).map(([name, element]) => [name, element.button]),
@@ -913,6 +1074,18 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     const gardenLayer = list("garden-layer", "Garden");
     const levels = list("levels", "Floors");
     const catalogueTitle = h("h2", {}, "Things");
+    const groundDraw = ui.radios(
+      "ground-draw",
+      "Draw it as",
+      [
+        { value: "ground", label: "Rectangle" },
+        { value: "ground-shape", label: "Free shape" },
+      ],
+      (value) => {
+        groundTool = value as GroundTool;
+        use(groundTool);
+      },
+    );
     const catalogue = list("catalogue", "Things");
     const levelAdd = button("level-add", "Add floor", () => {
       const added = addLevel(undo.current(), ids);
@@ -932,6 +1105,28 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       });
     });
     const inspector = createInspector(ui, {
+      addPipe(side) {
+        const added = addPipe(undo.current(), ids, side);
+        if (added) {
+          apply(added.design);
+          select({ kind: "pipe", roomId: null, ...side, pipeId: added.pipeId });
+        }
+      },
+      addPoint() {
+        if (selection?.kind === "fence" || selection?.kind === "ground") {
+          const added = addPointAfter(undo.current(), ids, siteIdOf(selection), selection.grip?.id);
+          if (added) {
+            apply(added.design);
+            select({ ...selection, grip: { part: "corner", id: added.pointId } });
+          }
+        }
+      },
+      removePoint() {
+        if ((selection?.kind === "fence" || selection?.kind === "ground") && selection.grip) {
+          apply(removePoint(undo.current(), siteIdOf(selection), selection.grip.id));
+          select(withoutGrip(selection));
+        }
+      },
       current: undo.current,
       apply,
       split() {
@@ -965,6 +1160,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         gardenLayer,
         h("div", { class: "dh-levels gcp-small" }, levelAdd, levelRemove),
         catalogueTitle,
+        groundDraw.element,
         catalogue,
         roomsTitle,
         rooms,
@@ -1003,26 +1199,38 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         h("span", { class: "dh-spacer" }),
         h("small", {}, `dollhouse ${DOLLHOUSE_VERSION}`),
         withHistory
-          ? button("editor-history", "History", () => {
-              // what is on the screen has to be the newest version before others are listed
-              session.saver
-                .flush()
-                .then(() => openHistory(ui, client, key, restore, report))
-                .catch(report);
-            })
+          ? button(
+              "editor-history",
+              "History",
+              () => {
+                // what is on the screen has to be the newest version before others are listed
+                session.saver
+                  .flush()
+                  .then(() => openHistory(ui, client, key, restore, report))
+                  .catch(report);
+              },
+              "history",
+            )
           : null,
-        button("editor-save", "Save now", () => void session.saver.flush()),
+        button("editor-save", "Save now", () => void session.saver.flush(), "save"),
         tunerUrl
           ? ui.link({
               testId: "editor-open-tuner",
               label: "Open in tuner",
+              icon: "tuner",
+              iconOnly: true,
               secondary: true,
               href: fillKey(tunerUrl, key),
             })
-          : button("editor-open-tuner", "Open in tuner", async () => {
-              await session.saver.flush();
-              base.emit("open-tuner", { key });
-            }),
+          : button(
+              "editor-open-tuner",
+              "Open in tuner",
+              async () => {
+                await session.saver.flush();
+                base.emit("open-tuner", { key });
+              },
+              "tuner",
+            ),
         button("editor-shortcuts", "?", () => openShortcuts(ui)),
       ),
       h(
@@ -1076,6 +1284,10 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       design: undo.current(),
       config: PREVIEW,
       tool: inHouse,
+      onLook(look) {
+        inspector.setLook(look);
+        swatches.setLook(look);
+      },
       environment,
       ...(options.createBackend ? { createBackend: options.createBackend } : {}),
     });

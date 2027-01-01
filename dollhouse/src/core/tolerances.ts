@@ -26,9 +26,11 @@ export const MIN_CORNER_ANGLE = 15;
 /** canonical form rounds angles to this */
 export const ANGLE_GRID = 0.01;
 
+const PER_METRE = Math.round(1 / GRID);
+
 export function snap(value: number, grid: number = GRID): number {
   // dividing by the inverse gives 2.5 instead of 2.5000000000000004; "+ 0" turns -0 into 0
-  const inverse = Math.round(1 / grid);
+  const inverse = grid === GRID ? PER_METRE : Math.round(1 / grid);
   return Math.round(value * inverse) / inverse + 0;
 }
 

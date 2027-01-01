@@ -19,6 +19,8 @@ export type Selection =
   /** one side of it was clicked. grip: corner or side of its outline which is held */
   | { kind: "roof"; roomId: null; roofId: string; planeId?: string; grip?: Grip }
   | { kind: "chimney"; roomId: null; chimneyId: string }
+  /** downpipe. roofId: also of a porch or conservatory */
+  | { kind: "pipe"; roomId: null; roofId: string; planeId: string; pipeId: string }
   /** porch or conservatory */
   | { kind: "annex"; roomId: null; annexId: string; grip?: Grip }
   /** end: its far end is held, dragging it makes the stairs longer */
@@ -143,6 +145,13 @@ export function stillThere(design: Design, selection: Selection | null): Selecti
     const roof = design.roofs.find(({ id }) => id === selection.roofId);
     const lost = roof?.type === "custom" && !roof.customPlanes.some(({ id }) => id === selection.planeId);
     return roof && !lost ? selection : null;
+  }
+  if (selection?.kind === "pipe") {
+    const owner =
+      design.roofs.find(({ id }) => id === selection.roofId) ?? findAnnex(design, selection.roofId)?.annex.roof;
+    const pipes = owner?.planes[selection.planeId]?.pipes;
+    // one which places itself is there as long as its roof is
+    return owner && (!pipes || pipes.some(({ id }) => id === selection.pipeId)) ? selection : null;
   }
   if (selection?.kind === "chimney") {
     return design.chimneys.some(({ id }) => id === selection.chimneyId) ? selection : null;

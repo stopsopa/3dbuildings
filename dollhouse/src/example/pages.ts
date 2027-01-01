@@ -228,6 +228,7 @@ export const TOUR: Record<string, TourPage> = {
       ["chimney", "Put a chimney (C) on a ridge, and drag the roof: it goes with it."],
       ["roof-window", "Put a roof window (Shift+W) into a slope."],
       ["glass", "Click one side of a roof and make it of glass."],
+      ["pipe", "Drag a downpipe (white dot on a dark line) along its gutter, or add one with Downpipe (L)."],
       ["annex", "Choose Ground floor and draw a porch (Shift+P) or a conservatory (Shift+C) along a wall."],
       ["plane", "Delete a roof and draw a slope by hand (Shift+O): the lower edge first."],
     ],
@@ -244,17 +245,23 @@ export const TOUR: Record<string, TourPage> = {
     note: "What is around the house has its own plan: choose Garden below the floors. The house on the right half is the one next door.",
     tips: [
       ["ground", "Choose Garden on the left, take Ground (G) and draw a lawn around the house."],
-      ["path", "Draw a path or a drive on the lawn: it cuts the lawn. Change what it is made of on the right."],
+      [
+        "path",
+        "Draw a path or a drive on the lawn: it cuts the lawn. Its shape and what it is made of are chosen on the left.",
+      ],
       ["fence", "Draw a fence (F) from point to point, end it with Enter."],
       ["tree", "Click Tree in the list of things and put a few down."],
       ["carry", "In the picture of the house take the tree with the mouse and put it somewhere else."],
       ["paint", "Put down a car, turn it with T and give it another paint."],
+      ["lean", "Take a bicycle from the list and put it beside a wall: it leans against it."],
+      ["poke", "Put down a swing and click its seat in the picture of the house: it swings for a while."],
+      ["hose", "Take Garden hose, click a wall, then lead it over the lawn and press Enter."],
       ["neighbour", "Choose Ground floor, click House next door and mark it as the neighbour's. Do the same upstairs."],
     ],
     judge:
       "Is it quick to make a garden? Does the neighbour stay in the background as you want it? Do the tree and the car fit to the house? What is missing to show your plot?",
     limits:
-      "One fence, one tree and one car so far: more fences, trees, a van, pool, shed and swing are made after the counting gate. No gates in fences (leave a gap). Ground is flat.",
+      "One fence and one tree so far: more of them and a shed are made after the counting gate. No gates in fences (leave a gap). Ground is flat.",
     load: "editor",
     example: `<div class="fill">${component("editor", "tour-09")}</div>`,
     project: "tour-09",

@@ -103,18 +103,18 @@ export const EDITOR_HELP: HelpRegistry = {
   },
   catalogue: {
     name: "Things",
-    what: "What can be put into the garden.",
-    how: "Click one, then click on the plan where it should stand.",
+    what: "What can be put into the garden. While ground is drawn or selected: what it is made of.",
+    how: "Click one, then click where it should stand. For ground: click a material.",
   },
   "tool-ground": {
     name: "Ground",
-    what: "Draws a rectangular patch: lawn, drive, path. Drawn on another one it cuts that one.",
-    how: "Drag from corner to corner. Choose what it is made of on the right. Nothing of it goes under the house.",
+    what: "Draws a patch: lawn, drive, path. Drawn on another one it cuts that one.",
+    how: "Choose its shape and what it is made of on the left, then draw. Nothing of it goes under the house.",
   },
-  "tool-ground-shape": {
-    name: "Ground of any shape",
-    what: "Draws a patch corner by corner.",
-    how: "Click each corner, then the first one again, or press Enter.",
+  "ground-draw": {
+    name: "Draw it as",
+    what: "Rectangle: from corner to corner. Free shape: corner by corner.",
+    how: "Pick one, or press G again. A free shape ends with a click on its first corner, or Enter.",
   },
   "tool-fence": {
     name: "Fence",
@@ -127,6 +127,16 @@ export const EDITOR_HELP: HelpRegistry = {
     how: "Turn it with T, click where it should stand: on the plan, or right in the picture of the house.",
   },
   "ground-type": { name: "Made of", what: "What covers this patch.", how: "Pick one." },
+  "line-add": {
+    name: "Add a point",
+    what: "Puts a new point after the chosen one. After the last one the line goes on by a metre.",
+    how: "Click it, then drag the new point. Or double click on the line where it should be.",
+  },
+  "line-remove": {
+    name: "Remove this point",
+    what: "Takes the chosen point out, the line goes straight past it.",
+    how: "Click a point on the plan first, it gets bigger. Then click here, or press Delete.",
+  },
   "fence-closed": {
     name: "Closed",
     what: "Goes on from the last point to the first one.",
@@ -192,6 +202,31 @@ export const EDITOR_HELP: HelpRegistry = {
   "roof-eaves": { name: "Overhang at eaves", what: "How far it reaches over its lower sides.", how: "Metres, 0-3." },
   "roof-gables": { name: "Overhang at gables", what: "How far it reaches over the other sides.", how: "Metres, 0-3." },
   "roof-thickness": { name: "Thickness", what: "Square to the slope.", how: "Metres, 0.05-1." },
+  "tool-pipe": {
+    name: "Downpipe",
+    what: "Puts a pipe down from a gutter.",
+    how: "Click on the dark line along the lower edge of a roof. Drag a pipe to move it, here or in the picture.",
+  },
+  "roof-side-gutter": {
+    name: "Gutter on this side",
+    what: "Only for the side of the roof which was clicked.",
+    how: "Switch it on or off.",
+  },
+  "pipe-add": {
+    name: "Add a downpipe",
+    what: "One more pipe on this side, where there is most space.",
+    how: "Click it, then drag the pipe along its gutter.",
+  },
+  "pipe-offset": {
+    name: "Along the gutter",
+    what: "Distance from the corner where this side starts.",
+    how: "Metres. Easier: drag it.",
+  },
+  "pipe-reset": {
+    name: "Place them automatically",
+    what: "Pipes of this side stand at a corner of the house again.",
+    how: "Click it.",
+  },
   "roof-gutters": {
     name: "Gutters",
     what: "Along the lower edges, with pipes down the walls.",

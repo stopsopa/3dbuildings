@@ -63,7 +63,17 @@ const roofEntries = {
   texture: v.optional(covering, "primary"),
   /** settings of single sides, by the edge they rise from. Flat roof: "top" */
   planes: v.optional(
-    v.record(id, v.strictObject({ glass: v.optional(v.boolean()), texture: v.optional(covering) })),
+    v.record(
+      id,
+      v.strictObject({
+        glass: v.optional(v.boolean()),
+        texture: v.optional(covering),
+        /** missing = as the whole roof */
+        gutter: v.optional(v.boolean()),
+        /** pipes down from its gutter, measured along its lower edge. Missing = placed by themselves */
+        pipes: v.optional(v.array(v.strictObject({ id, offset: coordinate }))),
+      }),
+    ),
     {},
   ),
 };
@@ -251,6 +261,7 @@ export const designSchema = v.strictObject({
       northDeg: v.optional(finite, 0),
       /** where two patches lie on each other the smaller one is seen */
       ground: v.optional(v.array(v.strictObject({ id, type: pluginId, outline })), []),
+      /** and everything else which runs along a line on the ground, as a garden hose */
       fences: v.optional(
         v.array(
           v.strictObject({

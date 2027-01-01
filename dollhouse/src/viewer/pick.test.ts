@@ -44,9 +44,68 @@ describe("opening", () => {
     assert.ok(half > 0.5 && half < 1);
     assert.strictEqual(swings.toggle("a", SWING_MS / 2, true), false);
     assert.strictEqual(swings.at(SWING_MS / 2).get("a"), half);
-    assert.strictEqual(swings.at(SWING_MS * 2).get("a"), 0);
+    assert.strictEqual(swings.at(SWING_MS * 2).has("a"), false);
     assert.strictEqual(swings.moving(SWING_MS * 2), false);
     swings.toggle("a", SWING_MS * 2, false);
     assert.strictEqual(swings.at(SWING_MS * 2).get("a"), 1);
+  });
+});
+
+describe("seats of a swing", () => {
+  it("go there and back, less and less, and come to rest. Each on its own", () => {
+    const swings = createSwings();
+    swings.poke("left", 0, 1);
+    const places = Array.from({ length: 400 }, (_, index) => swings.at(index * 100).get("left") ?? 0);
+    const far = (from: number, to: number) => Math.max(...places.slice(from, to).map(Math.abs));
+    assert.ok(Math.max(...places) > 0.5 && Math.min(...places) < -0.5);
+    assert.ok(far(0, 25) > far(50, 75) && far(50, 75) > far(150, 175) && far(150, 175) > 0);
+    assert.ok(swings.moving(10_000) && !swings.moving(40_000));
+    assert.strictEqual(swings.at(40_000).size, 0);
+    assert.strictEqual(swings.at(500).has("right"), false);
+  });
+
+  it("another push on the way adds to it, never too far, and nothing jumps", () => {
+    const swings = createSwings();
+    swings.poke("a", 0, 1);
+    const before = swings.at(2500).get("a") as number;
+    swings.poke("a", 2500, 1);
+    assert.ok(Math.abs((swings.at(2500).get("a") as number) - before) < 1e-9);
+    const places = Array.from({ length: 25 }, (_, index) => swings.at(2500 + index * 100).get("a") as number);
+    assert.ok(Math.max(...places) > 0.85 && Math.max(...places) <= 1);
+  });
+
+  it("is found where it is now", () => {
+    const { parts, siteBounds } = buildScene({
+      ...readDefault("example-family-house"),
+      rooms: [],
+      openings: [],
+      roofs: [],
+      chimneys: [],
+      stairs: [],
+      site: {
+        northDeg: 0,
+        ground: [],
+        fences: [],
+        props: [
+          { id: "s", type: "prop.swing", x: 0, z: 0, rotationDeg: 0, pluginVersion: 1, params: { seats: "two" } },
+        ],
+      },
+    });
+    const seats = parts.filter(({ swing }) => swing?.kind === "rocks");
+    assert.deepStrictEqual(
+      seats.map(({ swing }) => swing?.key),
+      ["s/hanging-1", "s/hanging-2"],
+    );
+    const eye = cameraFor({ ...view, azimuthDeg: 90 }, siteBounds, 0, 1);
+    const seat = seats[1] as Part;
+    const { at, degrees } = seat.swing as NonNullable<Part["swing"]>;
+    // positive = its front goes up
+    const turn = (degrees * Math.PI) / 180;
+    const rope = at[1] - 0.43;
+    const place: Vec3 = [at[0], at[1] - Math.cos(turn) * rope, -Math.sin(turn) * rope];
+    const { x, y } = project(eye, place);
+    const ray = rayThrough(eye, x, y);
+    assert.strictEqual(pickPart(parts, ray, new Map(), new Map([["s/hanging-2", 1]]))?.part, seat);
+    assert.notStrictEqual(pickPart(parts, ray)?.part, seat);
   });
 });

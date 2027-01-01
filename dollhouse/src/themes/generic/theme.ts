@@ -25,6 +25,8 @@ export default defineTheme({
     "ground.concrete": { color: "#bdbcb6", texture: "plaster", repeatMeters: 2.5, roughness: 0.95 },
     "ground.paving": { color: "#ffffff", texture: "paving", repeatMeters: 1.6, roughness: 0.9 },
     "ground.gravel": { color: "#ffffff", texture: "gravel", repeatMeters: 1.2, roughness: 1 },
+    "pool.water": { color: "#ffffff", texture: "water", repeatMeters: 2.4, roughness: 0.06 },
+    "pool.edge": { color: "#e2dbcd", texture: "plaster", repeatMeters: 2, roughness: 0.9 },
     "base.top": { color: "#d3cec3", roughness: 1 },
     "base.side": { color: "#a89d8d", roughness: 1 },
     "fence.primary": { color: "#c39b6e", texture: "wood", repeatMeters: 1, roughness: 0.85 },

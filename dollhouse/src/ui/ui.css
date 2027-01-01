@@ -82,6 +82,26 @@
       gap: 6px;
       cursor: pointer;
     }
+
+    &.dh-with-pictures {
+      flex-direction: column;
+      flex-wrap: nowrap;
+      gap: 6px;
+
+      label {
+        gap: 10px;
+      }
+    }
+  }
+
+  .dh-swatch {
+    flex: none;
+    width: 72px;
+    height: 40px;
+    border: 1px solid #bdc1c6;
+    border-radius: 4px;
+    /* the colour of the style is multiplied with the texture, as on the house */
+    background-blend-mode: multiply;
   }
 
   .dh-actions {

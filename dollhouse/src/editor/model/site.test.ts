@@ -7,7 +7,19 @@ import type { Design, Point } from "../../core/schema/types.ts";
 import { validateDesign } from "../../core/schema/validate.ts";
 import { addRoom } from "./commands.ts";
 import { coverRooms } from "./roof-commands.ts";
-import { addFence, addGround, addProp, deleteFromSite, duplicateProp, moveFence } from "./site-commands.ts";
+import {
+  addFence,
+  addGround,
+  addPointAfter,
+  addPointAt,
+  removePoint,
+  addProp,
+  deleteFromSite,
+  duplicateProp,
+  moveFence,
+  previewProp,
+  turnProp,
+} from "./site-commands.ts";
 import { dragSite, pickSite, snapSite } from "./site-tools.ts";
 
 const ids = createSequentialIds();
@@ -70,6 +82,53 @@ describe("garden commands", () => {
     assert.strictEqual(both.roofIds.length, 1);
     const rooms = next.rooms.map((room, index) => (index === 1 ? { ...room, ghost: true } : room));
     assert.strictEqual(coverRooms({ ...next, rooms }, ids).roofIds.length, 2);
+  });
+});
+
+describe("points of a line", () => {
+  const hose = made(addFence(house, ids, [at(-0.15, 2), at(-3, 2), at(-3, 6)], false, "hose.garden"));
+  const pathOf = (design: Design) => design.site.fences[0]?.path ?? [];
+  const xz = (design: Design) => pathOf(design).map(({ x, z }) => [x, z]);
+
+  it("added where the line is clicked, in the middle after a chosen one, and beyond the end", () => {
+    const clicked = made(addPointAt(hose.design, ids, hose.fenceId, at(-2, 2.1)));
+    assert.deepStrictEqual(xz(clicked.design)[1], [-2, 2]);
+    const second = pathOf(hose.design)[1]?.id;
+    assert.deepStrictEqual(xz(made(addPointAfter(hose.design, ids, hose.fenceId, second)).design)[2], [-3, 4]);
+    assert.deepStrictEqual(xz(made(addPointAfter(hose.design, ids, hose.fenceId, undefined)).design)[3], [-3, 7]);
+  });
+
+  it("removed one by one, two always stay. Ground keeps three corners", () => {
+    const [first, second, third] = pathOf(hose.design);
+    const shorter = removePoint(hose.design, hose.fenceId, second?.id as string);
+    assert.deepStrictEqual(
+      pathOf(shorter).map(({ id }) => id),
+      [first?.id, third?.id],
+    );
+    assert.strictEqual(removePoint(shorter, hose.fenceId, third?.id as string), shorter);
+    const corner = (design: Design) => design.site.ground[0]?.outline[0]?.id as string;
+    const triangle = removePoint(lawn.design, lawn.groundId, corner(lawn.design));
+    assert.strictEqual(triangle.site.ground[0]?.outline.length, 3);
+    assert.strictEqual(removePoint(triangle, lawn.groundId, corner(triangle)), triangle);
+  });
+});
+
+describe("leaning", () => {
+  it("beside a wall it leans and touches it, T turns it around, taken away it stands", () => {
+    const put = addProp(house, ids, { type: "prop.bicycle", x: 3, z: 4.6, rotationDeg: 0 });
+    const own = (design: Design) => design.site.props[0] as Design["site"]["props"][number];
+    const leaning = own(put.design);
+    assert.strictEqual(leaning.params["lean"], "right");
+    // lower wall: its outer side is at 4.15
+    const outline = previewProp(house, { type: "prop.bicycle", x: 3, z: 4.6, rotationDeg: 0 }).outline;
+    assert.ok(Math.abs(Math.min(...outline.map(({ z }) => z)) - 4.15) < 0.01);
+    const turned = own(turnProp(put.design, put.propId));
+    assert.strictEqual(turned.params["lean"], "left");
+    assert.strictEqual(Math.abs(turned.rotationDeg - leaning.rotationDeg), 180);
+    const thing = { kind: "prop" as const, roomId: null, propId: put.propId };
+    const away = own(dragSite(put.design, thing, at(3, 4.5), at(3, 8), options).design);
+    assert.strictEqual(away.params["lean"], "no");
+    assert.ok(away.z > 7.5);
   });
 });
 

@@ -810,6 +810,32 @@
             "z": 9
           }
         ]
+      },
+      {
+        "id": "ground-4",
+        "type": "ground.pool",
+        "outline": [
+          {
+            "id": "v-57",
+            "x": 11,
+            "z": -1
+          },
+          {
+            "id": "v-58",
+            "x": 11,
+            "z": 5
+          },
+          {
+            "id": "v-59",
+            "x": 14,
+            "z": 5
+          },
+          {
+            "id": "v-60",
+            "x": 14,
+            "z": -1
+          }
+        ]
       }
     ],
     "fences": [
@@ -818,27 +844,27 @@
         "type": "fence.timber-panel",
         "path": [
           {
-            "id": "v-57",
-            "x": -4.9,
-            "z": 15.9
-          },
-          {
-            "id": "v-58",
-            "x": -4.9,
-            "z": -5.9
-          },
-          {
-            "id": "v-59",
-            "x": 14.9,
-            "z": -5.9
-          },
-          {
-            "id": "v-60",
-            "x": 14.9,
-            "z": 15.9
-          },
-          {
             "id": "v-61",
+            "x": -4.9,
+            "z": 15.9
+          },
+          {
+            "id": "v-62",
+            "x": -4.9,
+            "z": -5.9
+          },
+          {
+            "id": "v-63",
+            "x": 14.9,
+            "z": -5.9
+          },
+          {
+            "id": "v-64",
+            "x": 14.9,
+            "z": 15.9
+          },
+          {
+            "id": "v-65",
             "x": 10.1,
             "z": 15.9
           }
@@ -852,12 +878,12 @@
         "type": "fence.timber-panel",
         "path": [
           {
-            "id": "v-62",
+            "id": "v-66",
             "x": 1.5,
             "z": 15.9
           },
           {
-            "id": "v-63",
+            "id": "v-67",
             "x": -4.9,
             "z": 15.9
           }
@@ -867,6 +893,45 @@
         "params": {
           "height": 1
         }
+      },
+      {
+        "id": "fence-3",
+        "type": "hose.garden",
+        "path": [
+          {
+            "id": "v-68",
+            "x": -0.15,
+            "z": 4.4
+          },
+          {
+            "id": "v-69",
+            "x": -1.6,
+            "z": 4.9
+          },
+          {
+            "id": "v-70",
+            "x": -3.2,
+            "z": 6
+          },
+          {
+            "id": "v-71",
+            "x": -2.2,
+            "z": 7.6
+          },
+          {
+            "id": "v-72",
+            "x": -0.9,
+            "z": 8.4
+          },
+          {
+            "id": "v-73",
+            "x": -1.4,
+            "z": 10
+          }
+        ],
+        "closed": false,
+        "pluginVersion": 1,
+        "params": {}
       }
     ],
     "props": [
@@ -897,7 +962,7 @@
         "id": "prop-3",
         "type": "prop.tree",
         "x": 12.4,
-        "z": -2.6,
+        "z": -3.6,
         "rotationDeg": 0,
         "pluginVersion": 1,
         "params": {}
@@ -922,6 +987,37 @@
         "rotationDeg": 0,
         "pluginVersion": 1,
         "params": {}
+      },
+      {
+        "id": "prop-6",
+        "type": "prop.bicycle",
+        "x": 4.6,
+        "z": 9.467,
+        "rotationDeg": 270,
+        "pluginVersion": 1,
+        "params": {
+          "lean": "right"
+        }
+      },
+      {
+        "id": "prop-7",
+        "type": "prop.ball",
+        "x": 0.2,
+        "z": 11.4,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "prop-8",
+        "type": "prop.swing",
+        "x": 12.4,
+        "z": 12.4,
+        "rotationDeg": 90,
+        "pluginVersion": 1,
+        "params": {
+          "seats": "two"
+        }
       }
     ]
   }

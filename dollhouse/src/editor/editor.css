@@ -95,6 +95,17 @@
     padding: 0;
     list-style: none;
 
+    li:has(.dh-swatch) {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+
+      .dh-swatch {
+        width: 48px;
+        height: 28px;
+      }
+    }
+
     li {
       padding: 4px 8px;
       border-radius: 4px;
@@ -142,6 +153,32 @@
     border-radius: 4px;
     background: rgb(255 255 255 / 0.85);
     pointer-events: none;
+  }
+
+  .dh-presets {
+    display: flex;
+    gap: 6px;
+    margin: -8px 0 16px;
+
+    button {
+      width: 28px;
+      height: 28px;
+      border: 1px solid #80868b;
+      border-radius: 50%;
+      cursor: pointer;
+
+      &[aria-pressed="true"] {
+        outline: 2px solid var(--gcp-css-primary, #1a73e8);
+        outline-offset: 2px;
+      }
+    }
+  }
+
+  .dh-points {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 16px;
   }
 
   .dh-levels {
@@ -337,6 +374,10 @@
         fill: #cfc4ba;
       }
 
+      &.dh-ground-pool {
+        fill: #a9dbe8;
+      }
+
       &.dh-ground-gravel {
         fill: #e6dcc6;
       }
@@ -359,6 +400,12 @@
       fill: none;
       stroke: #7a5a3a;
       stroke-width: 4;
+
+      &.dh-hose {
+        stroke: #2f8f4e;
+        stroke-width: 3;
+        stroke-linejoin: round;
+      }
 
       &.dh-selected {
         stroke: var(--gcp-css-primary);
@@ -398,6 +445,29 @@
 
       polygon {
         fill: #d93025;
+      }
+    }
+
+    .dh-gutter {
+      stroke: #3c4247;
+      stroke-width: 4;
+      pointer-events: none;
+    }
+
+    .dh-pipe {
+      fill: #fff;
+      stroke: #3c4247;
+      stroke-width: 3;
+
+      &.dh-selected {
+        fill: var(--gcp-css-primary);
+        stroke: #fff;
+      }
+
+      /* too near to what is under it */
+      &.dh-lost {
+        stroke: #d93025;
+        stroke-dasharray: 3 2;
       }
     }
 

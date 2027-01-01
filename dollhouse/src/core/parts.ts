@@ -36,8 +36,14 @@ export type Part = {
   indices: number[];
   /** belongs to the neighbour: shown faded */
   ghost?: true;
-  /** it can be opened: turned by so many degrees around a line through this place. The mesh is closed */
-  swing?: { at: Vec3; axis: Vec3; degrees: number };
+  /** selected in the editor: keeps its look, under a thin veil of colour */
+  marked?: true;
+  /**
+   * It moves when it is clicked: turned by so many degrees around a line through this place. The mesh is at rest.
+   * opens: stays open until the next click. rocks: goes there and back, less and less, as a swing
+   * key: parts with the same one move together
+   */
+  swing?: { key: string; kind: "opens" | "rocks"; at: Vec3; axis: Vec3; degrees: number };
   /** how it was put together from equal pieces, for drawing many of them at once. The mesh above is complete without it */
   copies?: Copies[];
   /** its real shape is in a file, until it is there the mesh above stands in for it. See site/models.ts */
@@ -83,10 +89,11 @@ export function addFace(
 }
 
 function addVertices(part: Shape, corners: Vec3[], normal: Vec3, uvs: [number, number][]): void {
-  corners.forEach((corner, index) => {
-    part.positions.push(...corner.map((value) => snap(value)));
-    part.normals.push(...normal);
-    part.uvs.push(...(uvs[index] as [number, number]).map((value) => snap(value)));
+  corners.forEach(([x, y, z], index) => {
+    const [u, v] = uvs[index] as [number, number];
+    part.positions.push(snap(x), snap(y), snap(z));
+    part.normals.push(normal[0], normal[1], normal[2]);
+    part.uvs.push(snap(u), snap(v));
   });
 }
 
@@ -434,18 +441,38 @@ export function assemble(
   place: { point: (local: Vec3) => Vec3; direction: (local: Vec3) => Vec3 },
 ): Part {
   const part: Part = { ...info, ...emptyShape() };
-  const triples = (list: number[], change: (value: Vec3) => Vec3) =>
-    Array.from({ length: list.length / 3 }, (_, index) => change(list.slice(index * 3, index * 3 + 3) as Vec3)).flat();
   for (const shape of shapes) {
-    const firstVertex = part.positions.length / 3;
-    const firstIndex = part.indices.length;
-    part.positions.push(...triples(shape.positions, place.point).map((value) => snap(value)));
-    part.normals.push(...triples(shape.normals, place.direction));
-    part.uvs.push(...shape.uvs);
-    part.indices.push(...shape.indices.map((index) => firstVertex + index));
-    part.groups.push(...shape.groups.map((group) => ({ ...group, start: firstIndex + group.start })));
+    append(part, shape, place);
   }
   return part;
+}
+
+/**
+ * The busiest place of the whole build, every corner goes through it: plain loops without lists in between. The house is
+ * built again with every move of the hand.
+ */
+function append(
+  to: Shape,
+  shape: Shape,
+  { point, direction }: { point: (local: Vec3) => Vec3; direction: (local: Vec3) => Vec3 },
+): void {
+  const { positions, normals } = shape;
+  const [firstVertex, firstIndex] = [to.positions.length / 3, to.indices.length];
+  for (let at = 0; at < positions.length; at += 3) {
+    const corner = point([positions[at] as number, positions[at + 1] as number, positions[at + 2] as number]);
+    const normal = direction([normals[at] as number, normals[at + 1] as number, normals[at + 2] as number]);
+    to.positions.push(snap(corner[0]), snap(corner[1]), snap(corner[2]));
+    to.normals.push(normal[0], normal[1], normal[2]);
+  }
+  for (const value of shape.uvs) {
+    to.uvs.push(value);
+  }
+  for (const index of shape.indices) {
+    to.indices.push(firstVertex + index);
+  }
+  for (const group of shape.groups) {
+    to.groups.push({ ...group, start: firstIndex + group.start });
+  }
 }
 
 export type Bounds = { min: Vec3; max: Vec3 };
@@ -454,12 +481,18 @@ export type Bounds = { min: Vec3; max: Vec3 };
 export function boundsOf(parts: readonly Part[]): Bounds | null {
   const min: Vec3 = [Infinity, Infinity, Infinity];
   const max: Vec3 = [-Infinity, -Infinity, -Infinity];
-  for (const part of parts) {
-    part.positions.forEach((value, index) => {
-      const axis = (index % 3) as 0 | 1 | 2;
-      min[axis] = Math.min(min[axis], value);
-      max[axis] = Math.max(max[axis], value);
-    });
+  for (const { positions } of parts) {
+    for (let at = 0; at < positions.length; at += 3) {
+      for (const axis of [0, 1, 2] as const) {
+        const value = positions[at + axis] as number;
+        if (value < min[axis]) {
+          min[axis] = value;
+        }
+        if (value > max[axis]) {
+          max[axis] = value;
+        }
+      }
+    }
   }
   return Number.isFinite(min[0]) ? { min, max } : null;
 }
@@ -491,30 +524,13 @@ export function placing({ at, turnDeg, scale }: Place): Parameters<typeof assemb
 
 /** complete mesh of pieces standing in many places */
 export function copied(info: PartInfo, copies: Copies[]): Part {
-  const { groups, positions, normals, uvs, indices } = emptyShape();
+  const whole = emptyShape();
   for (const { shape, places } of copies) {
     for (const place of places) {
-      const { point, direction } = placing(place);
-      const [firstVertex, firstIndex] = [positions.length / 3, indices.length];
-      // plain loops: a garden has more corners than its house, and is built again with every move of the hand
-      for (let at = 0; at < shape.positions.length; at += 3) {
-        const corner = point([shape.positions[at], shape.positions[at + 1], shape.positions[at + 2]] as Vec3);
-        const normal = direction([shape.normals[at], shape.normals[at + 1], shape.normals[at + 2]] as Vec3);
-        positions.push(snap(corner[0]), snap(corner[1]), snap(corner[2]));
-        normals.push(normal[0], normal[1], normal[2]);
-      }
-      for (const value of shape.uvs) {
-        uvs.push(value);
-      }
-      for (const index of shape.indices) {
-        indices.push(firstVertex + index);
-      }
-      for (const group of shape.groups) {
-        groups.push({ ...group, start: firstIndex + group.start });
-      }
+      append(whole, shape, placing(place));
     }
   }
-  return { ...info, groups, positions, normals, uvs, indices, copies };
+  return { ...info, ...whole, copies };
 }
 
 type Ring = { at: Vec3; radius: number };
@@ -570,7 +586,14 @@ export function turnedBody(slot: SlotName, rings: readonly Ring[], corners: numb
 }
 
 /** bumpy ball with smooth light, for crowns of trees and bushes. random: from 0 to 1, always in the same order */
-export function blob(slot: SlotName, middle: Vec3, size: Vec3, bumps: number, random: () => number): Shape {
+export function blob(
+  slot: SlotName,
+  middle: Vec3,
+  size: Vec3,
+  bumps: number,
+  random: () => number,
+  color?: string,
+): Shape {
   const LONG = (1 + Math.sqrt(5)) / 2;
   let corners: Vec3[] = [
     [-1, LONG, 0],
@@ -657,7 +680,7 @@ export function blob(slot: SlotName, middle: Vec3, size: Vec3, bumps: number, ra
     });
   }).flat();
   return {
-    groups: [{ slot, start: 0, count: indices.length }],
+    groups: [{ slot, start: 0, count: indices.length, ...(color === undefined ? {} : { color }) }],
     positions: corners.flat().map((value) => snap(value)),
     normals: normals.flatMap(unit),
     uvs: uvs.flat(),
@@ -706,4 +729,135 @@ export function profile(slot: SlotName, outline: readonly [y: number, z: number]
   end(to, points, 1);
   end(from, [...points].reverse(), -1);
   return shape;
+}
+
+/**
+ * Round bar along any line: pipe, frame of a bicycle, hose. radius: one for all, or one for every point.
+ * closed: the end goes into the start, as with a tyre
+ */
+export function tube(
+  slot: SlotName,
+  points: readonly Vec3[],
+  radius: number | readonly number[],
+  options: { corners?: number; closed?: boolean; color?: string | undefined } = {},
+): Shape {
+  const { corners = 8, closed = false, color } = options;
+  const shape = emptyShape();
+  const minus = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const cross = (a: Vec3, b: Vec3): Vec3 => [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+  const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const count = points.length;
+  const at = (index: number) => points[(index + count) % count] as Vec3;
+  const ways = points.map((_, index): Vec3 => {
+    const [before, after] = closed ? [index - 1, index + 1] : [Math.max(0, index - 1), Math.min(count - 1, index + 1)];
+    return unit(minus(at(after), at(before)));
+  });
+  // carried along from ring to ring, so the tube is not twisted
+  const [first] = ways as [Vec3];
+  let side = unit(cross(first, Math.abs(first[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
+  const rings = points.map((point, index) => {
+    const way = ways[index] as Vec3;
+    const along = dot(side, way);
+    side = unit([side[0] - way[0] * along, side[1] - way[1] * along, side[2] - way[2] * along]);
+    const other = cross(way, side);
+    const thick = typeof radius === "number" ? radius : (radius[index] as number);
+    return Array.from({ length: corners }, (_, corner) => {
+      const turn = (corner / corners) * Math.PI * 2;
+      const out = [0, 1, 2].map(
+        (axis) => (side[axis] as number) * Math.cos(turn) + (other[axis] as number) * Math.sin(turn),
+      ) as Vec3;
+      return { out, place: point.map((value, axis) => snap(value + (out[axis] as number) * thick)) as Vec3 };
+    });
+  });
+  const face = (ends: { out: Vec3; place: Vec3 }[], flat: boolean) => {
+    const [a, b, c] = ends.map(({ place }) => place) as [Vec3, Vec3, Vec3];
+    const facing = cross(minus(b, a), minus(c, a));
+    if (Math.hypot(...facing) === 0) {
+      return;
+    }
+    const start = shape.positions.length / 3;
+    for (const { out, place } of ends) {
+      shape.positions.push(...place);
+      // in a tight bend the inner side folds over itself
+      shape.normals.push(...(flat || dot(out, facing) <= 0 ? unit(facing) : out));
+      shape.uvs.push(place[0] + place[2], place[1]);
+    }
+    shape.indices.push(start, start + 1, start + 2);
+  };
+  for (let index = 0; index < (closed ? count : count - 1); index += 1) {
+    const [ring, next] = [rings[index], rings[(index + 1) % count]] as [(typeof rings)[0], (typeof rings)[0]];
+    for (let corner = 0; corner < corners; corner += 1) {
+      const after = (corner + 1) % corners;
+      const [a, b, c, d] = [ring[corner], ring[after], next[after], next[corner]] as [
+        (typeof ring)[0],
+        (typeof ring)[0],
+        (typeof ring)[0],
+        (typeof ring)[0],
+      ];
+      face([a, b, c], false);
+      face([a, c, d], false);
+    }
+  }
+  if (!closed) {
+    const [start, end] = [rings[0], rings.at(-1)] as [(typeof rings)[0], (typeof rings)[0]];
+    for (let corner = 1; corner < corners - 1; corner += 1) {
+      face([start[0], start[corner + 1], start[corner]] as typeof start, true);
+      face([end[0], end[corner], end[corner + 1]] as typeof end, true);
+    }
+  }
+  addGroup(shape, slot, shape.indices.length, color);
+  return shape;
+}
+
+/** round, in sectors of different colours like a beach ball. missing colour = the one of the surface */
+export function ball(slot: SlotName, middle: Vec3, radius: number, colors: readonly (string | undefined)[]): Shape {
+  const [SECTORS, ROWS] = [colors.length * Math.max(2, Math.ceil(18 / colors.length)), 12];
+  const shape = emptyShape();
+  const point = (row: number, column: number): Vec3 => {
+    const [down, around] = [(row / ROWS) * Math.PI, ((column % SECTORS) / SECTORS) * Math.PI * 2];
+    const flat = row === 0 || row === ROWS ? 0 : Math.sin(down);
+    return [flat * Math.cos(around), Math.cos(down), -flat * Math.sin(around)];
+  };
+  for (let column = 0; column < SECTORS; column += 1) {
+    const start = shape.indices.length;
+    for (let row = 0; row < ROWS; row += 1) {
+      const outs = [
+        point(row, column),
+        point(row + 1, column),
+        ...(row + 1 < ROWS ? [point(row + 1, column + 1)] : []),
+        ...(row > 0 ? [point(row, column + 1)] : []),
+      ];
+      const first = shape.positions.length / 3;
+      for (const out of outs) {
+        shape.positions.push(...out.map((value, axis) => snap((middle[axis] as number) + value * radius)));
+        shape.normals.push(...out);
+        shape.uvs.push(column / SECTORS, row / ROWS);
+      }
+      for (let corner = 1; corner < outs.length - 1; corner += 1) {
+        shape.indices.push(first, first + corner, first + corner + 1);
+      }
+    }
+    addGroup(shape, slot, shape.indices.length - start, colors[Math.floor((column / SECTORS) * colors.length)]);
+  }
+  return shape;
+}
+
+/** leaning to one side: turned around the line on the ground from its front to its back, then moved sideways */
+export function leaned(shapes: readonly Shape[], degrees: number, aside: number): Shape[] {
+  const turn = (degrees * Math.PI) / 180;
+  const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+  const turned = ([x, y, z]: Vec3): Vec3 => [x * cos + y * sin, y * cos - x * sin, z];
+  const info = { entityId: "", kind: "", level: "", label: "" };
+  const { groups, positions, normals, uvs, indices } = assemble(info, shapes, {
+    direction: turned,
+    point(local) {
+      const [x, y, z] = turned(local);
+      return [x + aside, Math.max(0, y), z];
+    },
+  });
+  return [{ groups, positions, normals, uvs, indices }];
 }

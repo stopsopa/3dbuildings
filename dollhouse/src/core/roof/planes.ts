@@ -39,6 +39,9 @@ export type RoofPlane = {
     length?: number;
   };
   glass: boolean;
+  gutter: boolean;
+  /** null = placed by themselves */
+  pipes: readonly { id: string; offset: number }[] | null;
   covering: SlotName;
 };
 
@@ -152,6 +155,8 @@ export function planesOf(shape: RoofShape): RoofPlane[] {
       rise: thickness / Math.cos(radians(steepest)),
       regions: outline.length > 0 ? [[outline]] : [],
       glass: own?.glass ?? shape.glass,
+      gutter: own?.gutter ?? shape.gutters,
+      pipes: own?.pipes ?? null,
       covering: plane.pitchDeg < MIN_PITCH ? "roof.flat" : `roof.covering.${texture}`,
     };
   };

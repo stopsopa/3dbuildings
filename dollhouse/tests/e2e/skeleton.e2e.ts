@@ -119,12 +119,13 @@ test("full loop: copy an example, edit, view, tune, switch, delete", async ({ pa
   await expect(page.getByTestId(`project:${key}`)).toHaveCount(0);
 });
 
-test("tooltip and shortcut are shown on hover", async ({ page }) => {
+test("tooltip and shortcut are shown on hover", async ({ page }, info) => {
   await page.goto("/editor?project=example-cottage");
   await expectHouse(page);
   const save = page.getByTestId("editor-save");
   await save.hover();
   await expect(page.locator(".dh-tip:popover-open")).toContainText("Sends the last change");
+  await page.screenshot({ path: info.outputPath("top-bar.png"), clip: { x: 640, y: 0, width: 640, height: 220 } });
   const key = page.locator(".keybinding-tip:popover-open");
   await expect(key).toHaveText(/S$/);
   const onTop = () =>
@@ -368,11 +369,12 @@ test("tour-07: stairs, railing, taking a floor off", async ({ page }, info) => {
   await plan.focus();
   await page.keyboard.press("b");
   await page.keyboard.press("t");
-  await page.mouse.click(...(await inRoom("room-1", 0.1, 0.5)));
+  await page.mouse.click(...(await inRoom("room-1", 0.35, 0.5)));
   await done("stairs");
   await page.getByTestId("stairs-type:U").check();
   await done("shape");
-  // as a U they fit: the line about the problem goes, and the plan gets its place
+  // a U comes back to where it starts: it needs space there, which it has
+  await page.waitForTimeout(300);
   await expect(page.getByTestId("editor-findings").locator("li")).toHaveCount(0);
 
   // tooltip of what was just clicked covers a part of the plan
@@ -456,6 +458,14 @@ test("tour-08: roofs over rooms, hip, chimney, window, glass, porch, slope by ha
   await page.getByTestId("roof-side-glass").check();
   await done("glass");
   await shot("glass");
+  const pipe = await boxOf(plan.locator(".dh-pipe").first());
+  await page.mouse.move(pipe.x + pipe.width / 2, pipe.y + pipe.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(pipe.x + 30, pipe.y + 30, { steps: 5 });
+  await page.mouse.up();
+  await done("pipe");
+  await page.mouse.move(5, 5);
+  await shot("pipe");
 
   await page.getByTestId("levels").locator("li").last().click();
   await page.getByTestId("tool-porch").click();
@@ -506,17 +516,32 @@ test("tour-09: lawn, path, fence, tree, painted car, neighbour", async ({ page }
     await page.mouse.up();
   };
   await page.keyboard.press("g");
+  await expect(page.getByTestId("material:ground.grass")).toHaveAttribute("aria-selected", "true");
+  await page.mouse.move(...at(0.5, 0.5));
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: info.outputPath("materials.png") });
+  // the same key again: the other shape, and back
+  await page.keyboard.press("g");
+  await expect(page.getByTestId("ground-draw:ground-shape")).toBeChecked();
+  await page.getByTestId("ground-draw:ground").check();
+  await expect(page.getByTestId("tool-ground")).toHaveAttribute("aria-pressed", "true");
   await drag(at(0.08, 0.06), at(0.94, 0.94));
   await done("ground");
   await page.keyboard.press("g");
   await drag(at(0.3, 0.75), at(0.42, 0.94));
   await done("path");
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: info.outputPath("selected-ground.png") });
+  await plan.focus();
   await page.keyboard.press("f");
   await page.mouse.click(...at(0.08, 0.94));
   await page.mouse.click(...at(0.08, 0.06));
   await page.mouse.click(...at(0.9, 0.06));
   await page.keyboard.press("Enter");
   await done("fence");
+  await page.waitForTimeout(500);
+  await page.getByTestId("editor-preview").screenshot({ path: info.outputPath("selected-fence.png") });
   await page.getByTestId("thing:prop.tree").click();
   await page.mouse.click(...at(0.15, 0.85));
   await done("tree");
@@ -539,6 +564,47 @@ test("tour-09: lawn, path, fence, tree, painted car, neighbour", async ({ page }
   await page.mouse.move(5, 5);
   await page.waitForTimeout(600);
   await page.screenshot({ path: info.outputPath("garden.png") });
+
+  // on the plan: left wall of the house, then over the lawn behind it
+  const house = await boxOf(plan.locator(".dh-house").first());
+  await page.getByTestId("thing:hose.garden").click();
+  // the plan is drawn again with every change: for a moment its parts are nowhere
+  let lowest = 0;
+  const measure = async () => {
+    lowest = await plan
+      .locator(".dh-house")
+      .evaluateAll((walls) => Math.max(0, ...walls.map((wall) => wall.getBoundingClientRect().bottom)));
+    return lowest;
+  };
+  await expect.poll(measure).toBeGreaterThan(house.y);
+  await page.mouse.click(house.x + 60, lowest);
+  await page.mouse.click(house.x + 75, lowest + 40);
+  await page.mouse.click(house.x + 110, lowest + 50);
+  await plan.focus();
+  await page.keyboard.press("Enter");
+  await done("hose");
+  // one more point on the line, and away with it again
+  const points = plan.locator(".dh-corner");
+  await expect(points).toHaveCount(3);
+  await page.mouse.dblclick(house.x + 67, lowest + 20, { delay: 120 });
+  await expect(points).toHaveCount(4);
+  await page.getByTestId("line-add").click();
+  await expect(points).toHaveCount(5);
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: info.outputPath("points.png") });
+  await page.getByTestId("line-remove").click();
+  await plan.focus();
+  await expect(points).toHaveCount(4);
+  await page.getByTestId("thing:prop.bicycle").click();
+  await page.mouse.click(house.x + 130, lowest + 6);
+  await done("lean");
+  await page.mouse.click(house.x + 110, lowest + 50);
+  await page.getByTestId("param-color-orange").click();
+  await expect(page.getByTestId("param-color-orange")).toHaveAttribute("aria-pressed", "true");
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: info.outputPath("hose.png") });
 
   await page.getByTestId("levels").locator("li").last().click();
   await page.getByTestId("rooms").getByText("House next door").click();
@@ -567,9 +633,62 @@ test("textures and theme arrive, glass shines without complaints", async ({ page
   await expectHouse(page);
   await page.waitForLoadState("networkidle");
   expect(loaded.every((entry) => entry.startsWith("200"))).toBe(true);
-  expect(loaded.filter((entry) => entry.includes(".webp")).length).toBe(24);
+  expect(loaded.filter((entry) => entry.includes(".webp")).length).toBe(27);
   expect(models).toEqual([200]);
   await expect(page.getByTestId("event-log").locator("li")).toHaveCount(0);
+});
+
+test("showcase of things: bicycle on the wall, hose from the tap", async ({ page }, info) => {
+  await page.goto("/viewer?project=example-family-house");
+  const canvas = await expectHouse(page);
+  await page.waitForLoadState("networkidle");
+  const box = await boxOf(canvas);
+  await page.mouse.move(box.x + 300, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 540, box.y + 190, { steps: 6 });
+  await page.mouse.up();
+  await page.mouse.wheel(0, 150);
+  await page.waitForTimeout(600);
+  await canvas.screenshot({ path: info.outputPath("things.png") });
+  await page.mouse.move(box.x + 300, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 20, box.y + 230, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  await canvas.screenshot({ path: info.outputPath("pool.png") });
+  // one seat of the swing is pushed, goes there and back, the other one hangs still
+  const poked = page.getByTestId("event-log").locator("li", { hasText: "dollhouse:poked" });
+  search: for (let y = 0.9; y < 1; y += 0.01) {
+    for (let x = 0.4; x < 0.52; x += 0.01) {
+      await page.mouse.move(box.x + x * box.width, box.y + y * box.height);
+      await page.waitForTimeout(30);
+      if ((await canvas.evaluate((element) => element.style.cursor)) === "pointer") {
+        await page.mouse.down();
+        await page.mouse.up();
+        if ((await poked.count()) > 0) {
+          break search;
+        }
+      }
+    }
+  }
+  await expect(poked).toHaveCount(1);
+  const places = new Set<string>();
+  for (let index = 0; index < 4; index += 1) {
+    await page.waitForTimeout(350);
+    const picture = await canvas.screenshot({ path: info.outputPath(`swing-${index}.png`) });
+    places.add(picture.toString("base64"));
+  }
+  expect(places.size).toBeGreaterThan(2);
+
+  // the cross of a toast is not a big blue button
+  await page.goto("/editor?project=example-family-house");
+  await expectHouse(page);
+  await page.getByTestId("layer:roof").click();
+  await page.getByTestId("roof-cover").click();
+  const cross = page.locator("popover-toaster button").first();
+  await expect(cross).toBeVisible();
+  await expect(cross).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await page.screenshot({ path: info.outputPath("toast.png"), clip: { x: 780, y: 0, width: 500, height: 200 } });
 });
 
 test("doors and windows open with a click", async ({ page }, info) => {

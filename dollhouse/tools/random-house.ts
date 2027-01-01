@@ -280,12 +280,12 @@ export function randomHouse(seed: number, nearTolerance = false): Design {
     northDeg,
     ground: Array.from({ length: Math.floor(random() * 4) }, () => ({
       id: ids("ground"),
-      type: pick(["ground.grass", "ground.gravel", "ground.block-paving", "ground.not-installed"]),
+      type: pick(["ground.grass", "ground.gravel", "ground.pool", "ground.block-paving", "ground.not-installed"]),
       outline: box(between(-12, 2), between(-12, 2), between(1, 16), between(1, 16)),
     })),
     fences: Array.from({ length: Math.floor(random() * 2) }, () => ({
       id: ids("fence"),
-      type: pick(["fence.timber-panel", "fence.timber-panel", "fence.not-installed"]),
+      type: pick(["fence.timber-panel", "hose.garden", "fence.not-installed"]),
       path: Array.from({ length: 2 + Math.floor(random() * 3) }, () =>
         turned({ x: between(-14, 14), z: between(-14, 14) }),
       ),
@@ -295,7 +295,15 @@ export function randomHouse(seed: number, nearTolerance = false): Design {
     })),
     props: Array.from({ length: Math.floor(random() * 4) }, () => ({
       id: ids("prop"),
-      type: pick(["prop.tree", "prop.tree", "prop.car", "prop.not-installed"]),
+      type: pick([
+        "prop.tree",
+        "prop.bicycle",
+        "prop.motorcycle",
+        "prop.ball",
+        "prop.swing",
+        "prop.car",
+        "prop.not-installed",
+      ]),
       x: between(-12, 12),
       z: between(-12, 12),
       rotationDeg: between(0, 360),

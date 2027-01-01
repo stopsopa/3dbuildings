@@ -21,11 +21,21 @@ import { gripAt } from "./roof-tools.ts";
 import type { Selection } from "./selection.ts";
 import type { Draft, ToolName } from "./tools.ts";
 import { samePoint } from "../../core/tolerances.ts";
-import { addFence, addGround, addProp, moveFence, moveGround, updateGround, updateProp } from "./site-commands.ts";
+import {
+  addFence,
+  addGround,
+  addProp,
+  leanOn,
+  moveFence,
+  moveGround,
+  updateGround,
+  updateProp,
+} from "./site-commands.ts";
 import type { Snapped } from "./snap.ts";
 import { snapPoint, snapSideways, toGrid } from "./snap.ts";
 
 const LEVEL = "site";
+export const HOSE = "hose.garden";
 const named = (id: string, footprint: readonly Point[]): Room => ({
   id,
   level: LEVEL,
@@ -119,7 +129,10 @@ export function dragSite(design: Design, selection: Selection, from: Point, to: 
     const at = prop ? target(prop) : null;
     const round = (value: number) => (options.grid && !options.free ? toGrid(value) : value);
     return {
-      design: prop && at ? updateProp(design, prop.id, { x: round(at.x), z: round(at.z) }) : design,
+      design:
+        prop && at
+          ? updateProp(design, prop.id, options.free ? at : leanOn(design, { ...prop, x: round(at.x), z: round(at.z) }))
+          : design,
       snapped: null,
     };
   }
@@ -170,7 +183,12 @@ export function dragSite(design: Design, selection: Selection, from: Point, to: 
 }
 
 /** the garden with what is being placed right now, so the house shows it before it is there. null = nothing to show */
-export function withDraft(design: Design, tool: ToolName, draft: Draft | null): Design | null {
+export function withDraft(
+  design: Design,
+  tool: ToolName,
+  draft: Draft | null,
+  groundType: string | null = null,
+): Design | null {
   let last = 0;
   const ids = () => `draft-${(last += 1)}`;
   if (tool === "prop" && draft?.kind === "outline" && draft.prop) {
@@ -181,11 +199,13 @@ export function withDraft(design: Design, tool: ToolName, draft: Draft | null): 
   }
   const points = draft.points.filter((point, index, all) => index === 0 || !samePoint(point, all[index - 1] as Point));
   return (
-    (tool === "fence"
-      ? addFence(design, ids, points, false)?.design
-      : tool === "ground" || tool === "ground-shape"
-        ? addGround(design, ids, points)?.design
-        : null) ?? null
+    (tool === "hose"
+      ? addFence(design, ids, points, false, HOSE)?.design
+      : tool === "fence"
+        ? addFence(design, ids, points, false)?.design
+        : tool === "ground" || tool === "ground-shape"
+          ? addGround(design, ids, points, groundType)?.design
+          : null) ?? null
   );
 }
 

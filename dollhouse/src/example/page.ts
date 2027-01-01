@@ -88,7 +88,9 @@ function setUpTool(current: ToolName): void {
         "data-testid": testId,
         interestfor: ui.tooltip(testId),
       },
-      name.charAt(0).toUpperCase() + name.slice(1),
+      // icons have the names of the modes
+      h("span", { class: "gcp-icon", "data-icon": name }),
+      ` ${name.charAt(0).toUpperCase()}${name.slice(1)}`,
     );
     return ui.withKeybinding(link, testId);
   });
@@ -106,7 +108,7 @@ function setUpTool(current: ToolName): void {
 
 function setUpLog(): void {
   const log = document.querySelector("#log");
-  for (const name of ["event", "peel", "opening", "quality", "warning", "error"]) {
+  for (const name of ["event", "peel", "opening", "poked", "quality", "warning", "error"]) {
     tool.addEventListener(`dollhouse:${name}`, (event) => {
       log?.prepend(h("li", {}, `dollhouse:${name} ${JSON.stringify((event as CustomEvent).detail)}`));
     });
@@ -172,6 +174,7 @@ function watchEvents(): void {
     ["restored", "restored"],
     ["peel", "peel"],
     ["opening", "open"],
+    ["poked", "poke"],
     ["project-created", "create"],
     ["project-deleted", "delete"],
   ] as const) {

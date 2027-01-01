@@ -36,10 +36,12 @@ export const TOOL_TITLES: Record<ToolName, string> = {
   plane: "Slope drawn by hand",
   chimney: "Chimney",
   "roof-window": "Roof window",
+  pipe: "Downpipe",
   ground: "Patch of ground",
   "ground-shape": "Ground of any shape",
   fence: "Fence",
   prop: "Thing for the garden",
+  hose: "Garden hose",
 };
 
 const LEAVE: Hint = { button: "tool-cancel", text: "back to Select" };
@@ -67,10 +69,22 @@ function selected(kind: Selection["kind"]): Hint[] {
         remove,
         leave,
       ];
+    case "pipe":
+      return [{ press: "Drag", text: "move it along its gutter" }, common[1] as Hint, remove, leave];
     case "ground":
-      return [{ press: "Drag", text: "move it, or its corners and sides" }, common[1] as Hint, remove, leave];
+      return [
+        { press: "Drag", text: "move it, or its corners and sides" },
+        { press: "Double click", text: "on a side: add a corner" },
+        remove,
+        leave,
+      ];
     case "fence":
-      return [{ press: "Drag", text: "move it, or one of its points" }, common[1] as Hint, remove, leave];
+      return [
+        { press: "Drag", text: "move it, or one of its points" },
+        { press: "Double click", text: "on the line: add a point" },
+        remove,
+        leave,
+      ];
     case "stairs":
     case "roof":
     case "annex":
@@ -92,10 +106,22 @@ export function hintsFor(
   selection: Selection | null,
   layer: Layer = "floor",
 ): Hint[] {
+  const shape: Hint = { button: "tool-ground", text: tool === "ground" ? "free shape" : "rectangle" };
+  if ((tool === "ground" || tool === "ground-shape") && placed === 0) {
+    return [
+      tool === "ground" ? { press: "Drag", text: "from corner to corner" } : { press: "Click", text: "first corner" },
+      shape,
+      LEAVE,
+    ];
+  }
   switch (tool) {
     case "railing":
+    case "hose":
     case "fence":
       if (placed === 0) {
+        if (tool === "hose") {
+          return [{ press: "Click", text: "on a wall of the house, where the tap is" }, LEAVE];
+        }
         return [{ press: "Click", text: `where the ${tool} starts` }, LEAVE];
       }
       return placed === 1
@@ -132,6 +158,8 @@ export function hintsFor(
     case "window":
     case "passage":
       return [{ press: "Click", text: "on a wall" }, LEAVE];
+    case "pipe":
+      return [{ press: "Click", text: "on a gutter, along the lower edge of a roof" }, LEAVE];
     case "chimney":
     case "roof-window":
       return [{ press: "Click", text: "on a roof" }, LEAVE];
@@ -146,6 +174,15 @@ export function hintsFor(
           { button: "tool-cancel", text: "take it back" },
         ];
       }
+      if ((selection?.kind === "fence" || selection?.kind === "ground") && selection.grip?.part === "corner") {
+        const name = selection.kind === "fence" ? "point" : "corner";
+        return [
+          { press: "Drag", text: `move this ${name}` },
+          { button: "selected-delete", text: `remove this ${name}`, main: true },
+          { press: "Double click", text: `on the line: add a ${name}` },
+          { button: "tool-cancel", text: "unselect" },
+        ];
+      }
       return selection
         ? selected(selection.kind)
         : [
@@ -155,7 +192,7 @@ export function hintsFor(
                 layer === "garden"
                   ? "pick ground, a fence, a thing"
                   : layer === "roof"
-                    ? "pick a roof, chimney, window"
+                    ? "pick a roof, chimney, window, downpipe"
                     : "pick a room, wall, corner, door, stairs",
             },
             { press: "Drag", text: "move it, or the plan on an empty place" },

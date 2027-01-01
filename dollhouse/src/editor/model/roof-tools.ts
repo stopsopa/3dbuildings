@@ -31,6 +31,7 @@ import {
   updateCustomPlane,
   updateRoof,
 } from "./roof-commands.ts";
+import { movePipe, snapPipe } from "./pipe-commands.ts";
 import type { Selection } from "./selection.ts";
 import type { SnapOptions } from "./snap.ts";
 import { snapPoint, snapSideways } from "./snap.ts";
@@ -99,6 +100,16 @@ export function pickRoof(
       ),
     ),
   );
+  // pipes stand near corners: of the two the nearer one is meant
+  const corner = grip?.part === "corner" ? held?.find(({ id }) => id === grip.id) : undefined;
+  const pipe = scene.gutters
+    .flatMap((gutter) => gutter.pipes.map((one) => ({ gutter, one, far: distance(one.at, pointer) })))
+    .filter(({ far }) => far <= reach * 1.3 && (!corner || far < distance(corner, pointer)))
+    .sort((a, b) => a.far - b.far)[0];
+  if (pipe) {
+    const { ownerId, planeId } = pipe.gutter;
+    return { kind: "pipe", roomId: null, roofId: ownerId, planeId, pipeId: pipe.one.id };
+  }
   if (chimney) {
     return { kind: "chimney", roomId: null, chimneyId: chimney.id };
   }
@@ -168,6 +179,10 @@ export function dragRoof(
       ? snapPoint(design, point, { ...options, levelId, moving })
       : snapRoof(design, point, options, moving, selection.kind === "roof" ? selection.planeId : undefined);
 
+  if (selection.kind === "pipe") {
+    const offset = snapPipe(scene.gutters, selection, to, options);
+    return offset === null ? nothing : { design: movePipe(design, selection, selection.pipeId, offset), snapped: null };
+  }
   if (selection.kind === "chimney") {
     const chimney = design.chimneys.find(({ id }) => id === selection.chimneyId);
     const roof = design.roofs.find(({ id }) => id === chimney?.roofId);

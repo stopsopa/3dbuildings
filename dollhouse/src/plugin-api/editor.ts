@@ -25,20 +25,29 @@ export function defineEditor(runtime: Runtime, editor: Omit<ElementEditor, "id">
 
 /** step of a number field */
 export const step = (size: number) => v.metadata<number, { step: number }>({ step: size });
-export const color = () =>
-  v.pipe(v.string(), v.regex(/^#[0-9a-f]{6}$/i), v.metadata<string, { color: true }>({ color: true }));
+/** presets: usual colours offered beside the free choice, by name */
+export const color = (presets: Record<string, string> = {}) =>
+  v.pipe(
+    v.string(),
+    v.regex(/^#[0-9a-f]{6}$/i),
+    v.metadata<string, { color: true; presets: Record<string, string> }>({ color: true, presets }),
+  );
 
 export type FormField =
   | { name: string; type: "number"; min: number; max: number; step: number }
   | { name: string; type: "choice"; options: string[] }
   | { name: string; type: "switch" }
-  | { name: string; type: "color" };
+  | { name: string; type: "color"; presets: Record<string, string> };
 
 type Inspectable = {
   type: string;
   entries?: Record<string, Inspectable>;
   options?: string[];
-  pipe?: { type: string; requirement?: number; metadata?: { step?: number; color?: boolean } }[];
+  pipe?: {
+    type: string;
+    requirement?: number;
+    metadata?: { step?: number; color?: boolean; presets?: Record<string, string> };
+  }[];
 };
 
 /** schema -> description of its form, in the order of the schema */
@@ -49,6 +58,7 @@ export function formOf(schema: ElementEditor["params"]): FormField[] {
     const metadata = Object.assign({}, ...pipe.map((item) => item.metadata ?? {})) as {
       step?: number;
       color?: boolean;
+      presets?: Record<string, string>;
     };
     if (field.type === "number") {
       const [min, max] = [limit("min_value"), limit("max_value")];
@@ -64,7 +74,7 @@ export function formOf(schema: ElementEditor["params"]): FormField[] {
       return { name, type: "switch" };
     }
     if (metadata.color) {
-      return { name, type: "color" };
+      return { name, type: "color", presets: metadata.presets ?? {} };
     }
     throw new Error(`param "${name}" has a type without a form field: ${field.type}`);
   });

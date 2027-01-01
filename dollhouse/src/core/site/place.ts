@@ -6,11 +6,19 @@
  *   over a lawn cuts the lawn, nobody has to draw around it
  * - things stand on the ground which is under them
  */
-import type { Params, PropRuntime } from "../../plugin-api/index.ts";
+import type { Params, PropRuntime, WallSpot } from "../../plugin-api/index.ts";
 import { completeParams } from "../../plugin-api/index.ts";
 import { findRuntime } from "../../plugins/registry.ts";
 import { tidyRing } from "../geometry/convex.ts";
-import { crossesItself, distance, isInside, outlineArea } from "../geometry/plane.ts";
+import {
+  crossesItself,
+  directionOf,
+  distance,
+  isInside,
+  nearestOnSegment,
+  outlineArea,
+  rightOf,
+} from "../geometry/plane.ts";
 import type { Region } from "../geometry/regions.ts";
 import { cutOut } from "../geometry/regions.ts";
 import { placing } from "../parts.ts";
@@ -23,7 +31,7 @@ import { GRID, MIN_AREA, MIN_EDGE } from "../tolerances.ts";
 export const GROUND_TOP = 0.03;
 
 export type PlacedGround = { ground: Ground; regions: Region[] };
-export type PlacedFence = { fence: Fence; sections: [Point, Point][] };
+export type PlacedFence = { fence: Fence; sections: [Point, Point][]; wall: WallSpot | null };
 export type PlacedProp = {
   prop: Prop;
   size: { width: number; depth: number; height: number };
@@ -59,6 +67,38 @@ export const propRuntime = (type: string): PropRuntime | undefined => {
   return runtime?.kind === "prop" ? runtime : undefined;
 };
 
+/** how near a line has to start to a wall to belong to it */
+const AT_WALL = 0.12;
+
+/** nearest outer side of the house on the ground. reach: farther ones do not count */
+export function wallNear(
+  design: Pick<Design, "rooms" | "levels" | "walls">,
+  point: Point,
+  reach: number,
+  rooms: readonly Room[] = design.rooms,
+): WallSpot | null {
+  const onGround = new Set(design.levels.filter(({ elevation }) => elevation < GRID).map(({ id }) => id));
+  const standing = rooms.filter(({ level }) => onGround.has(level));
+  const found = standing
+    .flatMap(({ footprint, walls }) =>
+      footprint.flatMap((from, index) => {
+        const settings = walls[from.id];
+        const to = footprint[(index + 1) % footprint.length] as Point;
+        const out = rightOf(directionOf(from, to));
+        const near = nearestOnSegment(point, from, to).point;
+        const half = (settings?.thickness ?? design.walls.exteriorThickness) / 2;
+        const spot = { x: near.x + out.x * half, z: near.z + out.z * half, out };
+        // another room is behind it, or nothing stands there
+        const inside = standing.some((room) =>
+          isInside({ x: near.x + out.x * (half + GRID), z: near.z + out.z * (half + GRID) }, room.footprint),
+        );
+        return inside || settings?.kind === "none" ? [] : [{ spot, far: distance(spot, point) }];
+      }),
+    )
+    .sort((a, b) => a.far - b.far)[0];
+  return found && found.far <= reach ? found.spot : null;
+}
+
 export function placeSite(design: Design, builtRooms: readonly Room[]): PlacedSite & { problems: Finding[] } {
   const problems: Finding[] = [];
   const { site } = design;
@@ -68,8 +108,8 @@ export function placeSite(design: Design, builtRooms: readonly Room[]): PlacedSi
   const house = [...own, ...design.porches, ...design.conservatories]
     .filter(({ level }) => onGround.has(level))
     .map(({ footprint }) => footprint);
-  const unknown = (kind: string, { id, type }: { id: string; type: string }, path: string) => {
-    if (findRuntime(type)?.kind !== kind) {
+  const unknown = (kinds: string[], { id, type }: { id: string; type: string }, path: string) => {
+    if (!kinds.includes(findRuntime(type)?.kind ?? "")) {
       problems.push(finding("unknown-plugin", path, `"${type}" is not installed`, id));
     }
   };
@@ -80,9 +120,11 @@ export function placeSite(design: Design, builtRooms: readonly Room[]): PlacedSi
       problems.push(finding("self-crossing", path, "outline of a patch of ground crosses itself, left out", ground.id));
       return [];
     }
-    unknown("ground", ground, path);
+    unknown(["ground"], ground, path);
     const ring = tidyRing(ground.outline.map(({ x, z }) => ({ x, z })));
-    return ring.length > 2 && outlineArea(ring) > MIN_AREA ? [{ ground, ring, area: outlineArea(ring) }] : [];
+    return ring.length > 2 && outlineArea(ring) > MIN_AREA
+      ? [{ ground, ring, area: outlineArea(ring), top: groundTop(ground.type) }]
+      : [];
   });
   const ground = patches.map((patch): PlacedGround => {
     const over = patches.filter(
@@ -101,12 +143,12 @@ export function placeSite(design: Design, builtRooms: readonly Room[]): PlacedSi
       problems.push(finding("short-edge", path, `a fence has a part shorter than ${MIN_EDGE * 1000} mm`, fence.id));
       return [];
     }
-    unknown("fence", fence, path);
-    return [{ fence, sections }];
+    unknown(["fence", "hose"], fence, path);
+    return [{ fence, sections, wall: wallNear(design, fence.path[0] as Point, AT_WALL, builtRooms) }];
   });
 
   const props = [...site.props].sort(byId).map((prop): PlacedProp => {
-    unknown("prop", prop, `site.props[${site.props.indexOf(prop)}]`);
+    unknown(["prop"], prop, `site.props[${site.props.indexOf(prop)}]`);
     const size = sizeOfProp(prop.type, prop.params, prop.pluginVersion);
     return { prop, size, outline: propOutline(prop, size), height: groundAt(prop, patches) };
   });
@@ -118,5 +160,14 @@ export function placeSite(design: Design, builtRooms: readonly Room[]): PlacedSi
   };
 }
 
-const groundAt = (point: Point, patches: readonly { ring: readonly Point[] }[]): number =>
-  patches.some(({ ring }) => isInside(point, ring)) ? GROUND_TOP : 0;
+/** how high the surface of this ground is */
+export function groundTop(type: string): number {
+  const runtime = findRuntime(type);
+  return (runtime?.kind === "ground" ? runtime.top : undefined) ?? GROUND_TOP;
+}
+
+/** of patches which lie on each other the smallest one is seen */
+export function groundAt(point: Point, patches: readonly { ring: readonly Point[]; top: number }[]): number {
+  const under = patches.filter(({ ring }) => isInside(point, ring));
+  return under.sort((a, b) => outlineArea(a.ring) - outlineArea(b.ring))[0]?.top ?? 0;
+}

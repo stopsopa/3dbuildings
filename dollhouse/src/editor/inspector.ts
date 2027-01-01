@@ -40,7 +40,10 @@ import {
   updateRoof,
 } from "./model/roof-commands.ts";
 import { layoutOf } from "./model/selection.ts";
+import type { Side } from "./model/pipe-commands.ts";
+import { isPlacedByHand, movePipe, pipesOf, resetPipes } from "./model/pipe-commands.ts";
 import type { Selection } from "./model/selection.ts";
+import { createSwatches } from "./swatches.ts";
 import type { Layer } from "./model/tools.ts";
 import { updateFence, updateGround, updateProp } from "./model/site-commands.ts";
 import { isGhostRoof } from "../core/site/ghost.ts";
@@ -65,11 +68,19 @@ const WALL_KIND_LABELS: Record<WallKind, string> = { full: "Full wall", low: "Lo
 
 export function createInspector(
   ui: Ui,
-  actions: { apply: (design: Design, merge: string) => void; current: () => Design; split: () => void },
+  actions: {
+    addPipe: (side: Side) => void;
+    apply: (design: Design, merge: string) => void;
+    current: () => Design;
+    split: () => void;
+    addPoint: () => void;
+    removePoint: () => void;
+  },
 ) {
   const element = h("div", { class: "dh-inspector", "data-testid": "inspector" });
   let shown = "";
   let fillers: Filler[] = [];
+  const swatches = createSwatches();
 
   /** optional: empty = default of the house */
   function numberField(options: {
@@ -178,7 +189,7 @@ export function createInspector(
       h(
         "p",
         {},
-        "Draw the lawn first, then paths and drives on it. Trees and cars are in the list on the left. Everything can be drawn and placed on the plan or right in the picture of the house.",
+        "Draw the lawn first, then paths and drives on it. Trees, cars, a bicycle and more are in the list on the left. Everything can be drawn and placed on the plan or right in the picture of the house.",
       ),
       north(),
     ];
@@ -196,27 +207,63 @@ export function createInspector(
     return row;
   }
 
+  /** points of a fence or hose, corners of ground. The one which is held is removed */
+  function pointButtons(name: "point" | "corner", countOf: (design: Design) => number, least: () => number) {
+    const add = ui.button({
+      testId: "line-add",
+      label: `Add a ${name}`,
+      secondary: true,
+      tip: "left",
+      onClick: actions.addPoint,
+    });
+    const remove = ui.button({
+      testId: "line-remove",
+      label: `Remove this ${name}`,
+      secondary: true,
+      tip: "left",
+      onClick: actions.removePoint,
+    });
+    fillers.push(({ design, selection }) => {
+      const held = selection !== null && "grip" in selection && selection.grip?.part === "corner";
+      remove.button.disabled = !held || countOf(design) <= least();
+    });
+    return h("div", { class: "dh-points" }, add, remove);
+  }
+
   function groundFields(groundId: string): HTMLElement[] {
     const type = ui.radios(
       "ground-type",
       "Made of",
-      EDITORS.filter(({ id }) => id.startsWith("ground.")).map(({ id, label }) => ({ value: id, label })),
+      EDITORS.filter(({ id }) => id.startsWith("ground.")).map(({ id, label }) => {
+        const runtime = findRuntime(id);
+        return { value: id, label, picture: swatches.make(runtime?.kind === "ground" ? runtime.slot : "missing") };
+      }),
       (value) => actions.apply(updateGround(actions.current(), groundId, { type: value }), "ground-type"),
     );
     fillers.push(({ design }) => type.set(design.site.ground.find(({ id }) => id === groundId)?.type ?? ""));
-    return [h("h2", {}, "Ground"), type.element];
+    const corners = (design: Design) => design.site.ground.find(({ id }) => id === groundId)?.outline.length ?? 0;
+    return [h("h2", {}, "Ground"), type.element, pointButtons("corner", corners, () => 3)];
   }
 
   function fenceFields(fenceId: string): HTMLElement[] {
     const fenceOf = (design: Design) => design.site.fences.find(({ id }) => id === fenceId);
     return [
       ...elementFields("Fence", fenceOf, (design, params) => updateFence(design, fenceId, { params })),
-      checkbox(
-        "fence-closed",
-        "Closed all around",
-        (design) => fenceOf(design)?.closed === true,
-        (design, closed) => updateFence(design, fenceId, { closed }),
+      pointButtons(
+        "point",
+        (design) => fenceOf(design)?.path.length ?? 0,
+        () => (fenceOf(actions.current())?.closed ? 3 : 2),
       ),
+      ...(findRuntime(fenceOf(actions.current())?.type ?? "")?.kind === "hose"
+        ? []
+        : [
+            checkbox(
+              "fence-closed",
+              "Closed all around",
+              (design) => fenceOf(design)?.closed === true,
+              (design, closed) => updateFence(design, fenceId, { closed }),
+            ),
+          ]),
     ];
   }
 
@@ -285,19 +332,10 @@ export function createInspector(
       (value) => actions.apply(setWall(actions.current(), roomId, edgeId, { kind: value as WallKind }), "wall-kind"),
     );
     const settings = ({ design }: Inspected) => roomOf(design, roomId)?.walls[edgeId];
-    const look = ui.radios(
-      "wall-texture",
-      "Outside look",
-      [
-        { value: "primary", label: "Main" },
-        { value: "secondary", label: "Second" },
-        { value: "accent", label: "Accent" },
-      ],
-      (value) => {
-        const texture = value as NonNullable<WallSettings["texture"]>;
-        actions.apply(setWall(actions.current(), roomId, edgeId, { texture }), "wall-texture");
-      },
-    );
+    const look = ui.radios("wall-texture", "Outside look", wallLooks(), (value) => {
+      const texture = value as NonNullable<WallSettings["texture"]>;
+      actions.apply(setWall(actions.current(), roomId, edgeId, { texture }), "wall-texture");
+    });
     const height = numberField({
       testId: "wall-height",
       label: "Height of low wall (m)",
@@ -457,9 +495,14 @@ export function createInspector(
     ];
   }
 
-  const COVERINGS = [
-    { value: "primary", label: "Main" },
-    { value: "secondary", label: "Second" },
+  const coverings = () => [
+    { value: "primary", label: "Main", picture: swatches.make("roof.covering.primary") },
+    { value: "secondary", label: "Second", picture: swatches.make("roof.covering.secondary") },
+  ];
+  const wallLooks = () => [
+    { value: "primary", label: "Main", picture: swatches.make("wall.exterior.primary") },
+    { value: "secondary", label: "Second", picture: swatches.make("wall.exterior.secondary") },
+    { value: "accent", label: "Accent", picture: swatches.make("wall.exterior.accent") },
   ];
 
   /** the same for roofs of the house, of porches and of conservatories */
@@ -491,7 +534,7 @@ export function createInspector(
       ],
       (value) => actions.apply(write(actions.current(), { ridge: value as "long" | "short" }), "roof-ridge"),
     );
-    const texture = ui.radios("roof-texture", "Covering", COVERINGS, (value) =>
+    const texture = ui.radios("roof-texture", "Covering", coverings(), (value) =>
       actions.apply(write(actions.current(), { texture: value as Roof["texture"] }), "roof-texture"),
     );
     const degrees = (testId: string, label: string, name: "pitchDeg" | "hipPitchDeg") =>
@@ -528,6 +571,20 @@ export function createInspector(
       (design) => read(design)?.gutters === true,
       (design, on) => write(design, { gutters: on }),
     );
+    const side = { roofId: ownerId, planeId: planeId ?? "" };
+    const ownGutter = checkbox(
+      "roof-side-gutter",
+      "Gutter on this side",
+      (design) => read(design)?.planes[side.planeId]?.gutter ?? read(design)?.gutters === true,
+      (design, gutter) => setSide(design, ownerId, side.planeId, { gutter }),
+    );
+    const addPipe = ui.button({
+      testId: "pipe-add",
+      label: "Add a downpipe",
+      secondary: true,
+      tip: "left",
+      onClick: () => actions.addPipe(side),
+    });
     const glass = ui.toggle("roof-side-glass", "This side is glass", "checkbox");
     glass.input.addEventListener("input", () =>
       actions.apply(
@@ -551,13 +608,16 @@ export function createInspector(
       eaves.hidden = custom;
       texture.element.hidden = kind === "flat";
       gutters.hidden = kind === "flat";
+      ownGutter.hidden = kind === "flat";
+      addPipe.button.disabled = !(roof?.planes[side.planeId]?.gutter ?? roof?.gutters);
+      addPipe.hidden = kind === "flat";
     });
     return [
       type.element,
       pitch,
       hipPitch,
       ridge.element,
-      ...(planeId === undefined ? [] : [glass.element]),
+      ...(planeId === undefined ? [] : [glass.element, ownGutter, addPipe]),
       texture.element,
       gutters,
       eaves,
@@ -641,6 +701,37 @@ export function createInspector(
     ];
   }
 
+  function pipeFields(side: Side, pipeId: string): HTMLElement[] {
+    const back = ui.button({
+      testId: "pipe-reset",
+      label: "Place them automatically",
+      secondary: true,
+      tip: "left",
+      onClick: () => actions.apply(resetPipes(actions.current(), side), "pipe-reset"),
+    });
+    fillers.push(({ design }) => (back.button.disabled = !isPlacedByHand(design, side)));
+    return [
+      h("h2", {}, "Downpipe"),
+      numberField({
+        testId: "pipe-offset",
+        label: "Along the gutter (m)",
+        min: 0,
+        max: 1000,
+        step: 0.05,
+        read: ({ design }) => pipesOf(design, side).find(({ id }) => id === pipeId)?.offset,
+        write: (design, value) => movePipe(design, side, pipeId, value as number),
+      }),
+      ui.button({
+        testId: "pipe-add",
+        label: "Add a downpipe",
+        secondary: true,
+        tip: "left",
+        onClick: () => actions.addPipe(side),
+      }),
+      back,
+    ];
+  }
+
   function chimneyFields(chimneyId: string): HTMLElement[] {
     const chimneyOf = ({ design }: Inspected) => design.chimneys.find(({ id }) => id === chimneyId);
     const size = (name: "width" | "depth" | "height", label: string, min: number, max: number) =>
@@ -677,15 +768,10 @@ export function createInspector(
   function annexFields(annexId: string): HTMLElement[] {
     const kind = findAnnex(actions.current(), annexId)?.kind;
     const annexOf = ({ design }: Inspected) => findAnnex(design, annexId)?.annex;
-    const texture = ui.radios(
-      "annex-texture",
-      "Look of walls",
-      [...COVERINGS, { value: "accent", label: "Accent" }],
-      (value) => {
-        const patch = { texture: value as Porch["texture"] };
-        actions.apply(updateAnnex(actions.current(), annexId, patch), "annex-texture");
-      },
-    );
+    const texture = ui.radios("annex-texture", "Look of walls", wallLooks(), (value) => {
+      const patch = { texture: value as Porch["texture"] };
+      actions.apply(updateAnnex(actions.current(), annexId, patch), "annex-texture");
+    });
     const support = ui.radios(
       "annex-support",
       "Roof stands on",
@@ -745,6 +831,8 @@ export function createInspector(
     switch (selection.kind) {
       case "roof":
         return roofFields(selection.roofId, selection.planeId);
+      case "pipe":
+        return pipeFields(selection, selection.pipeId);
       case "chimney":
         return chimneyFields(selection.chimneyId);
       case "annex":
@@ -864,12 +952,35 @@ export function createInspector(
           box.input.checked = value === true;
         }
       });
-      return box.element;
+      const presets = field.type === "color" ? Object.entries(field.presets) : [];
+      if (presets.length === 0) {
+        return box.element;
+      }
+      const buttons = presets.map(([title, value]) => {
+        const presetId = ui.addHelp(`${testId}-${title.toLowerCase()}`, {
+          name: title,
+          what: `${help.label} in this colour.`,
+          how: "Click it.",
+        });
+        const button = h("button", {
+          type: "button",
+          "aria-label": title,
+          "data-testid": presetId,
+          interestfor: ui.tooltip(presetId, "left"),
+        });
+        button.style.backgroundColor = value;
+        button.addEventListener("click", () => setParam(name, value));
+        fillers.push((inspected) => button.setAttribute("aria-pressed", String(read(inspected, name) === value)));
+        return button;
+      });
+      return h("div", {}, box.element, h("div", { class: "dh-presets no-gcp-css" }, ...buttons));
     });
   }
 
   return {
     element,
+    /** materials are shown as the house shows them */
+    setLook: swatches.setLook,
     show(inspected: Inspected): void {
       const { selection } = inspected;
       // which corner is held changes nothing here
@@ -882,6 +993,7 @@ export function createInspector(
       if (next !== shown) {
         shown = next;
         fillers = [];
+        swatches.forget();
         element.replaceChildren(
           ...(selection !== null
             ? fieldsOf(selection)

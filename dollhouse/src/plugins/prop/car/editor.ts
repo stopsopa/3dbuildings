@@ -5,7 +5,11 @@ import runtime from "./runtime.ts";
 
 export default defineEditor(runtime, {
   label: "Car",
-  about: "Family car in any colour.",
-  params: v.strictObject({ color: color() }),
-  help: { color: { label: "Paint", what: "Colour of the body.", how: "Pick any colour." } },
+  about: "Small family car.",
+  params: v.strictObject({ color: color(), trim: color(), rims: color() }),
+  help: {
+    color: { label: "Paint", what: "Colour of the body.", how: "Pick any colour." },
+    trim: { label: "Bumpers", what: "Colour of bumpers, sills and handles.", how: "Pick any colour." },
+    rims: { label: "Wheels", what: "Colour of the rims.", how: "Pick any colour." },
+  },
 });

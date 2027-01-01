@@ -3,6 +3,7 @@
  *   - floors above the edited one are taken off, so its rooms are seen from above
  *   - floors below it are pale
  *   - ground of every room of the edited floor is tinted, of the selected one strongly
+ *   - selected things keep their look, under a thin veil
  *   - walls of the selected room are coloured. A selected wall is coloured inside and on top, outside it shows its material
  * Only surfaces are renamed, geometry stays what the core made.
  */
@@ -18,6 +19,8 @@ const withSlot = ({ copies: _equal, ...part }: Part, slot: SlotName): Part => ({
   ...part,
   groups: [{ slot, start: 0, count: part.indices.length }],
 });
+
+const mark = (part: Part): Part => ({ ...part, marked: true });
 
 /** wholeHouse: nothing is taken off or paled, only the selection is marked */
 export function emphasize(
@@ -46,11 +49,12 @@ export function emphasize(
       (selection?.kind === "ground" && part.entityId === selection.groundId) ||
       (selection?.kind === "fence" && part.entityId === selection.fenceId) ||
       (selection?.kind === "prop" && part.entityId === selection.propId) ||
+      (selection?.kind === "pipe" && part.kind === "pipe" && part.label.endsWith(`/${selection.pipeId}`)) ||
       (selection?.kind === "chimney" && part.entityId === selection.chimneyId);
     const owner =
       selection?.kind === "roof" ? selection.roofId : selection?.kind === "annex" ? selection.annexId : null;
     if (part.level === SITE) {
-      return [chosen ? withSlot(part, "selection") : part];
+      return [chosen ? mark(part) : part];
     }
     const elevation = elevations.get(part.level) ?? 0;
     const above = elevation > edited.elevation || (part.roof === true && elevation === edited.elevation);
@@ -58,7 +62,8 @@ export function emphasize(
       return [];
     }
     if (chosen) {
-      return [withSlot(part, "selection")];
+      // its material and colour are what is being chosen: they have to be seen
+      return [mark(part)];
     }
     if (owner !== null && part.entityId === owner) {
       // edges only: covering and glass are what is being chosen

@@ -31,11 +31,15 @@ const topArea = (part: Part): number =>
 describe("ground", () => {
   it("the smaller patch is seen, the larger one is cut, and nothing lies under the house", () => {
     const { parts } = buildScene(family);
-    const [lawn, drive, path] = parts.filter(({ kind }) => kind === "ground") as [Part, Part, Part];
+    const [lawn, drive, path, pool] = parts.filter(({ kind }) => kind === "ground") as [Part, Part, Part, Part];
     assert.ok(Math.abs(topArea(drive) - 3.4 * 10.6) < 0.01);
     assert.ok(Math.abs(topArea(path) - 1.4 * 7) < 0.01);
     // both lie on it, the house takes 10 x 5 and 6 x 4
-    assert.ok(Math.abs(topArea(lawn) - (20 * 22 - 3.4 * 10.6 - 1.4 * 7 - 50 - 24)) < 0.01);
+    assert.ok(Math.abs(topArea(lawn) - (20 * 22 - 3.4 * 10.6 - 1.4 * 7 - 50 - 24 - 3 * 6)) < 0.01);
+    // water inside of a border
+    const water = pool.groups.filter(({ slot }) => slot === "pool.water").reduce((sum, { count }) => sum + count, 0);
+    assert.ok(water > 0 && water < pool.indices.length);
+    assert.ok(Math.abs((boundsOf([pool])?.max[1] as number) - 0.09) < 0.001);
   });
 
   it("patches never share a place, whatever their order is", () => {
@@ -75,6 +79,24 @@ describe("fences and things", () => {
     assert.deepStrictEqual(buildScene(family).parts, parts);
     const keys = parts.filter(({ kind }) => kind === "prop").flatMap(({ copies = [] }) => copies.map(({ key }) => key));
     assert.ok(new Set(keys).size > 2);
+  });
+
+  it("hose: from the tap on the wall down to the ground, a yellow end; away from walls without a tap", () => {
+    const hose = (x: number) => {
+      const path = [
+        { id: "a", x, z: 4.4 },
+        { id: "b", x: -3, z: 6 },
+        { id: "c", x: -1, z: 9 },
+      ];
+      const fence = { id: "h", type: "hose.garden", path, closed: false, pluginVersion: 1, params: {} };
+      const scene = buildScene({ ...family, site: { northDeg: 0, ground: [], props: [], fences: [fence] } });
+      return scene.parts.find(({ entityId }) => entityId === "h") as Part;
+    };
+    const [atWall, free] = [hose(-0.15), hose(-1)];
+    assert.ok((boundsOf([atWall])?.max[1] as number) > 0.5);
+    assert.ok((boundsOf([free])?.max[1] as number) < 0.1);
+    assert.ok(free.groups.some(({ color }) => color === "#f4c20d"));
+    assert.ok(Math.abs((boundsOf([atWall])?.max[0] as number) + 0.15) < 0.01);
   });
 
   it("showcase has every element there is", () => {
@@ -121,7 +143,7 @@ describe("models", () => {
     const file = readFileSync(new URL("../../plugins/prop/car/models/car.glb", import.meta.url));
     const empty = Buffer.from(file.toString("latin1").replace('"nodes":[0]', '"nodes":[9]'), "latin1");
     assert.throws(() => readModel(empty), /nothing to show/);
-    assert.strictEqual(readModels().size, 1);
+    assert.strictEqual(readModels().size, 4);
   });
 });
 

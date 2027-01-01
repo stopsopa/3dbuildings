@@ -845,7 +845,22 @@ describe("editor", () => {
       // the plan does not move while drawing
       drag(on(2, 4.5), on(3, 5.5));
       assert.strictEqual(byTestId<HTMLInputElement>("ground-type:ground.block-paving", el).checked, true);
+      // picture of every material, one under another
+      const pictures = [...byTestId("ground-type", el).querySelectorAll<HTMLElement>(".dh-swatch")];
+      assert.deepStrictEqual(pictures.map(({ dataset }) => dataset["slot"]).sort(), [
+        "ground.concrete",
+        "ground.grass",
+        "ground.gravel",
+        "ground.paving",
+        "pool.water",
+      ]);
+      await until(() => pictures.some(({ style }) => style.backgroundImage.includes("a.webp")), "texture");
       byTestId("ground-type:ground.gravel", el).click();
+      fake.frame();
+      // the same choice on the left, where things were
+      assert.strictEqual(byTestId("material:ground.gravel", el).getAttribute("aria-selected"), "true");
+      show("material:ground.concrete");
+      show("material:ground.gravel");
       press("tool-fence");
       for (const [x, z] of [on(-1, 5.8), on(8, 5.8)] as const) {
         send("pointerdown", x, z);
@@ -929,6 +944,35 @@ describe("editor", () => {
       press("editor-undo");
       assert.strictEqual(await editor.flush(), true);
       assert.ok(Math.abs(((await read())[0]?.x ?? 0) - 2) < 0.15);
+
+      // double click on a fence in the picture: one more point, slow clicks only pick it
+      (byTestId("layer:garden", el) as HTMLElement).click();
+      fake.frame();
+      press("tool-fence");
+      drag([-1, 5], [-1, 5]);
+      drag([4, 5], [4, 5]);
+      press("tool-finish");
+      fake.frame();
+      const fence = backend.log.parts.find(({ kind }) => kind === "fence") as Part;
+      const still = backend.log.cameras.at(-1) as Camera;
+      const tap = () => {
+        for (const name of ["pointerdown", "pointerup"]) {
+          const where = pixelOf(still, [middleOf(fence)[0], 1, middleOf(fence)[2]]);
+          canvas.dispatchEvent(new PointerEvent(name, { pointerId: 1, button: 0, ...where }));
+        }
+        fake.frame();
+      };
+      const count = async () => {
+        await editor.flush();
+        return (await createClient(server.settings).readDesign(key)).data.site.fences[0]?.path.length;
+      };
+      tap();
+      fake.advance(1000);
+      tap();
+      assert.strictEqual(await count(), 2);
+      fake.advance(100);
+      tap();
+      assert.strictEqual(await count(), 3);
     });
 
     it("porch and conservatory along a wall", async () => {

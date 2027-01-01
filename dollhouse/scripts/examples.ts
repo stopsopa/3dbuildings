@@ -182,7 +182,7 @@ function withRoofWindow(
 
 type Garden = {
   ground?: [type: string, corners: [x: number, z: number][]][];
-  fences?: { points: [x: number, z: number][]; closed?: true; params?: Params }[];
+  fences?: { type?: string; points: [x: number, z: number][]; closed?: true; params?: Params }[];
   props?: [type: string, x: number, z: number, rotationDeg: number, params?: Params][];
 };
 type Params = Opening["params"];
@@ -198,9 +198,9 @@ const withGarden = (design: Design, ids: IdGenerator, { ground = [], fences = []
         type: `ground.${type}`,
         outline: named(corners),
       })),
-      fences: fences.map(({ points, closed = false, params = {} }) => ({
+      fences: fences.map(({ type = "fence.timber-panel", points, closed = false, params = {} }) => ({
         id: ids("fence"),
-        type: "fence.timber-panel",
+        type,
         path: named(points),
         closed,
         pluginVersion: 1,
@@ -334,6 +334,7 @@ const EXAMPLES: House[] = [
           ["grass", rectangle(-5, -6, 20, 22)],
           ["block-paving", rectangle(6.5, 5.4, 3.4, 10.6)],
           ["gravel", rectangle(1.7, 9, 1.4, 7)],
+          ["pool", rectangle(11, -1, 3, 6)],
         ],
         fences: [
           {
@@ -352,13 +353,27 @@ const EXAMPLES: House[] = [
             ],
             params: { height: 1 },
           },
+          {
+            type: "hose.garden",
+            points: [
+              [-0.15, 4.4],
+              [-1.6, 4.9],
+              [-3.2, 6],
+              [-2.2, 7.6],
+              [-0.9, 8.4],
+              [-1.4, 10],
+            ],
+          },
         ],
         props: [
           ["car", 8.2, 9.6, 0, { color: "#2f5f8a" }],
           ["tree", -2.4, -3, 0, { height: 7, width: 4.6 }],
-          ["tree", 12.4, -2.6, 0],
+          ["tree", 12.4, -3.6, 0],
           ["tree", 12.6, 8.5, 0, { height: 4.5, width: 2.8 }],
           ["tree", -2.6, 12, 0],
+          ["bicycle", 4.6, 9.467, 270, { lean: "right" }],
+          ["ball", 0.2, 11.4, 0],
+          ["swing", 12.4, 12.4, 90, { seats: "two" }],
         ],
       });
     },
@@ -653,6 +668,18 @@ const SHOWCASE: House = {
         ["concrete", rectangle(5, 6, 4, 7)],
         ["block-paving", rectangle(10, -3, 3, 5)],
         ["block-paving", rectangle(11, -2, 1, 7)],
+        ["pool", rectangle(9.6, 9.6, 2.4, 3)],
+        [
+          "pool",
+          [
+            [-3.5, 7],
+            [-3.5, 8.2],
+            [-2.2, 8.2],
+            [-2.2, 7.6],
+            [-2.9, 7.6],
+            [-2.9, 7],
+          ],
+        ],
       ],
       fences: [
         {
@@ -662,6 +689,15 @@ const SHOWCASE: House = {
             [3, -4.8],
             [14.5, -4.5],
             [14.5, 12.5],
+          ],
+        },
+        {
+          type: "hose.garden",
+          points: [
+            [0, 9],
+            [1, 12],
+            [3, 11.6],
+            [3, 12.4],
           ],
         },
         {
@@ -680,6 +716,17 @@ const SHOWCASE: House = {
         ["tree", -4, 9, 0],
         ["tree", -4, -2.5, 0, { height: 8, width: 5 }],
         ["tree", 13, 4.5, 0, { height: 3, width: 3 }],
+        ["sedan", 1, -3.2, 90],
+        ["combi", -5, 5, 10],
+        ["van", 12.6, 9.6, 200],
+        ["motorcycle", 9.9, 3.9, 60],
+        ["bicycle", 4.2, 10, 30],
+        ["bicycle", 4.2, 11.5, 30, { lean: "left" }],
+        ["ball", 3, 10.4, 0],
+        ["swing", -3, -3.4, 0],
+        ["swing", -4.3, 11.6, 90, { seats: "two" }],
+        ["basketball", 3.5, 10.4, 0],
+        ["soccer-ball", 4, 10.8, 0],
       ],
     });
     return withConservatory(

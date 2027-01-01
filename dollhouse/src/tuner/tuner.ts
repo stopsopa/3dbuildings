@@ -366,6 +366,7 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
         ui.button({
           testId: "tuner-save",
           label: "Save now",
+          icon: "save",
           secondary: true,
           onClick: () => void session.saver.flush(),
         }),

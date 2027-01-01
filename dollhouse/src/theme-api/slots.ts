@@ -32,6 +32,8 @@ export const SLOTS = {
   "ground.concrete": "#b9b8b3",
   "ground.paving": "#a89f95",
   "ground.gravel": "#c4b79f",
+  "pool.water": "#4fb3cf",
+  "pool.edge": "#ddd6c8",
   /** slab under everything, when the presentation has one */
   "base.top": "#cfcabf",
   "base.side": "#a99f90",

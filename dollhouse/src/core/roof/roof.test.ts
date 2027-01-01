@@ -425,15 +425,15 @@ describe("wing beside a gable", () => {
 
 describe("gutters", () => {
   const house = readDefault("example-family-house");
-  const gutters = () => buildScene(house).parts.filter(({ kind }) => kind === "gutter");
+  const gutters = () => buildScene(house).parts.filter(({ kind }) => kind === "gutter" || kind === "pipe");
 
   it("along the lower edges, a pipe down to the ground, none where they are switched off", () => {
     const parts = gutters();
-    assert.strictEqual(parts.length, house.roofs.length);
+    assert.strictEqual(parts.filter(({ kind }) => kind === "gutter").length, house.roofs.length);
     const lowest = Math.min(...parts.flatMap(({ positions }) => positions.filter((_, index) => index % 3 === 1)));
     assert.ok(lowest > 0 && lowest < 0.1, String(lowest));
     const off = { ...house, roofs: house.roofs.map((roof) => ({ ...roof, gutters: false })) };
-    assert.ok(buildScene(off).parts.every(({ kind }) => kind !== "gutter"));
+    assert.ok(buildScene(off).parts.every(({ kind }) => kind !== "gutter" && kind !== "pipe"));
   });
 
   it("they leave with their roof", () => {

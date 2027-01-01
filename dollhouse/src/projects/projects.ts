@@ -292,7 +292,14 @@ export function createDollhouseProjects(el: HTMLElement, options: ProjectsOption
   function card(project: ProjectSummary): HTMLElement {
     const row = project.key;
     const open = projectUrl
-      ? ui.link({ testId: "project-open", row, label: "Open", href: fillKey(projectUrl, row) })
+      ? ui.link({
+          testId: "project-open",
+          row,
+          label: "Open",
+          // the list of the tuner only picks, the others lead to the editor
+          icon: mode === "pick" ? "tuner" : "editor",
+          href: fillKey(projectUrl, row),
+        })
       : ui.button({ testId: "project-open", row, label: "Open", onClick: () => select(row) });
     const actions =
       mode === "pick"

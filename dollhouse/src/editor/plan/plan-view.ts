@@ -28,6 +28,7 @@ export type PlanContent = {
   layer: Layer;
   site: SceneDescription["site"];
   roofs: SceneDescription["roofs"];
+  gutters: SceneDescription["gutters"];
   walls: readonly PlannedWall[];
   openings: readonly PlacedInWall[];
   stairs: SceneDescription["stairs"];
@@ -339,7 +340,7 @@ export function createPlanView(
   }
 
   /** everything on the plan of the roofs. Walls are shown pale below */
-  function drawRoofs({ design, walls, roofs, broken, selection }: PlanContent): SVGElement[] {
+  function drawRoofs({ design, walls, roofs, gutters, broken, selection }: PlanContent): SVGElement[] {
     const outline = selection?.kind === "roof" ? outlineOfSelected(design, selection) : null;
     const grip = selection?.kind === "roof" ? selection.grip : undefined;
     return [
@@ -350,6 +351,21 @@ export function createPlanView(
         .map(({ id, footprint }) =>
           svg("polygon", { class: "dh-room dh-broken", "data-testid": `plan-roof:${id}`, points: list(footprint) }),
         ),
+      ...gutters.map(({ line: [from, to] }) =>
+        svg("line", { class: "dh-gutter", x1: from.x, y1: from.z, x2: to.x, y2: to.z }),
+      ),
+      ...gutters.flatMap(({ pipes }) =>
+        pipes.map(({ id, at, shape }) => {
+          const chosen = selection?.kind === "pipe" && selection.pipeId === id;
+          return svg("circle", {
+            class: `dh-pipe${chosen ? " dh-selected" : ""}${shape ? "" : " dh-lost"}`,
+            "data-testid": `plan-pipe:${id}`,
+            cx: at.x,
+            cy: at.z,
+            r: px(chosen ? 8 : 6),
+          });
+        }),
+      ),
       ...(outline ? drawHandles(outline, grip?.part === "corner" ? grip.id : null) : []),
       ...design.roofs
         .filter(({ id, type }) => type === "custom" && roofs.some((roof) => roof.id === id))
@@ -393,9 +409,9 @@ export function createPlanView(
       ...[...design.porches, ...design.conservatories]
         .filter(({ level }) => level === lowest?.id)
         .map(({ footprint }) => svg("polygon", { class: "dh-house dh-open", points: list(footprint) })),
-      ...design.site.fences.map(({ id, path, closed }) =>
+      ...design.site.fences.map(({ id, type, path, closed }) =>
         svg(closed ? "polygon" : "polyline", {
-          class: `dh-fence${fence?.id === id ? " dh-selected" : ""}`,
+          class: `dh-fence${type.startsWith("hose.") ? " dh-hose" : ""}${fence?.id === id ? " dh-selected" : ""}`,
           points: list(path),
           "data-testid": `plan-fence:${id}`,
         }),
@@ -664,6 +680,14 @@ export function createPlanView(
   root.addEventListener("pointerleave", () => (last = null), { signal });
 
   let panning: { x: number; y: number } | null = null;
+  /**
+   * Counted here and not taken from "dblclick": the first press draws the plan again, what was under the mouse is another
+   * element when the button is released, and the browser sends no click at all.
+   */
+  const DOUBLE = { ms: 500, pixels: 6 };
+  let pressed: { x: number; y: number; time: number; second: boolean } | null = null;
+  const isNear = (event: PointerEvent, place: { x: number; y: number }) =>
+    Math.hypot(event.clientX - place.x, event.clientY - place.y) <= DOUBLE.pixels;
 
   root.addEventListener(
     "pointerdown",
@@ -675,6 +699,9 @@ export function createPlanView(
       } else if (event.button === 0) {
         root.focus?.();
         setFree(event.altKey);
+        const second =
+          pressed !== null && !pressed.second && event.timeStamp - pressed.time < DOUBLE.ms && isNear(event, pressed);
+        pressed = { x: event.clientX, y: event.clientY, time: event.timeStamp, second };
         handlers.down(toPlan(event));
         if (handlers.wantsPan()) {
           panning = { x: event.clientX, y: event.clientY };
@@ -706,6 +733,9 @@ export function createPlanView(
         panning = null;
         if (event.button !== 1 && event.button !== 2) {
           handlers.up(toPlan(event));
+          if (type === "pointerup" && pressed?.second && isNear(event, pressed)) {
+            handlers.doubleClick(toPlan(event));
+          }
         }
       },
       { signal },
@@ -713,7 +743,6 @@ export function createPlanView(
   }
   // right button moves the plan
   root.addEventListener("contextmenu", (event) => event.preventDefault(), { signal });
-  root.addEventListener("dblclick", (event) => handlers.doubleClick(toPlan(event)), { signal });
   root.addEventListener(
     "wheel",
     (event) => {

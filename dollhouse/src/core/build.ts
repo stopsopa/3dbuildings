@@ -14,7 +14,8 @@ import type { PlacedOpening } from "./geometry/openings.ts";
 import { buildOpening, buildWall, wallLabel } from "./geometry/wall-parts.ts";
 import { buildAnnex } from "./roof/annexes.ts";
 import { buildRoof, buildUnderRoofs } from "./roof/roof-parts.ts";
-import { buildGutters } from "./roof/gutters.ts";
+import type { PlacedGutter } from "./roof/gutters.ts";
+import { buildGutters, placeGutters } from "./roof/gutters.ts";
 import type { Roofs } from "./roof/roofs.ts";
 import { buildSite, SITE } from "./site/build-site.ts";
 import { markGhosts } from "./site/ghost.ts";
@@ -45,6 +46,7 @@ export type SceneDescription = {
   openings: { wall: PlannedWall; placed: PlacedOpening }[];
   stairs: PlacedStairs[];
   site: PlacedSite;
+  gutters: PlacedGutter[];
 } & Roofs;
 
 export class InvalidDesignError extends Error {
@@ -110,6 +112,7 @@ export function buildScene(input: unknown): SceneDescription {
     height: heights.get(room.id) as number,
   }));
   const underRoofs = buildUnderRoofs(roofs, dressed, standing);
+  const gutters = placeGutters([...roofs, ...annexes.map(({ roof }) => roof)], standing);
   const inPlace = walls.flatMap((wall) => (openings.get(wall) ?? []).map((placed) => ({ wall, placed })));
   const openingParts = inPlace
     .flatMap(({ wall, placed }) => buildOpening(placed, wall, levels.get(wall.level) as Level))
@@ -120,7 +123,7 @@ export function buildScene(input: unknown): SceneDescription {
     ...buildFloors(design, builtRooms, walls, stairs),
     ...underRoofs,
     ...roofs.flatMap(buildRoof),
-    ...buildGutters([...roofs, ...annexes.map(({ roof }) => roof)], standing),
+    ...buildGutters(gutters),
     ...annexes.flatMap((annex) => buildAnnex(annex, builtRooms, walls, design.walls.exteriorThickness)),
   ];
   const marked = markGhosts(design, house, new Map(dressed.map(({ wall, label }) => [label, wall])));
@@ -131,6 +134,7 @@ export function buildScene(input: unknown): SceneDescription {
     bounds: boundsOf(parts.filter(({ ghost, level }) => !ghost && level !== SITE)) ?? siteBounds,
     siteBounds,
     site,
+    gutters,
     northDeg: design.site.northDeg,
     problems,
     levels: design.levels

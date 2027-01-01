@@ -49,6 +49,7 @@ export function tickChange(action: string, design: Design): string[] {
     ...(roofs.some(({ chimneys }) => chimneys.length > 0) ? ["chimney"] : []),
     ...(roofs.some(({ windows }) => windows.length > 0) ? ["roof-window"] : []),
     ...(design.roofs.some(({ planes }) => Object.values(planes).some(({ glass }) => glass === true)) ? ["glass"] : []),
+    ...(design.roofs.some(({ planes }) => Object.values(planes).some(({ pipes }) => pipes)) ? ["pipe"] : []),
     ...(design.porches.length + design.conservatories.length > 0 ? ["annex"] : []),
     ...(design.site.ground.length > 0 ? ["ground"] : []),
     ...(design.site.ground.length > 1 ? ["path"] : []),
@@ -58,6 +59,10 @@ export function tickChange(action: string, design: Design): string[] {
     ...(design.site.props.some(({ type, params }) => type === "prop.car" && params["color"] !== CAR_PAINT)
       ? ["paint"]
       : []),
+    ...(design.site.props.some(({ params }) => params["lean"] === "left" || params["lean"] === "right")
+      ? ["lean"]
+      : []),
+    ...(design.site.fences.some(({ type }) => type === "hose.garden") ? ["hose"] : []),
     ...(design.rooms.some(({ ghost }) => ghost) ? ["neighbour"] : []),
     ...(problems.length > 0 ? ["problem"] : []),
   ];

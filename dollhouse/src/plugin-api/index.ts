@@ -10,7 +10,7 @@
 import type { Shape, Vec3 } from "../core/parts.ts";
 import type { SlotName } from "../theme-api/slots.ts";
 
-export { blob, box, turnedBody } from "../core/parts.ts";
+export { ball, blob, box, leaned, tube, turnedBody } from "../core/parts.ts";
 export type { Shape, Vec3 } from "../core/parts.ts";
 
 export type Params = Record<string, number | string | boolean>;
@@ -41,7 +41,7 @@ type Base<P extends Params> = {
 };
 
 /**
- * Door leaf or sash. It turns around a line through "at": y = upright, x = lying. Seen along that line (from above, from
+ * Door leaf, sash, seat of a swing. It turns around a line through "at": y = upright, x = lying. Seen along that line (from above, from
  * the right) positive degrees turn against the clock.
  */
 export type Leaf = { shapes: Shape[]; at: Vec3; axis: "x" | "y"; degrees: number };
@@ -59,7 +59,14 @@ export type OpeningRuntime<P extends Params = Params> = Base<P> & {
 export type FrameRuntime<P extends Params = Params> = Base<P> & { kind: "frame"; profile: FrameProfile };
 
 /** what a patch of ground is covered with: only a surface */
-export type GroundRuntime<P extends Params = Params> = Base<P> & { kind: "ground"; slot: SlotName };
+export type GroundRuntime<P extends Params = Params> = Base<P> & {
+  kind: "ground";
+  slot: SlotName;
+  /** height of its surface. Missing = as all ground */
+  top?: number;
+  /** raised border all around, inside of what was drawn */
+  edge?: { slot: SlotName; width: number; height: number };
+};
 
 /**
  * Fence made of equal pieces. Both are built standing at 0, a panel from x = 0 to x = step (from the middle of one post
@@ -87,15 +94,30 @@ export type PropRuntime<P extends Params = Params> = Base<P> & {
   size: (params: P) => { width: number; depth: number; height: number };
   /** random from 0 to 1, always the same for the same variant */
   build?: (params: P, random: () => number) => Shape[];
+  /** what hangs on it and rocks when it is clicked, each piece on its own. Drawn at rest */
+  hanging?: (params: P) => Leaf[];
   /** how many different ones there are, so that two trees do not look the same */
   variants?: number;
   /** file beside runtime.ts */
   model?: string;
   /** surfaces of the model in colours chosen by the user */
   paint?: (params: P) => Partial<Record<SlotName, string>>;
+  /** has a param "lean" (no, left, right): put beside a wall it leans against it with that side */
+  leans?: true;
 };
 
-export type Runtime = OpeningRuntime | FrameRuntime | GroundRuntime | FenceRuntime | PropRuntime;
+/** a wall of the house: a place on its outer side, and the direction away from it */
+export type WallSpot = { x: number; z: number; out: { x: number; z: number } };
+
+/** thing which runs over the ground along a line drawn by the user. Built where it is */
+export type HoseRuntime<P extends Params = Params> = Base<P> & {
+  kind: "hose";
+  /** wall: when it starts at one */
+  build: (params: P, path: readonly { x: number; z: number }[], wall: WallSpot | null, groundAt: GroundAt) => Shape[];
+};
+export type GroundAt = (x: number, z: number) => number;
+
+export type Runtime = OpeningRuntime | FrameRuntime | GroundRuntime | FenceRuntime | PropRuntime | HoseRuntime;
 
 export function defineOpening<P extends Params>(runtime: OpeningRuntime<P>): OpeningRuntime {
   // params are completed from defaults before build is called, so the narrower type is true at that point
@@ -105,6 +127,7 @@ export function defineOpening<P extends Params>(runtime: OpeningRuntime<P>): Ope
 export const defineGround = (runtime: GroundRuntime): GroundRuntime => runtime;
 export const defineFence = <P extends Params>(runtime: FenceRuntime<P>): FenceRuntime =>
   runtime as unknown as FenceRuntime;
+export const defineHose = <P extends Params>(runtime: HoseRuntime<P>): HoseRuntime => runtime as unknown as HoseRuntime;
 export const defineProp = <P extends Params>(runtime: PropRuntime<P>): PropRuntime => runtime as unknown as PropRuntime;
 
 export const defineFrame = (runtime: FrameRuntime): FrameRuntime => runtime;

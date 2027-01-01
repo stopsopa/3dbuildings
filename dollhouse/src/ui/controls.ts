@@ -48,6 +48,9 @@ type LinkOptions = {
   /** null = leads nowhere now, looks like a disabled button */
   href: string | null;
   secondary?: boolean;
+  icon?: string;
+  /** the label is read aloud only, as with buttons */
+  iconOnly?: boolean;
   /** as in ButtonOptions */
   row?: string;
 };
@@ -77,6 +80,8 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
   const tips = new Map<string, string>();
   const added = new Map<string, Help>();
   const toaster = document.createElement("popover-toaster") as ToasterElement;
+  // buttons of toasts have their own look
+  toaster.classList.add("no-gcp-css");
   root.append(toaster);
 
   /** left: for controls of side panels, below it would cover the next field. No room there: css flips it */
@@ -175,7 +180,7 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
   }
 
   /** looks like a button, but leads to another address: it can be opened in a new tab, copied, seen before the click */
-  function link({ testId, label, href, secondary, row }: LinkOptions): HTMLElement {
+  function link({ testId, label, href, secondary, icon, iconOnly, row }: LinkOptions): HTMLElement {
     const el = h(
       "a",
       {
@@ -184,8 +189,10 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
         "data-testid": row === undefined ? testId : `${testId}:${row}`,
         class: secondary ? "gcp-css secondary" : "gcp-css",
         interestfor: tooltip(testId),
+        "aria-label": iconOnly ? label : null,
       },
-      label,
+      icon ? h("span", { class: "gcp-icon", "data-icon": icon }) : null,
+      iconOnly ? null : icon ? ` ${label}` : label,
     );
     return withTips(el, testId);
   }
@@ -285,11 +292,11 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
     return { element, input };
   }
 
-  /** few choices, all visible: one click instead of two. For many use select() */
+  /** few choices, all visible: one click instead of two. For many use select(). With pictures: one under another */
   function radios(
     testId: string,
     label: string,
-    choices: { value: string; label: string }[],
+    choices: { value: string; label: string; picture?: HTMLElement }[],
     onPick: (value: string) => void,
   ): { element: HTMLElement; set: (value: string) => void } {
     const name = uniqueId("radio");
@@ -301,7 +308,7 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
     const element = h(
       "div",
       {
-        class: "dh-radios",
+        class: choices.some(({ picture }) => picture) ? "dh-radios dh-with-pictures" : "dh-radios",
         role: "radiogroup",
         "aria-label": label,
         "data-testid": testId,
@@ -310,7 +317,7 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
         "data-popover-hover": "600:200",
       },
       h("div", { class: "dh-radios-label" }, label),
-      ...inputs.map((input, index) => h("label", {}, input, ` ${choices[index]?.label}`)),
+      ...inputs.map((input, index) => h("label", {}, input, choices[index]?.picture, ` ${choices[index]?.label}`)),
     );
     return {
       element,

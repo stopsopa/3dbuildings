@@ -11,7 +11,6 @@ import type { StairsLayout } from "../../core/interior/stairs.ts";
 import type { IdGenerator } from "../../core/ids.ts";
 import { DEFAULT_FRAME } from "../../core/schema/schemas.ts";
 import type { Design, Opening, Point, Room, Stairs, Prop } from "../../core/schema/types.ts";
-import { propOutline, sizeOfProp } from "../../core/site/place.ts";
 import { samePoint } from "../../core/tolerances.ts";
 import {
   addOpening,
@@ -36,8 +35,9 @@ import { endsOf, layoutOf, pick } from "./selection.ts";
 import { addAnnex, addChimney, addPlane, addRoof } from "./roof-commands.ts";
 import type { Snapping } from "./roof-tools.ts";
 import { dragRoof, pickRoof, planeAt, snapRoof, snapToRidge, spotOnPlane } from "./roof-tools.ts";
-import { addFence, addGround, addProp } from "./site-commands.ts";
-import { dragSite, pickSite, snapSite } from "./site-tools.ts";
+import { addFence, addGround, addPointAt, addProp, previewProp } from "./site-commands.ts";
+import { dragSite, HOSE, pickSite, snapSite } from "./site-tools.ts";
+import { addPipe, gutterAt, snapPipe } from "./pipe-commands.ts";
 import type { Snapped } from "./snap.ts";
 import { snapOffset, snapPoint, snapSideways, snapToWalls, toGrid } from "./snap.ts";
 
@@ -56,10 +56,13 @@ export type ToolName =
   | "plane"
   | "chimney"
   | "roof-window"
+  | "pipe"
   | "ground"
   | "ground-shape"
   | "fence"
-  | "prop";
+  | "prop"
+  /** taken from the list of things */
+  | "hose";
 
 /** which plan is shown: a floor, all roofs, or what is around the house */
 export type Layer = "floor" | "roof" | "garden";
@@ -79,8 +82,8 @@ const FLOOR_TOOLS: ToolName[] = [
 /** each plan has its own tools */
 export const TOOLS_OF: Record<Layer, readonly ToolName[]> = {
   floor: FLOOR_TOOLS,
-  roof: ["select", "roof", "plane", "chimney", "roof-window"],
-  garden: ["select", "ground", "ground-shape", "fence", "prop"],
+  roof: ["select", "roof", "plane", "chimney", "roof-window", "pipe"],
+  garden: ["select", "ground", "ground-shape", "fence", "prop", "hose"],
 };
 
 export type ToolContext = {
@@ -90,6 +93,8 @@ export type ToolContext = {
   layer(): Layer;
   /** what the tool for things puts down, chosen in the catalogue */
   propType(): string;
+  /** what ground is made of, null = nobody chose */
+  groundType(): string | null;
   /** as it was last built */
   scene(): SceneDescription;
   /** metres which count as "near" at the current zoom */
@@ -225,7 +230,7 @@ function finishPlane(context: ToolContext, points: readonly Point[]): boolean {
 }
 
 function finishGround(context: ToolContext, points: readonly Point[]): boolean {
-  const added = addGround(context.design(), context.ids, points);
+  const added = addGround(context.design(), context.ids, points, context.groundType());
   if (!added) {
     return false;
   }
@@ -247,6 +252,18 @@ function finishFence(context: ToolContext, points: readonly Point[], closed: boo
   context.done();
   return true;
 }
+
+const finishHose = (context: ToolContext, points: readonly Point[]): boolean => {
+  const added = addFence(context.design(), context.ids, points, false, HOSE);
+  if (!added) {
+    return false;
+  }
+  context.snapped(null);
+  context.apply(added.design);
+  context.select({ kind: "fence", roomId: null, fenceId: added.fenceId });
+  context.done();
+  return true;
+};
 
 /** tree, car: its outline follows the pointer, a click puts it there */
 function createPropTool(context: ToolContext): Tool {
@@ -287,9 +304,12 @@ function createPropTool(context: ToolContext): Tool {
     },
     draft() {
       const at = place();
-      const size = sizeOfProp(context.propType(), {}, 1);
-      const prop = { type: context.propType(), ...(at as Point), rotationDeg };
-      return at ? { kind: "outline", points: propOutline(prop, size), prop } : null;
+      if (!at) {
+        return null;
+      }
+      const type = context.propType();
+      const { prop, outline } = previewProp(context.design(), { type, ...at, rotationDeg });
+      return { kind: "outline", points: outline, prop };
     },
   };
 }
@@ -382,6 +402,63 @@ function createOnRoofTool(context: ToolContext, what: "chimney" | "roof-window")
         [start.width, start.height],
         [0, start.height],
       ].map(([along = 0, up = 0]) => onPlane(plane, place.offset + along, place.sill + up));
+      return { kind: "outline", points };
+    },
+  };
+}
+
+/** downpipe: follows the gutter under the pointer, a click puts one there */
+function createPipeTool(context: ToolContext): Tool {
+  let pointer: Point | null = null;
+  const spot = () => {
+    const gutters = context.scene().gutters;
+    const found = pointer ? gutterAt(gutters, pointer, context.attraction() * 3) : null;
+    if (!found || !pointer) {
+      return null;
+    }
+    const side = { roofId: found.gutter.ownerId, planeId: found.gutter.planeId };
+    const offset = snapPipe(gutters, side, pointer, snappingOf(context));
+    return offset === null ? null : { side, offset, gutter: found.gutter };
+  };
+  return {
+    down(point) {
+      pointer = point;
+      const found = spot();
+      const added = found ? addPipe(context.design(), context.ids, found.side, found.offset) : null;
+      if (found && added) {
+        context.apply(added.design);
+        context.select({ kind: "pipe", roomId: null, ...found.side, pipeId: added.pipeId });
+        context.done();
+      }
+    },
+    move(point) {
+      pointer = point;
+    },
+    up() {},
+    finish: () => false,
+    cancel() {
+      const had = pointer !== null;
+      pointer = null;
+      return had;
+    },
+    progress: () => ({ placed: 0, dragging: false }),
+    reset() {
+      pointer = null;
+    },
+    draft() {
+      const HALF = 0.12;
+      const found = spot();
+      if (!found) {
+        return null;
+      }
+      const { line, first } = found.gutter;
+      const at = along(line[0], directionOf(...line), found.offset - first);
+      const points = [
+        [-HALF, -HALF],
+        [-HALF, HALF],
+        [HALF, HALF],
+        [HALF, -HALF],
+      ].map(([x = 0, z = 0]) => ({ x: at.x + x, z: at.z + z }));
       return { kind: "outline", points };
     },
   };
@@ -710,7 +787,7 @@ function createSelectTool(context: ToolContext): Tool {
       return moved.design;
     }
     const ofRoof = selection?.kind === "opening" && selection.roomId === null;
-    if (selection && (ofRoof || ["roof", "chimney", "annex"].includes(selection.kind))) {
+    if (selection && (ofRoof || ["roof", "chimney", "annex", "pipe"].includes(selection.kind))) {
       const moved = dragRoof(design, context.scene(), selection, from, pointer, snappingOf(context), context.levelId());
       context.snapped(moved.snapped);
       return moved.design;
@@ -801,6 +878,20 @@ function createSelectTool(context: ToolContext): Tool {
       context.snapped(null);
     },
     doubleClick(pointer) {
+      if (context.layer() === "garden") {
+        const found = pickSite(context.design(), pointer, context.reach(), null);
+        const id = found?.kind === "fence" ? found.fenceId : found?.kind === "ground" ? found.groundId : null;
+        const held = pickSite(context.design(), pointer, context.reach(), context.selection());
+        const onPoint = held !== null && "grip" in held && held.grip?.part === "corner";
+        // in the middle of a patch nobody means its edge
+        const onSide = found?.kind === "fence" || (held !== null && "grip" in held && held.grip?.part === "edge");
+        const added = id && onSide && !onPoint ? addPointAt(context.design(), context.ids, id, pointer) : null;
+        if (added && found) {
+          context.apply(added.design);
+          context.select({ ...found, grip: { part: "corner", id: added.pointId } } as Selection);
+        }
+        return;
+      }
       if (context.layer() !== "floor") {
         return;
       }
@@ -866,10 +957,14 @@ export function createTool(name: ToolName, context: ToolContext): Tool {
       return createPathTool(context, true, finishGround);
     case "fence":
       return createPathTool(context, true, finishFence);
+    case "hose":
+      return createPathTool(context, false, finishHose);
     case "prop":
       return createPropTool(context);
     case "plane":
       return createPathTool(context, true, finishPlane);
+    case "pipe":
+      return createPipeTool(context);
     case "chimney":
     case "roof-window":
       return createOnRoofTool(context, name);
