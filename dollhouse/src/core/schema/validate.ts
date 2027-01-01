@@ -177,6 +177,15 @@ function checkReferences(design: Design): Finding[] {
       checkRoof(roof, ["top", ...corners], corners, `${path}.roof`, id);
     });
   }
+  design.site.ground.forEach(({ id, outline }, index) => {
+    unique(id, `site.ground[${index}].id`);
+    checkOutline(outline, `site.ground[${index}].outline`, id);
+  });
+  design.site.fences.forEach(({ id, path }, index) => {
+    unique(id, `site.fences[${index}].id`);
+    path.forEach((point, at) => unique(point.id, `site.fences[${index}].path[${at}].id`));
+  });
+  design.site.props.forEach(({ id }, index) => unique(id, `site.props[${index}].id`));
   return findings;
 }
 

@@ -18,6 +18,7 @@ export const SLOTS = {
   /** boards at the edge of a roof, and its underside */
   "roof.fascia": "#f1ede4",
   "roof.soffit": "#e9e3d6",
+  gutter: "#5b6166",
   chimney: "#a8654f",
   "chimney.cap": "#c9c2b6",
   pillar: "#efeae0",
@@ -27,6 +28,26 @@ export const SLOTS = {
   "railing.exterior": "#4a4f55",
   /** top of walls when nothing stands on them */
   "wall.cut": "#a79c8c",
+  "ground.grass": "#8aa864",
+  "ground.concrete": "#b9b8b3",
+  "ground.paving": "#a89f95",
+  "ground.gravel": "#c4b79f",
+  /** slab under everything, when the presentation has one */
+  "base.top": "#cfcabf",
+  "base.side": "#a99f90",
+  "fence.primary": "#a9825a",
+  "fence.secondary": "#8a6a49",
+  "foliage.primary": "#5f8a47",
+  "foliage.secondary": "#76a055",
+  trunk: "#7a5c43",
+  /** paint, in the colour chosen by the user */
+  "vehicle.body": "#8d2f2f",
+  "vehicle.trim": "#2b2e31",
+  "vehicle.glass": "#2f3a42",
+  "vehicle.light": "#eef1ec",
+  "vehicle.tail": "#a3161b",
+  rubber: "#26282a",
+  plastic: "#d8d5cd",
   /** engine-owned: interior has one fixed style, finishes come in stage 6 */
   "interior.wall": "#f6f1e7",
   "interior.floor": "#cfae86",

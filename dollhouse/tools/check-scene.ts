@@ -5,6 +5,7 @@
 import type { SceneDescription } from "../src/core/build.ts";
 import type { Design } from "../src/core/schema/index.ts";
 import { commonArea } from "../src/core/geometry/plane.ts";
+import { SITE } from "../src/core/site/build-site.ts";
 import { GRID, MIN_AREA, SAME_POINT } from "../src/core/tolerances.ts";
 import { isSlot } from "../src/theme-api/slots.ts";
 import { faceVector, isWatertight, triangleArea, trianglesOf, volumeOf } from "./mesh.ts";
@@ -24,9 +25,12 @@ export function checkScene(scene: SceneDescription, design: Design): string[] {
       ...design.chimneys,
       ...design.porches,
       ...design.conservatories,
+      ...design.site.ground,
+      ...design.site.fences,
+      ...design.site.props,
     ].map(({ id }) => id),
   );
-  const levels = new Set(design.levels.map(({ id }) => id));
+  const levels = new Set([...design.levels.map(({ id }) => id), SITE]);
 
   const standIns = new Set(
     scene.problems.filter(({ code }) => code === "unknown-plugin").map(({ entityId }) => entityId),

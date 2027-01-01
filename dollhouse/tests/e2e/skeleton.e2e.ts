@@ -488,6 +488,72 @@ test("tour-08: roofs over rooms, hip, chimney, window, glass, porch, slope by ha
   await shot("whole");
 });
 
+test("tour-09: lawn, path, fence, tree, painted car, neighbour", async ({ page }, info) => {
+  test.slow();
+  await page.goto("/tour/09");
+  const plan = page.getByTestId("plan");
+  const done = (name: string) => expect(page.getByTestId(`try-${name}`)).toHaveClass("done");
+  await expectHouse(page);
+  await page.getByTestId("layer:garden").click();
+  await plan.focus();
+  const box = await boxOf(plan);
+  /** place on the plan, from 0 to 1 in both directions */
+  const at = (x: number, y: number) => [box.x + x * box.width, box.y + y * box.height] as const;
+  const drag = async (from: readonly [number, number], to: readonly [number, number]) => {
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move(...to, { steps: 5 });
+    await page.mouse.up();
+  };
+  await page.keyboard.press("g");
+  await drag(at(0.08, 0.06), at(0.94, 0.94));
+  await done("ground");
+  await page.keyboard.press("g");
+  await drag(at(0.3, 0.75), at(0.42, 0.94));
+  await done("path");
+  await page.keyboard.press("f");
+  await page.mouse.click(...at(0.08, 0.94));
+  await page.mouse.click(...at(0.08, 0.06));
+  await page.mouse.click(...at(0.9, 0.06));
+  await page.keyboard.press("Enter");
+  await done("fence");
+  await page.getByTestId("thing:prop.tree").click();
+  await page.mouse.click(...at(0.15, 0.85));
+  await done("tree");
+  // the same right in the picture of the house
+  await page.getByTestId("thing:prop.car").click();
+  const picture = await boxOf(page.getByTestId("editor-preview"));
+  const inPicture = (x: number, y: number) => [picture.x + x * picture.width, picture.y + y * picture.height] as const;
+  await page.mouse.move(...inPicture(0.4, 0.65), { steps: 3 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: info.outputPath("placing.png") });
+  await page.mouse.click(...inPicture(0.4, 0.65));
+  await expect(page.getByTestId("house-caption")).toHaveText("Garden – car");
+  await page.mouse.move(...inPicture(0.4, 0.64));
+  await page.mouse.down();
+  await page.mouse.move(...inPicture(0.45, 0.66), { steps: 6 });
+  await page.mouse.up();
+  await done("carry");
+  await page.getByTestId("param-color").fill("#2f6f5a");
+  await done("paint");
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: info.outputPath("garden.png") });
+
+  await page.getByTestId("levels").locator("li").last().click();
+  await page.getByTestId("rooms").getByText("House next door").click();
+  await page.getByTestId("room-ghost").check();
+  await done("neighbour");
+  await page.getByTestId("levels").locator("li").first().click();
+  await page.getByTestId("rooms").getByText("Next door upstairs").click();
+  await page.getByTestId("room-ghost").check();
+  await page.getByTestId("layer:garden").click();
+  await page.getByTestId("view-house").click();
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: info.outputPath("neighbour.png") });
+});
+
 test("textures and theme arrive, glass shines without complaints", async ({ page }) => {
   const loaded: string[] = [];
   page.on("response", (response) => {
@@ -495,12 +561,46 @@ test("textures and theme arrive, glass shines without complaints", async ({ page
       loaded.push(`${response.status()} ${response.url().split("/themes/")[1]}`);
     }
   });
+  const models: number[] = [];
+  page.on("response", (response) => response.url().endsWith(".glb") && models.push(response.status()));
   await page.goto("/viewer?project=example-family-house");
   await expectHouse(page);
   await page.waitForLoadState("networkidle");
   expect(loaded.every((entry) => entry.startsWith("200"))).toBe(true);
-  expect(loaded.filter((entry) => entry.includes(".webp")).length).toBe(9);
+  expect(loaded.filter((entry) => entry.includes(".webp")).length).toBe(24);
+  expect(models).toEqual([200]);
   await expect(page.getByTestId("event-log").locator("li")).toHaveCount(0);
+});
+
+test("doors and windows open with a click", async ({ page }, info) => {
+  await page.goto("/viewer?project=example-family-house");
+  const canvas = await expectHouse(page);
+  const box = await boxOf(canvas);
+  const log = page.getByTestId("event-log").locator("li", { hasText: "dollhouse:opening" });
+  let opened = 0;
+  // whatever the hand says it can press on
+  for (let y = 0.3; y < 0.85 && opened < 8; y += 0.035) {
+    for (let x = 0.3; x < 0.7 && opened < 8; x += 0.02) {
+      await page.mouse.move(box.x + x * box.width, box.y + y * box.height);
+      await page.waitForTimeout(40);
+      if ((await canvas.evaluate((element) => element.style.cursor)) === "pointer") {
+        const before = await log.count();
+        await page.mouse.down();
+        await page.mouse.up();
+        await expect(log).toHaveCount(before + 1);
+        if (/"open":false/.test((await log.first().textContent()) ?? "")) {
+          // the same one again: open it
+          await page.mouse.down();
+          await page.mouse.up();
+        }
+        opened += 1;
+        x += 0.05;
+      }
+    }
+  }
+  expect(opened).toBeGreaterThan(3);
+  await page.waitForTimeout(1200);
+  await canvas.screenshot({ path: info.outputPath("open.png") });
 });
 
 /** not compared with anything: pictures of whole pages in the report, for looking */
@@ -509,6 +609,7 @@ for (const [name, url] of [
   ["editor", "/editor?project=example-family-house"],
   ["tuner", "/tuner?project=example-family-house"],
   ["viewer", "/viewer?project=example-semi-detached"],
+  ["garden", "/viewer?project=example-family-house"],
   ["tour-02", "/tour/02"],
   ["tour-04", "/tour/04"],
   ["tour-05", "/tour/05"],

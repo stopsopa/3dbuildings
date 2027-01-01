@@ -289,7 +289,7 @@ Each component declares which settings and mount parameters **it** needs, valida
 | `updateProject`, `deleteProject`, `duplicateProject` | – | – | required when editor runs without a fixed key (picker), and by `<dollhouse-projects>` |
 | `publishProject`, `createCheckpoint`, `exportProject`, `importProject` | – | – | optional (action hidden when absent) |
 | `listHistory`, `readHistory` | – | – | optional (History panel hidden when absent) |
-| `assets.builtinBaseUrl` | – | – | required |
+| `assets.builtinBaseUrl` (models + their `index.json`) | optional: without it things from models stay boxes, with a warning | optional | required |
 | `assets.themesBaseUrl` (themes + their `index.json`) | required | required | required |
 | `assetSources` (host's own asset sources) | optional | optional | optional |
 | `defaults` (partial config) | optional, validated against config schema | same | same |
@@ -608,7 +608,7 @@ Units meters, Y up, right-handed. Every entity has stable `id`. Top level:
   - `ghost: true` = neighbour house part (semi-detached/terraced), rendered faded. Ghost is inherited: openings of a ghost room are ghost; a roof covering only ghost rooms is ghost (a roof may set its own `ghost` for mixed cases); chimneys follow their roof.
 - **openings** — `{id, host: {roomId, edgeId} | {roofId, planeId}, type: pluginId, offset (metres from start vertex of edge), sill, width, height, params}`. Covers doors, windows, roof windows, and plain gaps: plugin `opening.passage` = opening with finished edges and no frame or leaf (archway, wide passage between rooms). Windows which touch share one post between them; this follows from where they stand, nothing is stored for it.
 - **conservatories** — `{id, level, footprint, height, sill (low wall under the glass), bay (width of a pane), texture, roof}`. Its roof has the fields of every roof and is glass unless a side says something else. Sides standing against the house are left out. Look of the frame = slot `conservatory.frame`.
-- **roofs** — `{id, group?, coversLevel, ghost?, type: flat|mono|gable|hip|custom, footprint: {id, x, z}[], baseElevation, pitchDeg, hipPitchDeg?, ridge?: "long"|"short", highEdgeId? (mono), overhang: {eaves, gables}, thickness, texture, planes: keyed by plane id {[planeId]: {glass?: bool, texture?}}, customPlanes?: […]}`.
+- **roofs** — `{id, group?, coversLevel, ghost?, type: flat|mono|gable|hip|custom, footprint: {id, x, z}[], baseElevation, pitchDeg, hipPitchDeg?, ridge?: "long"|"short", highEdgeId? (mono), overhang: {eaves, gables}, thickness, gutters (along the lower edges, with pipes down the walls), texture, planes: keyed by plane id {[planeId]: {glass?: bool, texture?}}, customPlanes?: […]}`.
   - `flat` — footprint any simple polygon. `mono`, `gable`, `hip` — footprint must be a **rectangle** (4 corners, any rotation; validated), one `pitchDeg` for the roof (`hip` may give different `hipPitchDeg` for its two end planes).
   - `custom` — planes drawn by hand: `customPlanes: [{id, outline: {id, x, z}[], pitchDeg, fallDirectionDeg, baseHeight, glass?, texture?}]` (outline seen from above, direction the water runs, height at its lowest edge).
   - `group` — several roofs edited as one (main roof + wings of L/T house).
@@ -619,6 +619,9 @@ Units meters, Y up, right-handed. Every entity has stable `id`. Top level:
 - **icons** — `{id, anchor: {entityId, localPoint, normal, normalOffset}, svg: assetRef, size, event: eventName, label}`. SVG is sanitised at upload and shown only as picture (see "Untrusted content").
 - **stairs**, **railings**, **furniture** — interior things: stairs between levels, free-standing railings, furniture and fittings placed in rooms, people and cats. See "Interior".
 - **site** — `northDeg` (which way is north on the plan: 0 = top of the plan, clockwise; set with a compass rose in the editor — the one source for sun path and compass angles), ground patches (polygon + material: grass/concrete/driveway/gravel/water), fences (polyline + type), props (`{pluginId, position, rotation, params}`): trees, bushes, pool, swing, tank, shed, car, van… (vehicles: `params.color` = body paint colour)
+  - as built (format 5): `ground: [{id, type: "ground.grass"…, outline}]` (of two patches lying on each other the smaller one is seen, nothing goes under the house), `fences: [{id, type, path, closed, pluginVersion, params}]`, `props: [{id, type, x, z, rotationDeg, pluginVersion, params}]` (front of a thing looks to `rotationDeg`, 0 = up on the plan). Garden has its own plan in the editor and its own level `site` in the scene, which is never taken off.
+  - models: read by the small reader `core/site/models.ts` (the same in browser and node), **not** by GLTFLoader: names of materials are slots, looks come from the theme, files carry no textures. Files: `dist/public/assets/models/`, list `assets/index.json`.
+  - neighbour: fade is stored at every corner (colour + clearness), no change of three.js programs. `importance`, `simple()` and the rest of "Adaptive detail" come with stage 6, where furniture needs them.
 - **events** — declared list of event names available for icons.
 - **catalog** — list of external plugin module URLs. Assets are not listed in design: design refers to them by **asset key**, the key → file map lives in project manifest (see "Asset delivery").
 
@@ -913,6 +916,7 @@ export default defineEditor(runtime, {
 - **Two registries**: runtime registry (viewer, tuner, editor) and editor registry (editor only). Both filled by directory discovery at build time — no shared index file to edit, plugins added in parallel never touch the same file.
 - **Viewer bundle imports runtime files only** → forms, labels, help texts, schemas of plugins never reach public page.
 - **One result shape everywhere — plain parts, not three.js objects.** `build()` returns *scene-description parts*: positions, indices, UVs, slot name, optional list of instances (position/rotation/scale/colour per copy). Builders compose them with small helpers from `core/parts.ts` (`box()`, `extrude()`, `lathe()`, `instances()`); they never import three.js. Same shape is returned by theme element builders and decorators, and produced by the core for walls and roofs → scene reports, invariants, software renderer, merging and instancing handle exactly one kind of thing. three.js objects are created in one place only: stage 2.
+- **Doors and windows open** (decision of the user): an opening returns what stands still from `build()` and what turns from `leaves()` (shapes, hinge, degrees). A click in the house opens and closes it; `openings.click: false` in the config switches it off.
 - **Builders are synchronous and pure.** Only a `model` needs waiting: stage 1 emits a *model reference* (plugin id, params, footprint box) and stage 2 loads the GLB — viewer shows a plain box of the plugin's size until it arrives, then swaps → house appears at once, models pop in.
 - **Models are readable without a browser**: `tools/glb.ts` is a minimal GLB reader for node (geometry, part and material names, triangle counts — no textures, no GPU). It turns a model into the same parts, so model props appear in scene reports, budgets and software-rendered pictures like everything else.
 - **Versioning**: design stores `pluginVersion` next to `pluginId`. Loading older params → `migrate()` runs first. Changing a plugin's params without bumping `version` + writing `migrate` is caught by tests (below).
@@ -1116,12 +1120,12 @@ Closed list; a theme must answer every entry. Adding a new element kind to the e
 | --- | --- |
 | walls | `wall.exterior.{primary,secondary,accent}`, `wall.plinth`, `wall.cut` (top of walls when levels above are taken off) |
 | slabs | `slab.edge` (visible edge of floor slabs) |
-| roof | `roof.covering.{primary,secondary}`, `roof.flat`, `roof.fascia`, `roof.soffit` |
+| roof | `roof.covering.{primary,secondary}`, `roof.flat`, `roof.fascia`, `roof.soffit`, `gutter` |
 | openings | `frame.{primary,secondary}`, `door.leaf.{primary,secondary,accent}`, `garage.leaf`, `sill`, `glass` |
 | structure | `chimney`, `chimney.cap`, `pillar`, `conservatory.frame`, `railing.exterior` |
 | ground | `ground.{grass,concrete,paving,gravel,soil,water}`, `base.top`, `base.side` |
 | boundaries | `fence.{primary,secondary}`, `hedge`, `garden.wall` |
-| prop parts | `foliage.{primary,secondary}`, `trunk`, `flower`, `wood`, `metal`, `plastic`, `rubber`, `fabric`, `vehicle.body`, `vehicle.trim`, `pool.water`, `pool.lining` |
+| prop parts | `foliage.{primary,secondary}`, `trunk`, `flower`, `wood`, `metal`, `plastic`, `rubber`, `fabric`, `vehicle.{body,trim,glass,light,tail}`, `pool.water`, `pool.lining` |
 | special | `ghost` (neighbour house), `selection`, `missing` (engine-owned, bright, used only when something is unresolved) |
 
 ### What a theme can change (four layers, growing effort)
@@ -1277,7 +1281,7 @@ Everything a host page can use, in one place (details in the sections named):
 | levels | `getPeel()`, `setPeel(step)` | take roof and levels off |
 | config | `setConfig(partial)`, `getConfig()` | last config layer |
 | quality | `getQuality()` | current tier, adaptive row, reason |
-| DOM events | `dollhouse:event`, `dollhouse:peel`, `dollhouse:quality`, `dollhouse:warning`, `dollhouse:error` | bubble from the element; `detail` carries `{code, …}` |
+| DOM events | `dollhouse:event`, `dollhouse:peel`, `dollhouse:opening` (`{id, open}`, a door or window was clicked), `dollhouse:quality`, `dollhouse:warning`, `dollhouse:error` | bubble from the element; `detail` carries `{code, …}` |
 
 Editor and tuner add: `dollhouse:saved`, `dollhouse:dirty`, `dollhouse:project-created`, `dollhouse:open-tuner`, `dollhouse:retune-suggested`. Anything not in this table is internal and may change. A test compares this table with the actual exports and element methods.
 

@@ -26,7 +26,7 @@ import { hintsFor, TOOL_TITLES } from "./hints.ts";
 import type { Selection } from "./selection.ts";
 import { pick } from "./selection.ts";
 import { snapPoint } from "./snap.ts";
-import type { Tool, ToolContext, ToolName } from "./tools.ts";
+import type { Layer, Tool, ToolContext, ToolName } from "./tools.ts";
 import { createTool } from "./tools.ts";
 import { createUndo } from "./undo.ts";
 
@@ -39,7 +39,8 @@ function createSession(start: Design = emptyDesign(), levelId = LEVEL) {
   const ids = createSequentialIds(idsOf(start));
   let selection: Selection | null = null;
   let free = false;
-  let onRoof = false;
+  let layer: Layer = "floor";
+  let propType = "prop.tree";
   let tool: Tool;
   const context: ToolContext = {
     design: undo.current,
@@ -52,7 +53,8 @@ function createSession(start: Design = emptyDesign(), levelId = LEVEL) {
     snapped: () => {},
     selection: () => selection,
     walls: () => inspectBuilding(undo.current()).walls,
-    onRoof: () => onRoof,
+    layer: () => layer,
+    propType: () => propType,
     scene: () => buildScene(undo.current()),
     select: (next) => {
       selection = next;
@@ -72,8 +74,11 @@ function createSession(start: Design = emptyDesign(), levelId = LEVEL) {
     design: undo.current,
     selection: () => selection,
     tool: () => tool,
-    setOnRoof: (next: boolean) => {
-      onRoof = next;
+    setPropType: (next: string) => {
+      propType = next;
+    },
+    setLayer: (next: Layer) => {
+      layer = next;
     },
     setFree: (held: boolean) => {
       free = held;

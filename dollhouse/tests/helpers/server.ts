@@ -6,6 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { FsStorage } from "../../src/server/fs-storage.ts";
 import { dollhouseMiddleware } from "../../src/server/middleware.ts";
@@ -32,6 +33,12 @@ export async function startServer(options: { readOnly?: boolean } = {}): Promise
   app.get("/static/themes/index.json", (_req, res) => {
     const files = { albedo: "a.webp", normal: "n.webp", roughness: "r.webp" };
     res.json({ generic: { label: "Generic", script: "generic/theme.js", textures: { plaster: files, brick: files } } });
+  });
+  app.get("/static/assets/index.json", (_req, res) => {
+    res.json({ models: { "prop/car/models/car.glb": "models/car.glb" } });
+  });
+  app.get("/static/assets/models/car.glb", (_req, res) => {
+    res.sendFile(fileURLToPath(new URL("../../src/plugins/prop/car/models/car.glb", import.meta.url)));
   });
   app.use("/api", dollhouseMiddleware({ storage, ...options }));
   const server = app.listen(0, "127.0.0.1");

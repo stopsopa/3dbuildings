@@ -7,28 +7,45 @@ const PANEL = 0.012;
 const MARGIN = 0.11;
 const HANDLE_HEIGHT = 1.02;
 const THRESHOLD = 0.02;
+const OPEN = 86;
+
+type Hole = { width: number; height: number; thickness: number; frame: { width: number; depth: number } };
+
+/** where frame and leaf are. Near the side it opens to, never outside of the wall */
+function placesOf(opens: string, { width, height, thickness, frame }: Hole) {
+  const side = opens === "outside" ? 1 : -1;
+  const middle = side * Math.max(0, thickness / 2 - frame.depth / 2 - 0.04);
+  return {
+    side,
+    back: middle - frame.depth / 2,
+    front: middle + frame.depth / 2,
+    left: frame.width,
+    right: width - frame.width,
+    top: height - frame.width,
+    leafBack: middle - LEAF / 2,
+    leafFront: middle + LEAF / 2,
+  };
+}
 
 export default defineOpening({
   id: "door.panel",
   kind: "door",
   version: 1,
   defaults: { panels: 3, hinges: "left", opens: "inside", ownColor: false, color: "#7a2e2e" },
-  build({ panels, hinges, opens, ownColor, color }, { width, height, thickness, frame }): Shape[] {
-    // near the side it opens to, never outside of the wall
-    const side = opens === "outside" ? 1 : -1;
-    const middle = side * Math.max(0, thickness / 2 - frame.depth / 2 - 0.04);
-    const [back, front] = [middle - frame.depth / 2, middle + frame.depth / 2];
-    const paint = ownColor ? color : undefined;
-    const [left, right, top] = [frame.width, width - frame.width, height - frame.width];
-    const [leafBack, leafFront] = [middle - LEAF / 2, middle + LEAF / 2];
-
-    const shapes = [
+  build({ opens }, space): Shape[] {
+    const { back, front, left, right, top } = placesOf(opens, space);
+    const { width, height } = space;
+    return [
       box("frame.primary", [0, 0, back], [left, height, front]),
       box("frame.primary", [right, 0, back], [width, height, front]),
       box("frame.primary", [left, top, back], [right, height, front]),
       box("sill", [left, 0, back], [right, THRESHOLD, front]),
-      box("door.leaf.primary", [left, THRESHOLD, leafBack], [right, top, leafFront], paint),
     ];
+  },
+  leaves({ panels, hinges, opens, ownColor, color }, space) {
+    const { side, back, front, left, right, top, leafBack, leafFront } = placesOf(opens, space);
+    const paint = ownColor ? color : undefined;
+    const shapes: Shape[] = [box("door.leaf.primary", [left, THRESHOLD, leafBack], [right, top, leafFront], paint)];
 
     const [inner, bottom] = [right - left - 2 * MARGIN, THRESHOLD + MARGIN];
     const row = (top - MARGIN - bottom + MARGIN / 2) / panels;
@@ -59,7 +76,7 @@ export default defineOpening({
 
     const at = hinges === "left" ? right - MARGIN / 2 : left + MARGIN / 2;
     const towards = hinges === "left" ? -1 : 1;
-    const grip = Math.min(HANDLE_HEIGHT, height / 2);
+    const grip = Math.min(HANDLE_HEIGHT, space.height / 2);
     for (const [near, far] of [
       [leafFront, leafFront + 0.05],
       [leafBack - 0.05, leafBack],
@@ -69,6 +86,9 @@ export default defineOpening({
         .sort((a, b) => a - b);
       shapes.push(box("metal", [x1 as number, grip, near], [x2 as number, grip + 0.024, far]));
     }
-    return shapes;
+    const turn = (hinges === "left" ? 1 : -1) * -side;
+    return [
+      { shapes, at: [hingeX, 0, side === 1 ? leafFront + PANEL : leafBack - PANEL], axis: "y", degrees: turn * OPEN },
+    ];
   },
 });

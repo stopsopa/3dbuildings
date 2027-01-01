@@ -190,6 +190,25 @@ export async function loadSettings(source: string | DollhouseSettings | undefine
   return response.json();
 }
 
+/** files of builtin elements: name as the build of the house gives it -> address, relative to the list */
+export type AssetIndex = { models: Record<string, string> };
+
+export async function loadAssetIndex(base: string, signal: AbortSignal): Promise<AssetIndex> {
+  const response = await fetch(`${base}index.json`, { signal });
+  if (!response.ok) {
+    throw new DollhouseApiError(response.status, "no-assets", `${base}index.json answered ${response.status}`);
+  }
+  return (await response.json()) as AssetIndex;
+}
+
+export async function loadBinary(url: string, signal: AbortSignal): Promise<ArrayBuffer> {
+  const response = await fetch(url, { signal });
+  if (!response.ok) {
+    throw new DollhouseApiError(response.status, "no-file", `${url} answered ${response.status}`);
+  }
+  return response.arrayBuffer();
+}
+
 /** list of themes which come with this installation, and where their files are */
 export async function loadThemeIndex(base: string, signal: AbortSignal): Promise<ThemeIndex> {
   const response = await fetch(`${base}index.json`, { signal });

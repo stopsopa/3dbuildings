@@ -23,7 +23,11 @@ export type Selection =
   | { kind: "annex"; roomId: null; annexId: string; grip?: Grip }
   /** end: its far end is held, dragging it makes the stairs longer */
   | { kind: "stairs"; roomId: null; stairsId: string; end?: true }
-  | { kind: "railing"; roomId: null; railingId: string };
+  | { kind: "railing"; roomId: null; railingId: string }
+  /** in the garden. grip: as with roofs, of a fence only its points */
+  | { kind: "ground"; roomId: null; groundId: string; grip?: Grip }
+  | { kind: "fence"; roomId: null; fenceId: string; grip?: Grip }
+  | { kind: "prop"; roomId: null; propId: string };
 
 export function endsOf(room: Room, edgeId: string): [Point, Point] | null {
   const index = room.footprint.findIndex(({ id }) => id === edgeId);
@@ -145,6 +149,15 @@ export function stillThere(design: Design, selection: Selection | null): Selecti
   }
   if (selection?.kind === "annex") {
     return findAnnex(design, selection.annexId) ? selection : null;
+  }
+  if (selection?.kind === "ground") {
+    return design.site.ground.some(({ id }) => id === selection.groundId) ? selection : null;
+  }
+  if (selection?.kind === "fence") {
+    return design.site.fences.some(({ id }) => id === selection.fenceId) ? selection : null;
+  }
+  if (selection?.kind === "prop") {
+    return design.site.props.some(({ id }) => id === selection.propId) ? selection : null;
   }
   if (selection?.kind === "opening") {
     return design.openings.some(({ id }) => id === selection.openingId) ? selection : null;

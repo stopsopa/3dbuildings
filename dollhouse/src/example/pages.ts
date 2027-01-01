@@ -190,6 +190,7 @@ export const TOUR: Record<string, TourPage> = {
       ["joined", "Put a second window right beside the first: they click together and share one post."],
       ["passage", "Put a passage (Shift+D) into the wall between two rooms."],
       ["params", "Select the door and give it its own colour, or more panels."],
+      ["open", "In the picture of the house click the door, then a window: they open. Click again to close them."],
       ["texture", "Click an outside wall and change its look to Second: brick."],
     ],
     judge:
@@ -237,6 +238,26 @@ export const TOUR: Record<string, TourPage> = {
     load: "editor",
     example: `<div class="fill">${component("editor", "tour-08")}</div>`,
     project: "tour-08",
+  },
+  "09": {
+    heading: "Garden",
+    note: "What is around the house has its own plan: choose Garden below the floors. The house on the right half is the one next door.",
+    tips: [
+      ["ground", "Choose Garden on the left, take Ground (G) and draw a lawn around the house."],
+      ["path", "Draw a path or a drive on the lawn: it cuts the lawn. Change what it is made of on the right."],
+      ["fence", "Draw a fence (F) from point to point, end it with Enter."],
+      ["tree", "Click Tree in the list of things and put a few down."],
+      ["carry", "In the picture of the house take the tree with the mouse and put it somewhere else."],
+      ["paint", "Put down a car, turn it with T and give it another paint."],
+      ["neighbour", "Choose Ground floor, click House next door and mark it as the neighbour's. Do the same upstairs."],
+    ],
+    judge:
+      "Is it quick to make a garden? Does the neighbour stay in the background as you want it? Do the tree and the car fit to the house? What is missing to show your plot?",
+    limits:
+      "One fence, one tree and one car so far: more fences, trees, a van, pool, shed and swing are made after the counting gate. No gates in fences (leave a gap). Ground is flat.",
+    load: "editor",
+    example: `<div class="fill">${component("editor", "tour-09")}</div>`,
+    project: "tour-09",
   },
   "12": {
     heading: "Saving and history",

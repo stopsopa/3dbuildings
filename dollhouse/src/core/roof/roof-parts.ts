@@ -159,7 +159,7 @@ function buildWindow(
     [0, 1, 2].map(
       (axis) => x * (right[axis] as number) + y * (up[axis] as number) + z * (normal[axis] as number),
     ) as Vec3;
-  const part = buildElement(
+  return buildElement(
     opening,
     thickness,
     { left: false, right: false },
@@ -172,7 +172,6 @@ function buildWindow(
       },
     },
   );
-  return part ? [part] : [];
 }
 
 function buildChimney({ chimney, outline, bottom, top }: PlacedChimney, level: string): Part {
@@ -263,12 +262,15 @@ export function buildUnderRoofs(
   walls: readonly { wall: PlannedWall; level: Level; label: string; outside: SlotName }[],
   rooms: readonly { room: Room; level: Level; height: number }[],
 ): Part[] {
+  const ghosts = new Set(rooms.filter(({ room }) => room.ghost).map(({ room }) => room.id));
   const ceilings = new Map(
     rooms.map(({ room, level, height }) => [room.id, ceilingOf(room, level.elevation + height, roofs)]),
   );
   const gables = walls.flatMap(({ wall, level, label, outside }): Part[] => {
     const open = wall.edges.some(({ roomId }) => ceilings.get(roomId) === "open");
-    if (wall.kind !== "full" || (wall.edges.length > 1 && !open)) {
+    // two houses side by side are closed to each other up to the roof
+    const between = new Set(wall.edges.map(({ roomId }) => ghosts.has(roomId))).size > 1;
+    if (wall.kind !== "full" || (wall.edges.length > 1 && !open && !between)) {
       return [];
     }
     const shapes = solidsUnder({

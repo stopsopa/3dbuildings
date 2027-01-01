@@ -107,6 +107,92 @@ function rows(options: {
   };
 }
 
+/** short blades in all directions, seen from above */
+function grass(): Painter {
+  const [patches, blades, fine] = [createNoise(31, 6), createNoise(32, 90), createNoise(33, 220)];
+  return (u, v) => {
+    const blade = 0.55 * blades(u, v) + 0.45 * fine(u, v);
+    const dry = patches(u, v);
+    const color: Rgb = [104 + 26 * dry, 138 + 10 * dry, 68 + 8 * dry];
+    return { height: blade, color: scaled(color, 0.66 + 0.6 * blade), roughness: 0.95 };
+  };
+}
+
+/** stones of 20 x 10 cm with 1.6 m for the picture */
+function paving(): Painter {
+  const [COLUMNS, ROWS] = [8, 16];
+  const [stain, grain] = [createNoise(41, 10), createNoise(42, 200)];
+  const random = createRandom(43);
+  const shades = Array.from({ length: COLUMNS * ROWS }, () => 0.84 + random() * 0.26);
+  return (u, v) => {
+    const row = Math.floor(v * ROWS);
+    const x = u * COLUMNS + (row % 2) / 2;
+    const [inX, inY] = [x % 1, (v * ROWS) % 1];
+    const edge = Math.min(Math.min(inX, 1 - inX) * 2, Math.min(inY, 1 - inY));
+    const rise = Math.min(1, Math.max(0, (edge - 0.03) / 0.07));
+    const shade = (shades[row * COLUMNS + (Math.floor(x) % COLUMNS)] as number) * (0.86 + 0.14 * stain(u, v));
+    return {
+      height: rise + 0.1 * grain(u, v),
+      color: scaled([168, 158, 148], shade * (0.5 + 0.5 * rise) * (0.92 + 0.12 * grain(u, v))),
+      roughness: 0.9,
+    };
+  };
+}
+
+/** round stones of different sizes: nearest of many points */
+function gravel(): Painter {
+  const CELLS = 34;
+  const random = createRandom(51);
+  const stones = Array.from({ length: CELLS * CELLS }, () => ({
+    x: random(),
+    y: random(),
+    shade: 0.72 + random() * 0.45,
+    warm: random(),
+  }));
+  return (u, v) => {
+    const [x, y] = [u * CELLS, v * CELLS];
+    let [nearest, second] = [Infinity, Infinity];
+    let stone = stones[0] as (typeof stones)[number];
+    for (const dx of [-1, 0, 1]) {
+      for (const dy of [-1, 0, 1]) {
+        const [column, row] = [Math.floor(x) + dx, Math.floor(y) + dy];
+        const other = stones[((row + CELLS) % CELLS) * CELLS + ((column + CELLS) % CELLS)] as typeof stone;
+        const far = Math.hypot(column + other.x - x, row + other.y - y);
+        if (far < nearest) {
+          [second, nearest, stone] = [nearest, far, other];
+        } else {
+          second = Math.min(second, far);
+        }
+      }
+    }
+    const rise = Math.min(1, (second - nearest) / 0.35);
+    return {
+      height: rise * 0.9,
+      color: scaled([196, 184 - 8 * stone.warm, 164 - 20 * stone.warm], stone.shade * (0.5 + 0.5 * rise)),
+      roughness: 0.95,
+    };
+  };
+}
+
+/** nearly white: the theme colours it. Dark gaps between light leaves */
+function leaves(): Painter {
+  const [big, middle, small] = [createNoise(61, 14), createNoise(62, 40), createNoise(63, 90)];
+  return (u, v) => {
+    const leaf = 0.3 * big(u, v) + 0.4 * middle(u, v) + 0.3 * small(u, v);
+    const light = Math.min(1, Math.max(0, (leaf - 0.28) / 0.4));
+    return { height: light, color: scaled([255, 255, 245], 0.45 + 0.6 * light), roughness: 0.95 };
+  };
+}
+
+/** nearly white, with grain running up the picture */
+function wood(): Painter {
+  const [wide, narrow, along] = [createNoise(71, 24), createNoise(72, 128), createNoise(73, 6)];
+  return (u, v) => {
+    const grain = 0.5 * wide(u, along(u, v) * 0.08) + 0.5 * narrow(u, along(u, v) * 0.05);
+    return { height: grain * 0.5, color: scaled([250, 246, 240], 0.76 + 0.26 * grain), roughness: 0.85 };
+  };
+}
+
 async function write(theme: string, name: string, painter: Painter, depth: number): Promise<void> {
   const surfaces = Array.from({ length: SIZE * SIZE }, (_, index) =>
     painter(((index % SIZE) + 0.5) / SIZE, (Math.floor(index / SIZE) + 0.5) / SIZE),
@@ -150,3 +236,8 @@ await write(
   rows({ columns: 8, rows: 10, shift: 0.5, round: 0, color: [98, 107, 116], spread: 0.3, seed: 21 }),
   1.6,
 );
+await write("generic", "grass", grass(), 2.2);
+await write("generic", "paving", paving(), 2.2);
+await write("generic", "gravel", gravel(), 2.5);
+await write("generic", "leaves", leaves(), 3);
+await write("generic", "wood", wood(), 1);

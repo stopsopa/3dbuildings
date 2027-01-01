@@ -32,16 +32,24 @@ import {
   DEFAULT_SLAB,
   DEFAULT_WALLS,
   DESIGN_VERSION,
+  EMPTY_SITE,
   resolveConfig,
 } from "../src/core/schema/index.ts";
 import { FsStorage } from "../src/server/fs-storage.ts";
 import { createProjectService } from "../src/server/project-service.ts";
 import { encodePng } from "../tools/png.ts";
+import { complete } from "../tools/models.ts";
 import { renderScene } from "../tools/render.ts";
 
 type Wall = Partial<WallSettings>;
 /** corners seen from above, counter-clockwise, and settings of walls by the number of the corner they start at */
-type Shape = { name: string; corners: [x: number, z: number][]; walls?: Record<number, Wall>; height?: number };
+type Shape = {
+  ghost?: true;
+  name: string;
+  corners: [x: number, z: number][];
+  walls?: Record<number, Wall>;
+  height?: number;
+};
 /** in a wall given by the name of its room and the number of the corner it starts at */
 type Hole = { in: string; wall: number; at: number; width?: number; height?: number; sill?: number } & (
   { door: Opening["params"] } | { window: Opening["params"] } | { passage: true }
@@ -89,6 +97,7 @@ const roofLook = {
   pitchDeg: 40,
   overhang: { eaves: 0.4, gables: 0.25 },
   thickness: 0.25,
+  gutters: true,
   texture: "primary",
   planes: {},
 } satisfies Omit<AnnexRoof, "type">;
@@ -171,6 +180,46 @@ function withRoofWindow(
   return { ...design, openings: [...design.openings, window] };
 }
 
+type Garden = {
+  ground?: [type: string, corners: [x: number, z: number][]][];
+  fences?: { points: [x: number, z: number][]; closed?: true; params?: Params }[];
+  props?: [type: string, x: number, z: number, rotationDeg: number, params?: Params][];
+};
+type Params = Opening["params"];
+
+const withGarden = (design: Design, ids: IdGenerator, { ground = [], fences = [], props = [] }: Garden): Design => {
+  const named = (points: [number, number][]) => points.map(([x, z]) => ({ id: ids("v"), x, z }));
+  return {
+    ...design,
+    site: {
+      northDeg: design.site.northDeg,
+      ground: ground.map(([type, corners]) => ({
+        id: ids("ground"),
+        type: `ground.${type}`,
+        outline: named(corners),
+      })),
+      fences: fences.map(({ points, closed = false, params = {} }) => ({
+        id: ids("fence"),
+        type: "fence.timber-panel",
+        path: named(points),
+        closed,
+        pluginVersion: 1,
+        params,
+      })),
+      props: props.map(([type, x, z, rotationDeg, params = {}]) => ({
+        id: ids("prop"),
+        type: `prop.${type}`,
+        x,
+        z,
+        rotationDeg,
+        pluginVersion: 1,
+        params,
+      })),
+    },
+  };
+};
+const rectangle = (x: number, z: number, width: number, depth: number) => box("", x, z, width, depth).corners;
+
 const NONE: Wall = { kind: "none" };
 const LOW: Wall = { kind: "low", height: 0.9 };
 
@@ -195,7 +244,30 @@ const EXAMPLES: House[] = [
     ],
     outside(design, ids) {
       const roofed = withPorch(coverRooms(design, ids).design, ids, [1.5, 4.5, 2, 1.5], 3);
-      return withChimney(roofed, ids, { roofId: "roof-1", x: 5, z: 2.25 });
+      const house = withChimney(roofed, ids, { roofId: "roof-1", x: 5, z: 2.25 });
+      return withGarden(house, ids, {
+        ground: [
+          ["grass", rectangle(-4, -4, 16, 14)],
+          ["gravel", rectangle(1.8, 6, 1.4, 4)],
+        ],
+        fences: [
+          {
+            points: [
+              [1.6, 9.9],
+              [-3.9, 9.9],
+              [-3.9, -3.9],
+              [11.9, -3.9],
+              [11.9, 9.9],
+              [3.4, 9.9],
+            ],
+            params: { height: 0.9 },
+          },
+        ],
+        props: [
+          ["tree", -1.8, 7.4, 0],
+          ["tree", 10, -1.6, 0, { height: 6.5, width: 4 }],
+        ],
+      });
     },
     view: { azimuthDeg: 150, elevationDeg: 25, distance: 1 },
   },
@@ -256,7 +328,39 @@ const EXAMPLES: House[] = [
         (house, offset) => withRoofWindow(house, ids, 0, 1, 5 + offset, 1.2),
         roofed,
       );
-      return withChimney(withWindows, ids, { roofId: "roof-1", x: 7, z: 2.5, width: 0.9, cap: "pots" });
+      const house = withChimney(withWindows, ids, { roofId: "roof-1", x: 7, z: 2.5, width: 0.9, cap: "pots" });
+      return withGarden(house, ids, {
+        ground: [
+          ["grass", rectangle(-5, -6, 20, 22)],
+          ["block-paving", rectangle(6.5, 5.4, 3.4, 10.6)],
+          ["gravel", rectangle(1.7, 9, 1.4, 7)],
+        ],
+        fences: [
+          {
+            points: [
+              [-4.9, 15.9],
+              [-4.9, -5.9],
+              [14.9, -5.9],
+              [14.9, 15.9],
+              [10.1, 15.9],
+            ],
+          },
+          {
+            points: [
+              [1.5, 15.9],
+              [-4.9, 15.9],
+            ],
+            params: { height: 1 },
+          },
+        ],
+        props: [
+          ["car", 8.2, 9.6, 0, { color: "#2f5f8a" }],
+          ["tree", -2.4, -3, 0, { height: 7, width: 4.6 }],
+          ["tree", 12.4, -2.6, 0],
+          ["tree", 12.6, 8.5, 0, { height: 4.5, width: 2.8 }],
+          ["tree", -2.6, 12, 0],
+        ],
+      });
     },
     view: { azimuthDeg: 140, elevationDeg: 28, distance: 1 },
   },
@@ -268,12 +372,12 @@ const EXAMPLES: House[] = [
         // open plan: kitchen and living room without a wall between them
         box("Living room", 0, 0, 5.5, 4.5, { 1: NONE }),
         box("Kitchen", 0, 4.5, 5.5, 3.5),
-        box("Neighbour", 5.5, 0, 5.5, 8),
+        { ...box("Neighbour", 5.5, 0, 5.5, 8), ghost: true },
       ],
       [
         box("Front bedroom", 0, 0, 5.5, 4),
         box("Back bedroom", 0, 4, 5.5, 4),
-        box("Neighbour upstairs", 5.5, 0, 5.5, 8),
+        { ...box("Neighbour upstairs", 5.5, 0, 5.5, 8), ghost: true },
       ],
     ],
     holes: [
@@ -291,8 +395,33 @@ const EXAMPLES: House[] = [
         thickness: 0.1,
         overhang: { eaves: 0.1, gables: 0.05 },
       });
-      const slated = updateRoof(roofed, "roof-1", { texture: "secondary" });
-      return withChimney(slated, ids, { roofId: "roof-1", x: 5.5, z: 4, width: 1.2, cap: "pots" });
+      // both halves have their ridge in one line
+      const slated = ["roof-1", "roof-2"].reduce(
+        (house, id) => updateRoof(house, id, { texture: "secondary", ridge: "short", group: undefined }),
+        roofed,
+      );
+      const house = withChimney(slated, ids, { roofId: "roof-1", x: 5.2, z: 4, width: 0.9, cap: "pots" });
+      return withGarden(house, ids, {
+        ground: [
+          ["grass", rectangle(-3, -5, 8.5, 22)],
+          ["concrete", rectangle(-2.9, -5, 2.7, 9)],
+          ["block-paving", rectangle(3.3, -5, 1.4, 5)],
+        ],
+        fences: [
+          {
+            points: [
+              [5.5, 8.2],
+              [5.5, 16.9],
+              [-2.9, 16.9],
+              [-2.9, 4.5],
+            ],
+          },
+        ],
+        props: [
+          ["car", -1.5, -1.6, 180, { color: "#7b8288" }],
+          ["tree", -1, 14, 0],
+        ],
+      });
     },
     view: { azimuthDeg: 155, elevationDeg: 25, distance: 1 },
   },
@@ -336,6 +465,39 @@ const TOUR: House[] = [
     ],
     view: { azimuthDeg: 145, elevationDeg: 35, distance: 1 },
   },
+  // the other half has no fence, no garden, and nobody said yet that it is the neighbour's
+  {
+    key: "tour-09",
+    name: "Tour: Garden",
+    floors: [
+      [box("Living room", 0, 0, 6, 4), box("Kitchen", 0, 4, 6, 3.5), box("House next door", 6, 0, 6, 7.5)],
+      [box("Bedrooms", 0, 0, 6, 7.5), box("Next door upstairs", 6, 0, 6, 7.5)],
+    ],
+    holes: [
+      { in: "Kitchen", wall: 1, at: 0.8, door: {} },
+      { in: "Kitchen", wall: 1, at: 2.6, width: 1.8, window: { sashes: 3 } },
+      { in: "Living room", wall: 1, at: 1, passage: true },
+      { in: "Living room", wall: 0, at: 1, width: 1.8, window: {} },
+      { in: "Bedrooms", wall: 1, at: 0.8, width: 1.4, window: {} },
+      { in: "Bedrooms", wall: 1, at: 3.4, width: 1.4, window: {} },
+      { in: "House next door", wall: 1, at: 1.8, width: 1.8, window: {} },
+      { in: "Next door upstairs", wall: 1, at: 1.8, width: 1.8, window: {} },
+    ],
+    outside(design, ids) {
+      const roofs = ([0, 6] as const).map((x): Roof => ({
+        ...roofLook,
+        id: ids("roof"),
+        coversLevel: "level-2",
+        type: "gable",
+        ridge: "short",
+        footprint: cornersOf(ids, [x === 0 ? -0.15 : 6, -0.15, 6.15, 7.8]),
+        baseElevation: 2 * FLOOR_HEIGHT,
+        customPlanes: [],
+      }));
+      return { ...design, roofs };
+    },
+    view: { azimuthDeg: 200, elevationDeg: 28, distance: 1.5 },
+  },
   forTour("tour-12", "Saving and history", "example-cottage"),
   forTour("tour-13", "Tuner: view and limits", "example-family-house"),
 ];
@@ -362,6 +524,7 @@ const SHOWCASE: House = {
       { ...box("Lower, partly shared wall", 7, 1, 2.5, 3), height: 2.2 },
       box("Open plan", 0, 6, 5, 2, { 3: NONE }),
       box("Carport", 5, 6, 4, 3, { 1: NONE, 2: NONE }),
+      { ...box("Neighbour", 9, 6, 3, 3), ghost: true },
       {
         name: "Slanted",
         corners: [
@@ -385,6 +548,7 @@ const SHOWCASE: House = {
     { in: "Slanted", wall: 0, at: 1.4, window: {} },
     { in: "Slanted", wall: 2, at: 2, width: 1.5, passage: true },
     { in: "Tower", wall: 0, at: 0.6, width: 0.8, window: {} },
+    { in: "Neighbour", wall: 2, at: 0.8, window: {} },
   ],
   stairs: [
     {
@@ -456,6 +620,7 @@ const SHOWCASE: House = {
       wing,
       { ...mono, highEdgeId: mono.footprint[0]?.id as string },
       roof(0, "flat", [-0.15, 6, 5.3, 2.15], { thickness: 0.2 }),
+      roof(0, "flat", [8.85, 5.85, 3.3, 3.3], { thickness: 0.2 }),
     ];
     let house: Design = { ...design, roofs };
     house = setSide(house, tower.id, tower.footprint[0]?.id as string, { glass: true });
@@ -473,6 +638,50 @@ const SHOWCASE: House = {
     house = withPorch(house, ids, [9.5, 1.5, 1.6, 2], 0);
     house = withPorch(house, ids, [1.5, -2, 2, 2], 1, { support: "walls", texture: "accent" });
     house = withPorch(house, ids, [5, -2, 2, 2], 1, { support: "glass" });
+    house = withGarden(house, ids, {
+      ground: [
+        ["grass", rectangle(-7, -5, 22, 18)],
+        [
+          "gravel",
+          [
+            [-6, 7],
+            [-5, 12],
+            [-1, 11],
+            [-2, 7.5],
+          ],
+        ],
+        ["concrete", rectangle(5, 6, 4, 7)],
+        ["block-paving", rectangle(10, -3, 3, 5)],
+        ["block-paving", rectangle(11, -2, 1, 7)],
+      ],
+      fences: [
+        {
+          points: [
+            [-6.5, 12.5],
+            [-6.5, -4.5],
+            [3, -4.8],
+            [14.5, -4.5],
+            [14.5, 12.5],
+          ],
+        },
+        {
+          points: [
+            [-6, 1],
+            [-5, 1],
+            [-5.5, 2.5],
+          ],
+          closed: true,
+          params: { height: 0.6, ownColor: true, color: "#6d7f8c" },
+        },
+      ],
+      props: [
+        ["car", 7.2, 11, 15],
+        ["car", 11.5, 0, 180, { color: "#d0b13a" }],
+        ["tree", -4, 9, 0],
+        ["tree", -4, -2.5, 0, { height: 8, width: 5 }],
+        ["tree", 13, 4.5, 0, { height: 3, width: 3 }],
+      ],
+    });
     return withConservatory(
       house,
       ids,
@@ -495,12 +704,13 @@ function designOf({ floors, holes = [], stairs = [], railings = [], outside = (d
     slabThickness: DEFAULT_SLAB,
   }));
   const rooms: Room[] = floors.flatMap((shapes, index) =>
-    shapes.map(({ name, corners, walls = {}, height }) => {
+    shapes.map(({ name, corners, walls = {}, height, ghost }) => {
       const footprint = corners.map(([x, z]) => ({ id: ids("v"), x, z }));
       return {
         id: ids("room"),
         level: (levels[index] as Level).id,
         name,
+        ...(ghost ? { ghost } : {}),
         ...(height === undefined ? {} : { height }),
         footprint,
         walls: Object.fromEntries(
@@ -557,7 +767,7 @@ function designOf({ floors, holes = [], stairs = [], railings = [], outside = (d
     chimneys: [],
     porches: [],
     conservatories: [],
-    site: { northDeg: 0 },
+    site: structuredClone(EMPTY_SITE),
   };
   return outside(inside, ids);
 }
@@ -571,7 +781,7 @@ async function write(directory: string, houses: House[]): Promise<void> {
     await service.createProject(house.key, house.name);
     await service.saveDesign(house.key, JSON.stringify(design));
     await service.saveConfig(house.key, JSON.stringify(config));
-    const picture = renderScene(buildScene(design), resolveConfig(config).view, 640, 400);
+    const picture = renderScene(complete(buildScene(design)), resolveConfig(config).view, 640, 400);
     await service.savePreview(house.key, encodePng(picture));
   }
 }

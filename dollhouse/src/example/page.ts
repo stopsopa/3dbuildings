@@ -106,7 +106,7 @@ function setUpTool(current: ToolName): void {
 
 function setUpLog(): void {
   const log = document.querySelector("#log");
-  for (const name of ["event", "peel", "quality", "warning", "error"]) {
+  for (const name of ["event", "peel", "opening", "quality", "warning", "error"]) {
     tool.addEventListener(`dollhouse:${name}`, (event) => {
       log?.prepend(h("li", {}, `dollhouse:${name} ${JSON.stringify((event as CustomEvent).detail)}`));
     });
@@ -171,6 +171,7 @@ function watchEvents(): void {
     ["conflict", "conflict"],
     ["restored", "restored"],
     ["peel", "peel"],
+    ["opening", "open"],
     ["project-created", "create"],
     ["project-deleted", "delete"],
   ] as const) {

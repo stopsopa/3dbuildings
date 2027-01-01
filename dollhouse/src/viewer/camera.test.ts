@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import { allHouses } from "../../tests/helpers/fixtures.ts";
 import { buildScene } from "../core/build.ts";
+import { SITE } from "../core/site/build-site.ts";
 import type { Vec3 } from "../core/parts.ts";
 import { DEFAULT_CONFIG } from "../core/schema/index.ts";
 import type { View } from "./camera.ts";
@@ -20,7 +21,10 @@ const CONTAINERS = [
 describe("framing", () => {
   it("whole house is inside the picture from every side in every container", () => {
     for (const { key, design } of allHouses()) {
-      const { parts, bounds } = buildScene(design);
+      const scene = buildScene(design);
+      const { bounds } = scene;
+      // garden and neighbour are around it, not in the frame
+      const parts = scene.parts.filter(({ level, ghost }) => level !== SITE && !ghost);
       for (const [width, height] of CONTAINERS) {
         for (let azimuthDeg = 0; azimuthDeg < 360; azimuthDeg += 45) {
           for (const elevationDeg of [2, 45, 88]) {

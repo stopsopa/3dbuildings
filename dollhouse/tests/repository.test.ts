@@ -12,6 +12,9 @@ import { fileURLToPath } from "node:url";
 import type { BuildResult } from "../scripts/build.ts";
 import { build } from "../scripts/build.ts";
 import { makeRegistries } from "../scripts/plugins-index.ts";
+import type { AssetIndex } from "../src/client/client.ts";
+import { buildScene } from "../src/core/build.ts";
+import { modelsOf } from "../src/core/site/models.ts";
 import { emptyDesign } from "../src/core/schema/index.ts";
 import { restoreDefaults } from "../src/example/examples.ts";
 import { FsStorage } from "../src/server/fs-storage.ts";
@@ -27,6 +30,7 @@ import { TUNER_HELP } from "../src/tuner/help.ts";
 import { KEYBINDINGS } from "../src/ui/keybindings.ts";
 import { VIEWER_METHODS } from "../src/viewer/viewer.ts";
 import { DOLLHOUSE_VERSION } from "../src/version.ts";
+import { readDefault } from "./helpers/fixtures.ts";
 import { withTempDir } from "./helpers/server.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -92,7 +96,16 @@ describe("bundles", () => {
       .map(({ file }) => file)
       .filter((file) => file.startsWith("public/") && !/\.[A-Z0-9]{8}\./.test(file))
       .sort();
-    assert.deepStrictEqual(stable, ["public/dollhouse.js", "public/manifest.json", "public/themes/index.json"]);
+    assert.deepStrictEqual(stable, [
+      "public/assets/index.json",
+      "public/dollhouse.js",
+      "public/manifest.json",
+      "public/themes/index.json",
+    ]);
+    const { models } = JSON.parse(readFileSync(join(dist.directory, "public/assets/index.json"), "utf8")) as AssetIndex;
+    for (const file of modelsOf(buildScene(readDefault("example-family-house")).parts)) {
+      assert.ok(existsSync(join(dist.directory, "public/assets", models[file] as string)), file);
+    }
   });
 
   it("node part of the package has no example app inside", () => {
@@ -150,11 +163,18 @@ describe("registries cannot drift", () => {
   });
 
   it("slots: colours are colours, names are in the plan", () => {
+    // `ground.{grass,gravel}` in the plan names two
+    const named = plan.replace(/([a-z.]+\.)\{([a-z,]+)\}/g, (_all, group: string, names: string) =>
+      names
+        .split(",")
+        .map((name) => group + name)
+        .join(" "),
+    );
     for (const [slot, colour] of Object.entries(SLOTS)) {
       assert.match(colour, /^#[0-9a-f]{6}$/);
       // engine-owned ones are not in the table of themes
       assert.ok(
-        /^(?:interior\.|selection|faded)/.test(slot) || plan.includes(slot.split(".").slice(0, 2).join(".")),
+        /^(?:interior\.|selection|faded)/.test(slot) || named.includes(slot.split(".").slice(0, 2).join(".")),
         slot,
       );
     }

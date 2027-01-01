@@ -4,6 +4,9 @@
 import { buildScene } from "../core/build.ts";
 import type { Design } from "../core/schema/types.ts";
 
+/** as it comes */
+const CAR_PAINT = "#8d2f2f";
+
 let places: string[] = [];
 
 /** was a house with corners at exactly these places there before */
@@ -47,6 +50,15 @@ export function tickChange(action: string, design: Design): string[] {
     ...(roofs.some(({ windows }) => windows.length > 0) ? ["roof-window"] : []),
     ...(design.roofs.some(({ planes }) => Object.values(planes).some(({ glass }) => glass === true)) ? ["glass"] : []),
     ...(design.porches.length + design.conservatories.length > 0 ? ["annex"] : []),
+    ...(design.site.ground.length > 0 ? ["ground"] : []),
+    ...(design.site.ground.length > 1 ? ["path"] : []),
+    ...(action === "move" && design.site.props.length > 0 ? ["carry"] : []),
+    ...(design.site.fences.length > 0 ? ["fence"] : []),
+    ...(design.site.props.some(({ type }) => type === "prop.tree") ? ["tree"] : []),
+    ...(design.site.props.some(({ type, params }) => type === "prop.car" && params["color"] !== CAR_PAINT)
+      ? ["paint"]
+      : []),
+    ...(design.rooms.some(({ ghost }) => ghost) ? ["neighbour"] : []),
     ...(problems.length > 0 ? ["problem"] : []),
   ];
 }

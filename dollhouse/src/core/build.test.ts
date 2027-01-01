@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import { allHouses } from "../../tests/helpers/fixtures.ts";
 import { APPROVED_PICTURES, makePictures, reportFile } from "../../tests/helpers/golden.ts";
 import { checkScene } from "../../tools/check-scene.ts";
+import { complete } from "../../tools/models.ts";
 import { describeScene } from "../../tools/describe-scene.ts";
 import { decodePng, differenceOf } from "../../tools/png.ts";
 import { randomHouse } from "../../tools/random-house.ts";
@@ -17,7 +18,7 @@ import { emptyDesign } from "./schema/index.ts";
 
 const SEEDS = Number(process.env["DOLLHOUSE_FUZZ_SEEDS"] ?? 25);
 /** seeds which once failed, checked in every run */
-const REMEMBERED_SEEDS: number[] = [];
+const REMEMBERED_SEEDS: number[] = [133];
 
 /** share of pixels allowed to differ from the approved picture */
 const PICTURE_TOLERANCE = 0.001;
@@ -43,12 +44,12 @@ const box: Design = {
 describe("houses", () => {
   for (const { key, design } of allHouses()) {
     it(`${key}: invariants hold`, () => {
-      assert.deepStrictEqual(checkScene(buildScene(design), design), []);
+      assert.deepStrictEqual(checkScene(complete(buildScene(design)), design), []);
     });
 
     it(`${key}: report is the approved one`, () => {
       const approved = readFileSync(reportFile(key), "utf8");
-      assert.strictEqual(describeScene(buildScene(design)), approved);
+      assert.strictEqual(describeScene(complete(buildScene(design))), approved);
     });
   }
 

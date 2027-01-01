@@ -13,6 +13,10 @@ import type { TestServer } from "./helpers/server.ts";
 import { startServer } from "./helpers/server.ts";
 import { createClient } from "../src/client/client.ts";
 import { buildScene } from "../src/core/build.ts";
+import type { Bounds, Part, Vec3 } from "../src/core/parts.ts";
+import { boundsOf } from "../src/core/parts.ts";
+import type { Camera } from "../src/viewer/camera.ts";
+import { project } from "../src/viewer/camera.ts";
 import { createSequentialIds } from "../src/core/ids.ts";
 import type { CreateCodeEditor } from "../src/editor/code-editor.ts";
 import { SAVE_DELAY_MS } from "../src/ui/saver.ts";
@@ -22,7 +26,9 @@ const { createDollhouseEditor } = await import("../src/editor/editor.ts");
 const { createDollhouseTuner } = await import("../src/tuner/tuner.ts");
 const { createDollhouseProjects } = await import("../src/projects/projects.ts");
 
-const house = readDefault("example-family-house");
+const complete = readDefault("example-family-house");
+/** most tests are about the house, and count what is drawn */
+const house = { ...complete, site: { northDeg: 0, ground: [], fences: [], props: [] } };
 const WALLS = buildScene(house).parts.length;
 
 let server: TestServer;
@@ -46,6 +52,16 @@ function collect(el: HTMLElement, name: string): Record<string, unknown>[] {
   el.addEventListener(`dollhouse:${name}`, (event) => details.push((event as CustomEvent).detail));
   return details;
 }
+
+/** where something is in the picture of the fake container */
+function pixelOf(camera: Camera, point: Vec3): { clientX: number; clientY: number } {
+  const { x, y } = project(camera, point);
+  return { clientX: ((x + 1) / 2) * 800, clientY: ((1 - y) / 2) * 600 };
+}
+const middleOf = (part: Part): Vec3 => {
+  const { min, max } = boundsOf([part]) as Bounds;
+  return min.map((low, axis) => (low + (max[axis] as number)) / 2) as Vec3;
+};
 
 let count = 0;
 async function newProject(): Promise<string> {
@@ -250,6 +266,86 @@ describe("viewer", () => {
     viewer.setConfig({ lighting: { sun: { azimuthDeg: 90, elevationDeg: 0 } } });
     const [x, y, z] = backend.log.lightings.at(-1)?.sun ?? [0, 0, 0];
     assert.ok(Math.abs(x - 1) < 1e-9 && Math.abs(y) < 1e-9 && Math.abs(z) < 1e-9);
+  });
+
+  it("garden: a box stands for the car until its model is there, without files a warning says why", async () => {
+    const key = await newProject();
+    await createClient(server.settings).writeDesign(key, complete);
+    const { backend, warnings, viewer } = mount({ design: undefined, projectKey: key, settings: server.settings });
+    const car = () => backend.log.parts.find(({ model }) => model);
+    await viewer.ready;
+    assert.ok((car()?.indices.length as number) >= 36);
+    await until(() => (car()?.indices.length as number) > 3000, "model");
+    assert.deepStrictEqual(warnings, []);
+    const bare = mount({ design: complete });
+    await bare.viewer.ready;
+    await until(() => bare.warnings.length > 0, "warning");
+    assert.deepStrictEqual(
+      bare.warnings.map(({ code }) => code),
+      ["missing-model"],
+    );
+    assert.strictEqual(bare.backend.log.parts.find(({ model }) => model)?.indices.length, 36);
+  });
+
+  it("garden and neighbour: what is framed, slab, neighbour switched off", async () => {
+    const { backend, fake, viewer } = mount({ design: readDefault("example-semi-detached") });
+    await viewer.ready;
+    fake.frame();
+    const distance = () => {
+      const { position, target } = backend.log.cameras.at(-1) as (typeof backend.log.cameras)[number];
+      return Math.hypot(...position.map((value, axis) => value - (target[axis] as number)));
+    };
+    const near = distance();
+    const ghosts = () => backend.log.parts.filter(({ ghost }) => ghost).length;
+    assert.ok(ghosts() > 0 && (backend.log.house?.max[0] as number) < 7);
+    viewer.setConfig({ view: { frame: "site" }, base: { mode: "slab" }, ghost: { mode: "off" } });
+    fake.frame();
+    assert.ok(distance() > near * 1.3);
+    assert.strictEqual(ghosts(), 0);
+    assert.ok(backend.log.parts.some(({ kind }) => kind === "base"));
+    viewer.setConfig({});
+    assert.ok(ghosts() > 0 && !backend.log.parts.some(({ kind }) => kind === "base"));
+  });
+
+  it("doors: a click opens, another closes, a drag only turns the house, can be switched off", async () => {
+    const { el, fake, backend, viewer } = mount({ config: { view: { azimuthDeg: 180, elevationDeg: 15 } } });
+    await viewer.ready;
+    fake.frame();
+    const openings = collect(el, "opening");
+    const door = backend.log.parts.find(({ label }) => label === "opening-1/leaf-1") as Part;
+    const canvas = byTestId("viewer-canvas", el);
+    const at = () => pixelOf(backend.log.cameras.at(-1) as Camera, middleOf(door));
+    const send = (name: string, by = 0) => {
+      const { clientX, clientY } = at();
+      canvas.dispatchEvent(
+        new PointerEvent(name, { pointerId: 1, button: 0, clientX: clientX + by, clientY, bubbles: true }),
+      );
+    };
+    send("pointermove");
+    fake.frame();
+    assert.strictEqual(canvas.style.cursor, "pointer");
+    send("pointerdown");
+    send("pointerup");
+    assert.deepStrictEqual(openings, [{ id: "opening-1", open: true }]);
+    fake.advance(200);
+    fake.frame();
+    const share = backend.log.swings.at(-1)?.["opening-1"] as number;
+    assert.ok(share > 0 && share < 1);
+    fake.advance(2000);
+    fake.frame();
+    assert.strictEqual(backend.log.swings.at(-1)?.["opening-1"], 1);
+    send("pointerdown");
+    send("pointermove", 30);
+    send("pointerup", 30);
+    fake.frame();
+    assert.strictEqual(openings.length, 1);
+    send("pointerdown");
+    send("pointerup");
+    assert.deepStrictEqual(openings.at(-1), { id: "opening-1", open: false });
+    viewer.setConfig({ openings: { click: false }, view: { azimuthDeg: 180, elevationDeg: 15 } });
+    send("pointerdown");
+    send("pointerup");
+    assert.strictEqual(openings.length, 2);
   });
 
   it("quality: a slow drag lowers it after the drag, not during it", async () => {
@@ -730,6 +826,111 @@ describe("editor", () => {
       assert.ok(!kinds().has("roof") && !kinds().has("chimney"));
     });
 
+    it("garden: own plan and tools, ground, fence, thing from the catalogue, neighbour, saved", async () => {
+      const { el, fake, backend, editor, key, drag, press, send } = await empty();
+      press("tool-rectangle");
+      drag([0, 0], [7, 4]);
+      const show = (id: string) => {
+        (byTestId(id, el) as HTMLElement).click();
+        fake.frame();
+      };
+      show("layer:garden");
+      assert.ok(byTestId("tool-door", el).closest("[hidden]"));
+      assert.ok(byTestId("plan-north", el));
+      // the middle of the garden plan is the middle of the house
+      const on = (x: number, z: number): [number, number] => [x + 0.5, z + 1];
+      press("tool-ground");
+      drag(on(-1, -1), on(8, 6));
+      press("tool-ground");
+      // the plan does not move while drawing
+      drag(on(2, 4.5), on(3, 5.5));
+      assert.strictEqual(byTestId<HTMLInputElement>("ground-type:ground.block-paving", el).checked, true);
+      byTestId("ground-type:ground.gravel", el).click();
+      press("tool-fence");
+      for (const [x, z] of [on(-1, 5.8), on(8, 5.8)] as const) {
+        send("pointerdown", x, z);
+        send("pointerup", x, z);
+      }
+      press("tool-finish");
+      type(byTestId<HTMLInputElement>("param-height", el), "1.2");
+      show("thing:prop.car");
+      press("selected-turn");
+      drag(on(5.5, 5), on(5.5, 5));
+      assert.match(byTestId("house-caption", el).textContent ?? "", /^Garden – car$/);
+      type(byTestId<HTMLInputElement>("param-color", el), "#336699");
+      press("selected-duplicate");
+      assert.strictEqual(backend.log.parts.filter(({ kind }) => kind === "prop").length, 2);
+      press("selected-delete");
+      press("confirm-yes");
+
+      (byTestId("levels", el).lastElementChild as HTMLElement).click();
+      fake.frame();
+      (byTestId("rooms", el).firstElementChild as HTMLElement).click();
+      fake.frame();
+      byTestId("room-ghost", el).click();
+      byTestId("room-ghost", el).dispatchEvent(new Event("input"));
+      assert.strictEqual(await editor.flush(), true);
+      const { data } = await createClient(server.settings).readDesign(key);
+      const { ground, fences, props } = data.site;
+      assert.deepStrictEqual(
+        ground.map(({ type }) => type),
+        ["ground.grass", "ground.gravel"],
+      );
+      assert.deepStrictEqual([fences.length, fences[0]?.params["height"], fences[0]?.path.length], [1, 1.2, 2]);
+      assert.deepStrictEqual(
+        props.map(({ type, rotationDeg, params }) => [type, rotationDeg, params["color"]]),
+        [["prop.car", 90, "#336699"]],
+      );
+      assert.strictEqual(data.rooms[0]?.ghost, true);
+      assert.deepStrictEqual(buildScene(data).problems, []);
+    });
+
+    it("garden in the house: thing put down, carried, picked from another plan, one step to undo", async () => {
+      const { el, fake, backend, editor, key, drag, press } = await empty();
+      press("tool-rectangle");
+      drag([0, 0], [4, 3]);
+      (byTestId("layer:garden", el) as HTMLElement).click();
+      fake.frame();
+      fake.frame();
+      const canvas = byTestId("viewer-canvas", el);
+      const send = (name: string, point: [number, number, number]) => {
+        const where = pixelOf(backend.log.cameras.at(-1) as Camera, point);
+        canvas.dispatchEvent(new PointerEvent(name, { pointerId: 1, button: 0, ...where }));
+        fake.frame();
+        fake.frame();
+      };
+      const props = () => backend.log.parts.filter(({ kind }) => kind === "prop");
+      (byTestId("thing:prop.car", el) as HTMLElement).click();
+      fake.frame();
+      send("pointermove", [2, 0.03, 6]);
+      // seen before it is there
+      assert.strictEqual(props().length, 1);
+      send("pointerdown", [2, 0.03, 6]);
+      send("pointerup", [2, 0.03, 6]);
+      assert.match(byTestId("house-caption", el).textContent ?? "", /car/);
+      (byTestId("levels", el).lastElementChild as HTMLElement).click();
+      fake.frame();
+      fake.frame();
+      // taken at its roof, the camera stands still meanwhile
+      const camera = backend.log.cameras.at(-1) as Camera;
+      const move = (name: string, x: number, z: number) => {
+        canvas.dispatchEvent(new PointerEvent(name, { pointerId: 1, button: 0, ...pixelOf(camera, [x, 1.4, z]) }));
+        fake.frame();
+      };
+      move("pointerdown", 2, 6);
+      move("pointermove", 3, 6.5);
+      move("pointermove", 4, 7);
+      move("pointerup", 4, 7);
+      assert.match(byTestId("house-caption", el).textContent ?? "", /^Garden – car$/);
+      assert.strictEqual(await editor.flush(), true);
+      const read = async () => (await createClient(server.settings).readDesign(key)).data.site.props;
+      const [car] = await read();
+      assert.ok(Math.abs((car?.x ?? 0) - 4) < 0.15 && Math.abs((car?.z ?? 0) - 7) < 0.15, JSON.stringify(car));
+      press("editor-undo");
+      assert.strictEqual(await editor.flush(), true);
+      assert.ok(Math.abs(((await read())[0]?.x ?? 0) - 2) < 0.15);
+    });
+
     it("porch and conservatory along a wall", async () => {
       const { el, backend, editor, key, drag, press } = await empty();
       press("tool-rectangle");
@@ -904,6 +1105,26 @@ describe("tuner", () => {
     assert.deepStrictEqual((await createClient(server.settings).readConfig(key))?.data.interior, {
       peel: { start: 2, control: "none" },
     });
+  });
+
+  it("around: what fits, neighbour, slab: saved, shown at once", async () => {
+    const key = await newProject();
+    const el = mountPoint();
+    const backend = createNullBackend();
+    const options = { environment: createFakeEnvironment().environment, createBackend: backend.create };
+    const tuner = keep(createDollhouseTuner(el, { projectKey: key, settings: server.settings, ...options }));
+    await tuner.ready;
+    byTestId("tuner-frame:site", el).click();
+    byTestId("tuner-ghost:flat", el).click();
+    byTestId("tuner-base:slab", el).click();
+    assert.ok(backend.log.parts.some(({ kind }) => kind === "base"));
+    assert.strictEqual(backend.log.lightings.at(-1)?.ghost.mode, "flat");
+    await tuner.flush();
+    const config = (await createClient(server.settings).readConfig(key))?.data;
+    assert.deepStrictEqual(
+      [config?.view, config?.ghost, config?.base],
+      [{ frame: "site" }, { mode: "flat" }, { mode: "slab" }],
+    );
   });
 
   it("number out of range is refused next to the field", async () => {

@@ -121,14 +121,16 @@ type Ready = Segment & Pick<PlannedWall, "kind" | "thickness" | "heights">;
 function decide(segment: Segment, design: Design, level: Level, rooms: Map<string, Room>): Ready | null {
   const owners = segment.owners.map(({ roomId, edgeId }) => {
     const room = rooms.get(roomId) as Room;
-    return { settings: room.walls[edgeId], height: roomHeight(room, level) };
+    return { settings: room.walls[edgeId], height: roomHeight(room, level), ghost: room.ghost === true };
   });
   const kinds = owners.map(({ settings }) => settings?.kind ?? "full");
   if (kinds.includes("none")) {
     return null;
   }
   const own = owners.flatMap(({ settings }) => settings?.thickness ?? []);
-  const byRole = owners.length > 1 ? design.walls.partitionThickness : design.walls.exteriorThickness;
+  // between the house and its neighbour stands an outside wall
+  const inner = owners.length > 1 && new Set(owners.map(({ ghost }) => ghost)).size === 1;
+  const byRole = inner ? design.walls.partitionThickness : design.walls.exteriorThickness;
   const thickness = own.length > 0 ? Math.max(...own) : byRole;
   const [lower, higher] = [Math.min, Math.max].map((pick) => pick(...owners.map(({ height }) => height))) as [
     number,

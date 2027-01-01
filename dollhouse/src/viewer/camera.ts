@@ -6,7 +6,7 @@
 import type { Bounds, Vec3 } from "../core/parts.ts";
 import type { ResolvedConfig } from "../core/schema/types.ts";
 
-export type View = ResolvedConfig["view"];
+export type View = Omit<ResolvedConfig["view"], "frame">;
 export type Limits = ResolvedConfig["limits"];
 export type Camera = { position: Vec3; target: Vec3; fovDeg: number; aspect: number; near: number; far: number };
 
@@ -25,6 +25,14 @@ const WHEEL_ZOOM_PER_PIXEL = 1.0015;
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+
+/** start view of a config */
+export const viewOf = ({ azimuthDeg, elevationDeg, distance, targetOffset }: ResolvedConfig["view"]): View => ({
+  azimuthDeg,
+  elevationDeg,
+  distance,
+  targetOffset,
+});
 
 export function clampView(view: View, limits: Limits): View {
   return {
@@ -46,6 +54,7 @@ export function sunDirection(azimuthDeg: number, elevationDeg: number, northDeg:
 /**
  * The house is framed by the sphere around it: whatever side is seen it stays inside the picture, and the distance does
  * not change while the camera goes round.
+ * everything: what else has to be seen although it is not framed (garden), nothing of it is cut off
  */
 export function cameraFor(
   view: View,
@@ -53,6 +62,7 @@ export function cameraFor(
   northDeg: number,
   aspect: number,
   { fit, padding }: Framing = DEFAULT_FRAMING,
+  everything: Bounds | null = bounds,
 ): Camera {
   const { min, max } = bounds ?? EMPTY_BOUNDS;
   const radius = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2;
@@ -69,6 +79,15 @@ export function cameraFor(
   const azimuth = radians(view.azimuthDeg + northDeg);
   const elevation = radians(view.elevationDeg);
   const flat = Math.cos(elevation) * distance;
+  const farthest = Math.hypot(
+    ...([0, 1, 2] as const).map((axis) =>
+      Math.max(
+        Math.abs((everything?.min[axis] ?? target[axis]) - target[axis]),
+        Math.abs((everything?.max[axis] ?? target[axis]) - target[axis]),
+      ),
+    ),
+  );
+  const reach = Math.max(radius * 2, farthest);
   return {
     position: [
       target[0] + Math.sin(azimuth) * flat,
@@ -78,8 +97,8 @@ export function cameraFor(
     target,
     fovDeg: FOV_DEG,
     aspect,
-    near: Math.max(distance - radius * 2, distance / 100),
-    far: distance + radius * 4,
+    near: Math.max(distance - reach, distance / 100),
+    far: distance + reach * 2,
   };
 }
 
@@ -166,10 +185,11 @@ export function keyView(view: View, key: string, start: View): View | null {
   }
 }
 
-/** point of the scene -> position in the picture, -1..1 on both axes when it is inside. For framing tests and tools */
-export function project(camera: Camera, point: Vec3): { x: number; y: number; depth: number } {
-  const subtract = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-  const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** directions of the picture */
+export function axesOf({
+  position,
+  target,
+}: Pick<Camera, "position" | "target">): Record<"forward" | "right" | "up", Vec3> {
   const cross = (a: Vec3, b: Vec3): Vec3 => [
     a[1] * b[2] - a[2] * b[1],
     a[2] * b[0] - a[0] * b[2],
@@ -179,10 +199,17 @@ export function project(camera: Camera, point: Vec3): { x: number; y: number; de
     const length = Math.hypot(...a);
     return [a[0] / length, a[1] / length, a[2] / length];
   };
-  const forward = normalize(subtract(camera.target, camera.position));
+  const forward = normalize([target[0] - position[0], target[1] - position[1], target[2] - position[2]]);
   const right = normalize(cross(forward, [0, 1, 0]));
-  const up = cross(right, forward);
-  const offset = subtract(point, camera.position);
+  return { forward, right, up: cross(right, forward) };
+}
+
+/** point of the scene -> position in the picture, -1..1 on both axes when it is inside. For framing tests and tools */
+export function project(camera: Camera, point: Vec3): { x: number; y: number; depth: number } {
+  const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const { position } = camera;
+  const { forward, right, up } = axesOf(camera);
+  const offset: Vec3 = [point[0] - position[0], point[1] - position[1], point[2] - position[2]];
   const depth = dot(offset, forward);
   const scale = Math.tan(radians(camera.fovDeg) / 2) * depth;
   return { x: dot(offset, right) / (scale * camera.aspect), y: dot(offset, up) / scale, depth };

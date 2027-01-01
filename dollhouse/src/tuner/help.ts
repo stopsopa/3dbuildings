@@ -55,6 +55,31 @@ export const TUNER_HELP: HelpRegistry = {
     what: "Drops the limits of this house, those set for all houses count again.",
     how: "Click it.",
   },
+  "tuner-openings": {
+    name: "Doors and windows open",
+    what: "A visitor can click a door or a window of the house: it opens, and closes with the next click.",
+    how: "Switch it on or off.",
+  },
+  "tuner-frame": {
+    name: "At the start fits",
+    what: "What fills the picture when the distance is 1.",
+    how: "The house alone, or with garden and neighbour.",
+  },
+  "tuner-ghost": {
+    name: "House of the neighbour",
+    what: "How the other half of a shared house is shown. Rooms are marked as his in the editor.",
+    how: "Fading is the usual one. Pale is safer on old devices.",
+  },
+  "tuner-ghost-distance": {
+    name: "Gone after",
+    what: "How far from your house the neighbour is nearly invisible.",
+    how: "Metres, 0.5-50. Counts only when it fades away.",
+  },
+  "tuner-base": {
+    name: "Under everything",
+    what: "A slab under house and garden, as under a model on a table.",
+    how: "Pick one.",
+  },
   "tuner-peel-start": {
     name: "Visitor starts with",
     what: "How much of the house is taken off when the page opens.",

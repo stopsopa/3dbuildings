@@ -14,9 +14,9 @@ Every effect described here can be simplified or turned off without touching cod
 
 | setting | values | what it does |
 | --- | --- | --- |
-| `ghost.mode` | `fade` (default) | neighbour house fades and loses colour with distance from the real house — uses the delicate technique |
-| | `flat` | neighbour house drawn in one even, pale, slightly see-through tone — no special technique, always safe |
-| | `solid` | neighbour house drawn like a plain grey block model, not see-through at all |
+| `ghost.mode` | `fade` (default) | neighbour house fades and loses colour with distance from the real house |
+| | `flat` | neighbour house evenly pale and slightly see-through |
+| | `solid` | neighbour house drawn exactly like the real one |
 | | `off` | neighbour house not drawn |
 | `lighting.glass.mode` | `shine` (default) | see-through glass with sky reflection and sun glint |
 | | `simple` | see-through tinted glass, no reflection, no glint |
@@ -24,7 +24,7 @@ Every effect described here can be simplified or turned off without touching cod
 | `quality.transparency` | `sorted` (default) | normal see-through drawing |
 | | `dither` | see-through look made from a fine dot pattern instead of real blending — cannot be drawn in the wrong order (see 3.4) |
 
-Automatic behaviour: on the **low** quality tier the viewer itself falls back to `ghost.mode: flat` and `glass.mode: simple`. If the ghost technique fails to start (see 2.3) the viewer falls back to `flat` and reports it through `dollhouse:warning` — the house is still shown.
+Automatic behaviour: on the **low** quality tier the viewer itself falls back to `ghost.mode: flat` and `glass.mode: simple`. 
 
 Quick decision guide:
 
@@ -42,49 +42,19 @@ A semi-detached or terraced house has a neighbour attached. We show the neighbou
 
 ### 2.2 How it is built, in plain words
 
-three.js draws every surface with a small program that runs on the graphics chip, called a *shader*. three.js writes these programs itself. To get the fade we **edit three.js's own program text on the fly**: just before three.js hands the program to the graphics chip, we search for a known line in it and insert a few of our own lines ("make this pixel paler and more transparent the further it is from the real house"). The hook for this is called `onBeforeCompile`.
+Solved (stage 5) without touching programs of three.js: for every corner of the neighbour we calculate how far it is from the real house, and store a paler, greyer colour and a clearness there. three.js supports colours with clearness at corners officially, the graphics chip blends between corners by itself. Code: `src/viewer/dress/ghost.ts`.
 
-It is like sending a form letter through a secretary and asking her to "add one sentence after the paragraph that starts with *Regarding your invoice*".
+All of the neighbour on one floor is one mesh, drawn twice: first only its distance (nothing is painted), then its colour. So only the surface nearest to the eye is painted and its inner walls do not shine through.
 
-### 2.3 Why this is fragile
+### 2.3 What can still look wrong
 
-1. **We depend on text we do not own.** The program text is an internal detail of three.js. Its authors reword it between versions without announcing it, because nobody is supposed to rely on it. If the line we search for is renamed or moved, our insertion **silently does nothing** — no error, the neighbour is simply drawn as a full, solid, colourful house. (In the letter picture: the paragraph now starts with *Concerning your invoice*, the secretary finds no match, and sends the letter unchanged.)
-2. **Or it breaks loudly.** If our inserted lines refer to something three.js renamed, the program fails to build. Then the neighbour is drawn black, bright pink, or not at all, and the browser console shows a shader error.
-3. **One edit per kind of material.** Different looks (textured wall, flat colour, glass) use different programs. A theme that switches render mode (`clay`, `flat`, `lines`) uses programs our edit was never tried on. The fade may work in one theme and not in another.
-4. **Shadows and depth use yet other programs.** The shadow a ghost casts, and the hidden "how far is each pixel" picture used by ambient shading, are drawn with separate programs that do not get our edit. Typical result: a nearly invisible neighbour casting a full dark shadow on the real house.
-5. **It needs to know where the real house ends.** The fade is measured from the boundary with the real house. That boundary is sent into the program as numbers. After merging meshes for performance, or after the house is edited, those numbers must be refreshed — if not, the fade starts from the wrong place.
-6. **Cached programs.** three.js reuses a built program for all materials it thinks are identical. If it does not know our edit makes a material different, two materials may share one program and the fade appears on things that are not ghosts (or disappears from ghosts).
+| what you see | why | what to do |
+| --- | --- | --- |
+| fade is coarse on a very long flat wall | between two corners it is a straight blend | cut long walls of the neighbour into strips |
+| no bricks or tiles on the neighbour | on purpose: plain colours, textures would compete for attention | `ghost.mode: solid` |
+| a window of the real house is missing when seen through the neighbour | the neighbour writes its distance first, glass comes last | `ghost.mode: off`, or draw glass before the neighbour (`GLASS_ORDER`, `GHOST_ORDER`) |
 
-### 2.4 How to recognise it
-
-| what you see | likely cause |
-| --- | --- |
-| neighbour drawn solid and colourful, like a real house | insertion found no match (2.3 point 1) — most common after a three.js upgrade |
-| neighbour black / pink / missing, error in console mentioning `shader` | inserted lines no longer valid (point 2) |
-| fade fine in one theme, wrong in another | render mode using an untested program (point 3) |
-| faint neighbour, heavy shadow from it | shadow program not patched (point 4) |
-| fade centre in the wrong place, or fade jumps after editing the house | boundary numbers stale (point 5) |
-| real walls unexpectedly fading, or only some ghost walls fading | shared cached program (point 6) |
-
-Confirm in ten seconds: set `ghost.mode: flat`. If the picture becomes sane, the problem is in this technique and nothing else.
-
-### 2.5 What is already in place (keep it working)
-
-- **Fixed three.js version** in `package.json` (exact version, no `^`), so text changes can only arrive when we upgrade on purpose.
-- **Marker check at start-up**: our inserted lines contain a marker comment; after the program is built the viewer checks the marker is present in the final text. Missing → automatic fallback to `flat` + warning. This turns "silently wrong" into "safely simpler".
-- **Ghosts cast no shadow** by default (avoids point 4 entirely).
-- **Own cache key** for ghost materials (avoids point 6).
-- **Unit test** (`viewer/dress/ghost.test.ts`): builds each supported material kind, runs the insertion on three.js's real program text, asserts every search line was found exactly once. Fails the moment an upgrade renames something — before anybody looks at a screen.
-- **Software-rendered pictures and Playwright screenshots** of the showcase project include the ghost neighbour, in every theme.
-
-### 2.6 Proper fix, if we ever want to stop depending on this
-
-In order of effort; each removes the dependence on three.js internals.
-
-1. **Fade stored in the geometry (recommended next step).** At build time we already know how far every corner of the neighbour is from the real house. Store that as an extra number per corner (a "vertex colour" with transparency). three.js supports per-corner colour and transparency officially, with no program editing: the graphics chip blends between corners by itself. Loses: greying-out per pixel is slightly coarser on very large flat walls (fix: cut big ghost walls into a few strips so there are more corners). Gains: works in every theme, every render mode, every three.js version.
-   Steps: (a) in stage 2 "dress", compute distance → fade for each ghost corner; (b) write it into the `color` attribute with 4 components; (c) ghost materials: `vertexColors: true`, `transparent: true`; (d) delete the `onBeforeCompile` code and the marker check; (e) keep the tests and pictures, they must still pass.
-2. **Dot-pattern fade.** Same stored number, but instead of real transparency drop a share of pixels in a fine pattern (`alphaHash` in three.js). No sorting problems at all (see section 3), slightly grainy look that suits model-like themes.
-3. **Node materials.** Newer three.js offers an official way to compose programs from building blocks instead of editing text. Cleanest long-term, but ties us to the newer renderer and is a larger migration; consider only together with a general renderer upgrade.
+The neighbour casts no shadow.
 
 ---
 

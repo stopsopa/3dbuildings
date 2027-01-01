@@ -1,5 +1,5 @@
 /*
- * Types of the stored documents. Design version 4: rooms, walls with openings, stairs, railings, roofs, porches.
+ * Types of the stored documents. Design version 5: rooms, walls with openings, stairs, railings, roofs, porches, garden.
  */
 import type * as v from "valibot";
 
@@ -17,6 +17,9 @@ export type CustomPlane = Roof["customPlanes"][number];
 export type Chimney = Design["chimneys"][number];
 export type Porch = Design["porches"][number];
 export type Conservatory = Design["conservatories"][number];
+export type Ground = Design["site"]["ground"][number];
+export type Fence = Design["site"]["fences"][number];
+export type Prop = Design["site"]["props"][number];
 export type AnnexRoof = Porch["roof"];
 /** edge of a room, or side of a roof */
 export type WallHost = Extract<Opening["host"], { roomId: string }>;
@@ -35,13 +38,17 @@ export type ResolvedConfig = {
     elevationDeg: number;
     distance: number;
     targetOffset: [number, number, number];
+    frame: "house" | "site";
   };
   responsive: { fit: "contain" | "cover"; padding: number };
   quality: { tier: "auto" | "low" | "medium" | "high"; maxPixelRatio: number };
   interior: { peel: { start: number; control: "stepper" | "none"; animate: boolean } };
+  openings: { click: boolean };
   theme: { id: string };
   lighting: { sun: { azimuthDeg: number; elevationDeg: number; intensity: number }; ambient: { intensity: number } };
   glass: { mode: "shine" | "simple" | "opaque"; reflectivity: number; tint: string; opacity: number };
+  ghost: { mode: "fade" | "flat" | "solid" | "off"; fadeDistance: number; opacity: number; desaturate: number };
+  base: { mode: "none" | "slab"; margin: number; thickness: number };
   limits: { pan: boolean; zoom: { min: number; max: number }; elevationDeg: { min: number; max: number } };
 };
 

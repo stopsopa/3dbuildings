@@ -7,7 +7,7 @@
  *
  * A face belongs to the room it looks into. What rises above the lower of two rooms is outside for that room.
  */
-import type { Params } from "../../plugin-api/index.ts";
+import type { Leaf, Params } from "../../plugin-api/index.ts";
 import { completeParams } from "../../plugin-api/index.ts";
 import { findRuntime, frameProfile } from "../../plugins/registry.ts";
 import type { SlotName } from "../../theme-api/slots.ts";
@@ -212,37 +212,47 @@ const placeholder = (width: number, height: number): Shape[] => {
   return [box("missing", [MARGIN, MARGIN, -DEPTH], [width - MARGIN, height - MARGIN, DEPTH])];
 };
 
-function shapesOf(opening: Opening, thickness: number, joined: PlacedOpening["joined"]): Shape[] {
+type Element = { still: Shape[]; leaves: Leaf[] };
+
+function elementOf(opening: Opening, thickness: number, joined: PlacedOpening["joined"]): Element {
   const { width, height } = opening;
   const runtime = findRuntime(opening.type);
-  if (!runtime || runtime.kind === "frame") {
-    return placeholder(width, height);
+  if (runtime?.kind !== "opening" && runtime?.kind !== "door" && runtime?.kind !== "window") {
+    return { still: placeholder(width, height), leaves: [] };
   }
   const params = completeParams(runtime, opening.params as Params, opening.pluginVersion);
   const space = { width, height, thickness, joined, frame: frameProfile(opening.frame) };
   try {
-    const shapes = runtime.build(params, space);
-    const sound = shapes.every(({ positions }) => positions.every(Number.isFinite));
-    return sound ? shapes : placeholder(width, height);
+    const element = { still: runtime.build(params, space), leaves: runtime.leaves?.(params, space) ?? [] };
+    const shapes = [...element.still, ...element.leaves.flatMap((leaf) => leaf.shapes)];
+    if (shapes.every(({ positions }) => positions.every(Number.isFinite))) {
+      return element;
+    }
   } catch {
     // one broken element must not take the house with it
-    return placeholder(width, height);
   }
+  return { still: placeholder(width, height), leaves: [] };
 }
 
-/** null = nothing stands in it (passage) */
+/** frame, and every leaf on its own. Nothing when it is a passage */
 export function buildElement(
   opening: Opening,
   thickness: number,
   joined: PlacedOpening["joined"],
   info: PartInfo,
   place: Parameters<typeof assemble>[2],
-): Part | null {
-  const shapes = shapesOf(opening, thickness, joined);
-  return shapes.length === 0 ? null : assemble(info, shapes, place);
+): Part[] {
+  const { still, leaves } = elementOf(opening, thickness, joined);
+  return [
+    ...(still.length > 0 ? [assemble(info, still, place)] : []),
+    ...leaves.map(({ shapes, at, axis, degrees }, index): Part => ({
+      ...assemble({ ...info, label: `${info.label}/leaf-${index + 1}` }, shapes, place),
+      swing: { at: place.point(at), axis: place.direction(axis === "x" ? [1, 0, 0] : [0, 1, 0]), degrees },
+    })),
+  ];
 }
 
-export function buildOpening(placed: PlacedOpening, wall: PlannedWall, level: Level): Part | null {
+export function buildOpening(placed: PlacedOpening, wall: PlannedWall, level: Level): Part[] {
   const { opening, start, end, bottom, reversed } = placed;
   const forward = directionOf(wall.from, wall.to);
   // local x runs along the host edge, its outside is on the right of it

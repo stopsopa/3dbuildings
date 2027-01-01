@@ -5,8 +5,9 @@
  */
 import type { SceneDescription } from "../src/core/build.ts";
 import type { Vec3 } from "../src/core/parts.ts";
+import type { Triangle } from "./mesh.ts";
 import { SLOTS } from "../src/theme-api/slots.ts";
-import type { View } from "../src/viewer/camera.ts";
+import type { Camera, View } from "../src/viewer/camera.ts";
 import { cameraFor, project } from "../src/viewer/camera.ts";
 import { faceVector, trianglesOf } from "./mesh.ts";
 import type { Picture } from "./png.ts";
@@ -31,7 +32,7 @@ function rgbOf(hex: string): Vec3 {
 }
 
 export function renderScene(scene: SceneDescription, view: View, width = 480, height = 320): Picture {
-  const camera = cameraFor(view, scene.bounds, scene.northDeg, width / height);
+  const camera = cameraFor(view, scene.bounds, scene.northDeg, width / height, undefined, scene.siteBounds);
   const rgb = new Uint8Array(width * height * 3);
   // 1 / distance: linear on the screen, bigger = nearer
   const nearest = new Float64Array(width * height);
@@ -40,8 +41,16 @@ export function renderScene(scene: SceneDescription, view: View, width = 480, he
   }
 
   for (const part of scene.parts) {
-    const colours = part.groups.flatMap(({ slot, count }) => Array<Vec3>(count / 3).fill(rgbOf(SLOTS[slot])));
-    for (const [index, triangle] of trianglesOf(part).entries()) {
+    const colours = part.groups.flatMap(({ slot, count, color }) => {
+      const own = rgbOf(color ?? SLOTS[slot]);
+      // the neighbour is half gone
+      const shown = part.ghost ? (own.map((value, at) => (value + (BACKGROUND[at] as number)) / 2) as Vec3) : own;
+      return Array<Vec3>(count / 3).fill(shown);
+    });
+    const visible = trianglesOf(part).flatMap((triangle, index) =>
+      inFront(triangle, camera).map((piece) => ({ triangle: piece, index })),
+    );
+    for (const { triangle, index } of visible) {
       const base = colours[index] as Vec3;
       const face = faceVector(triangle);
       const length = Math.hypot(...face);
@@ -81,6 +90,28 @@ export function renderScene(scene: SceneDescription, view: View, width = 480, he
     }
   }
   return { width, height, rgb };
+}
+
+/** what is behind the eye (garden around the camera) cannot be projected: it is cut off */
+function inFront(triangle: Triangle, { position, target, near }: Camera): Triangle[] {
+  const away = target.map((value, axis) => value - (position[axis] as number)) as Vec3;
+  const length = Math.hypot(...away);
+  const depthOf = (corner: Vec3) =>
+    corner.reduce(
+      (sum, value, axis) => sum + ((value - (position[axis] as number)) * (away[axis] as number)) / length,
+      0,
+    ) - near;
+  const depths = triangle.map(depthOf);
+  if (depths.every((depth) => depth >= 0)) {
+    return [triangle];
+  }
+  const rest = triangle.flatMap((corner, at): Vec3[] => {
+    const next = triangle[(at + 1) % 3] as Vec3;
+    const [here, there] = [depths[at], depths[(at + 1) % 3]] as [number, number];
+    const crossing = corner.map((value, axis) => value + ((next[axis] as number) - value) * (here / (here - there)));
+    return [...(here >= 0 ? [corner] : []), ...(here * there < 0 ? [crossing as Vec3] : [])];
+  });
+  return rest.slice(2).map((corner, at): Triangle => [rest[0] as Vec3, rest[at + 1] as Vec3, corner]);
 }
 
 type Corner = { x: number; y: number; inverse: number };

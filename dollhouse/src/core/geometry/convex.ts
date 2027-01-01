@@ -91,9 +91,9 @@ export function tidyRing<T extends Point>(ring: readonly T[]): T[] {
       const sameSurface = (before as Partial<Corner>).edge === (corner as Partial<Corner>).edge;
       const liesOn = (point: Point, from: Point, to: Point) =>
         distance(nearestOnSegment(point, from, to).point, point) < SAME_POINT / 2;
-      // the last two: goes out and comes back on the same line
+      // the last two: goes out and comes back on the same line, which is nothing, whatever surface it has
       return (
-        sameSurface && (liesOn(corner, before, after) || liesOn(before, corner, after) || liesOn(after, before, corner))
+        (sameSurface && liesOn(corner, before, after)) || liesOn(before, corner, after) || liesOn(after, before, corner)
       );
     });
     if (index === -1 || size < 3) {

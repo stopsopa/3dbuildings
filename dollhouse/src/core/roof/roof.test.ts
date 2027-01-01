@@ -1,6 +1,7 @@
 import assert from "node:assert";
 import { describe, it } from "node:test";
 
+import { readDefault } from "../../../tests/helpers/fixtures.ts";
 import { checkScene } from "../../../tools/check-scene.ts";
 import { faceVector, triangleArea, trianglesOf, volumeOf } from "../../../tools/mesh.ts";
 import type { SceneDescription } from "../build.ts";
@@ -29,6 +30,7 @@ const room = (id: string, x: number, z: number, width: number, depth: number, le
 const looks: Omit<AnnexRoof, "type"> = {
   pitchDeg: 45,
   overhang: { eaves: 0, gables: 0 },
+  gutters: false,
   thickness: 0.2,
   texture: "primary",
   planes: {},
@@ -279,7 +281,7 @@ describe("chimneys and roof windows", () => {
     const scene = build(house({ roofs: [roof("a", "gable", OVER_ALL)], openings: [window()] }));
     assert.deepStrictEqual(codes(scene), []);
     near(covered(scene), 48 * Math.SQRT2 - 0.8 * 1.2);
-    const part = scene.parts.find(({ label }) => label === "w");
+    const part = scene.parts.find(({ label }) => label === "w/leaf-1");
     assert.ok(part?.roof);
     const glass = trianglesOf(part).filter((_, index) =>
       part.groups.some(
@@ -404,5 +406,37 @@ describe("glass, drawn by hand, beside the house", () => {
     assert.deepStrictEqual(codes(scene), ["roof-not-rectangular a", "roof-too-flat-or-steep b"]);
     assert.match(scene.problems[0]?.message ?? "", /with its 1 chimney/);
     assert.strictEqual(scene.counts.rooms, 1);
+  });
+});
+
+describe("wing beside a gable", () => {
+  it("its eaves end where the other roof begins: no strip of tiles on the wall", () => {
+    const scene = buildScene(readDefault("example-family-house"));
+    const [main, wing] = scene.roofs.filter(({ level }) => level.id === "level-2");
+    const edge = (roof: typeof main, upTo: number) =>
+      Math.min(
+        ...(roof?.planes ?? []).flatMap(({ regions }) => regions.flat(2).flatMap(({ x, z }) => (z < upTo ? [x] : []))),
+      );
+    // main roof reaches 25 cm over its gable, eaves of the wing 40 cm: these only outside of it
+    assert.ok(edge(wing, 5) >= edge(main, 5) - 0.01);
+    assert.ok(edge(wing, 100) < edge(main, 100) - 0.1);
+  });
+});
+
+describe("gutters", () => {
+  const house = readDefault("example-family-house");
+  const gutters = () => buildScene(house).parts.filter(({ kind }) => kind === "gutter");
+
+  it("along the lower edges, a pipe down to the ground, none where they are switched off", () => {
+    const parts = gutters();
+    assert.strictEqual(parts.length, house.roofs.length);
+    const lowest = Math.min(...parts.flatMap(({ positions }) => positions.filter((_, index) => index % 3 === 1)));
+    assert.ok(lowest > 0 && lowest < 0.1, String(lowest));
+    const off = { ...house, roofs: house.roofs.map((roof) => ({ ...roof, gutters: false })) };
+    assert.ok(buildScene(off).parts.every(({ kind }) => kind !== "gutter"));
+  });
+
+  it("they leave with their roof", () => {
+    assert.ok(gutters().every(({ roof, level }) => roof === true && level === "level-2"));
   });
 });

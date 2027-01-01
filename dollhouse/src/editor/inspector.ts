@@ -41,8 +41,20 @@ import {
 } from "./model/roof-commands.ts";
 import { layoutOf } from "./model/selection.ts";
 import type { Selection } from "./model/selection.ts";
+import type { Layer } from "./model/tools.ts";
+import { updateFence, updateGround, updateProp } from "./model/site-commands.ts";
+import { isGhostRoof } from "../core/site/ghost.ts";
+import type { ElementEditor } from "../plugin-api/editor.ts";
+import { EDITORS } from "../plugins/editors.generated.ts";
 
-type Inspected = { design: Design; levelId: string; selection: Selection | null; walls: readonly PlannedWall[] };
+type Inspected = {
+  design: Design;
+  levelId: string;
+  layer: Layer;
+  selection: Selection | null;
+  walls: readonly PlannedWall[];
+};
+type Params = Design["openings"][number]["params"];
 type Filler = (inspected: Inspected) => void;
 
 /** more choices than this go into a dropdown */
@@ -145,16 +157,96 @@ export function createInspector(
         read: ({ design }) => design.walls.partitionThickness,
         write: (design, value) => updateHouse(design, { partitionThickness: value as number }),
       }),
+      north(),
+    ];
+  }
+
+  const north = () =>
+    numberField({
+      testId: "house-north",
+      label: "North (°)",
+      min: 0,
+      max: 360,
+      step: 1,
+      read: ({ design }) => design.site.northDeg,
+      write: (design, value) => updateHouse(design, { northDeg: value as number }),
+    });
+
+  function garden(): HTMLElement[] {
+    return [
+      h("h2", {}, "Garden"),
+      h(
+        "p",
+        {},
+        "Draw the lawn first, then paths and drives on it. Trees and cars are in the list on the left. Everything can be drawn and placed on the plan or right in the picture of the house.",
+      ),
+      north(),
+    ];
+  }
+
+  function checkbox(
+    testId: string,
+    label: string,
+    read: (design: Design) => boolean,
+    write: (design: Design, on: boolean) => Design,
+  ): HTMLElement {
+    const { element: row, input } = ui.toggle(testId, label, "checkbox");
+    input.addEventListener("input", () => actions.apply(write(actions.current(), input.checked), testId));
+    fillers.push(({ design }) => (input.checked = read(design)));
+    return row;
+  }
+
+  function groundFields(groundId: string): HTMLElement[] {
+    const type = ui.radios(
+      "ground-type",
+      "Made of",
+      EDITORS.filter(({ id }) => id.startsWith("ground.")).map(({ id, label }) => ({ value: id, label })),
+      (value) => actions.apply(updateGround(actions.current(), groundId, { type: value }), "ground-type"),
+    );
+    fillers.push(({ design }) => type.set(design.site.ground.find(({ id }) => id === groundId)?.type ?? ""));
+    return [h("h2", {}, "Ground"), type.element];
+  }
+
+  function fenceFields(fenceId: string): HTMLElement[] {
+    const fenceOf = (design: Design) => design.site.fences.find(({ id }) => id === fenceId);
+    return [
+      ...elementFields("Fence", fenceOf, (design, params) => updateFence(design, fenceId, { params })),
+      checkbox(
+        "fence-closed",
+        "Closed all around",
+        (design) => fenceOf(design)?.closed === true,
+        (design, closed) => updateFence(design, fenceId, { closed }),
+      ),
+    ];
+  }
+
+  function propFields(propId: string): HTMLElement[] {
+    const propOf = (design: Design) => design.site.props.find(({ id }) => id === propId);
+    return [
+      ...elementFields("Thing", propOf, (design, params) => updateProp(design, propId, { params })),
       numberField({
-        testId: "house-north",
-        label: "North (°)",
+        testId: "prop-rotation",
+        label: "Direction (°)",
         min: 0,
         max: 360,
-        step: 1,
-        read: ({ design }) => design.site.northDeg,
-        write: (design, value) => updateHouse(design, { northDeg: value as number }),
+        step: 5,
+        read: ({ design }) => propOf(design)?.rotationDeg,
+        write: (design, value) => updateProp(design, propId, { rotationDeg: value as number }),
       }),
     ];
+  }
+
+  /** name and form of an element of the garden. One which is not installed can only be kept or deleted */
+  function elementFields(
+    kind: string,
+    read: (design: Design) => { type: string; params: Params } | undefined,
+    write: (design: Design, params: Params) => Design,
+  ): HTMLElement[] {
+    const type = read(actions.current())?.type ?? "";
+    const plugin = findEditor(type);
+    return plugin
+      ? [h("h2", {}, plugin.label), ...paramFields(plugin, (design) => read(design)?.params ?? {}, write)]
+      : [h("h2", {}, kind), h("p", {}, `"${type}" is not installed. It can be kept or deleted.`)];
   }
 
   function roomFields(roomId: string): HTMLElement[] {
@@ -176,6 +268,12 @@ export function createInspector(
         read: ({ design }) => roomOf(design, roomId)?.height,
         write: (design, value) => updateRoom(design, roomId, { height: value }),
       }),
+      checkbox(
+        "room-ghost",
+        "Belongs to the neighbour",
+        (design) => roomOf(design, roomId)?.ghost === true,
+        (design, ghost) => updateRoom(design, roomId, { ghost }),
+      ),
     ];
   }
 
@@ -424,6 +522,12 @@ export function createInspector(
     const hipPitch = degrees("roof-hip-pitch", "Slope of short sides (°)", "hipPitchDeg");
     const gables = overhang("roof-gables", "Overhang at gables (m)", "gables");
     const eaves = overhang("roof-eaves", "Overhang at eaves (m)", "eaves");
+    const gutters = checkbox(
+      "roof-gutters",
+      "Gutters",
+      (design) => read(design)?.gutters === true,
+      (design, on) => write(design, { gutters: on }),
+    );
     const glass = ui.toggle("roof-side-glass", "This side is glass", "checkbox");
     glass.input.addEventListener("input", () =>
       actions.apply(
@@ -446,6 +550,7 @@ export function createInspector(
       gables.hidden = kind === "flat" || kind === "hip" || custom;
       eaves.hidden = custom;
       texture.element.hidden = kind === "flat";
+      gutters.hidden = kind === "flat";
     });
     return [
       type.element,
@@ -454,6 +559,7 @@ export function createInspector(
       ridge.element,
       ...(planeId === undefined ? [] : [glass.element]),
       texture.element,
+      gutters,
       eaves,
       gables,
       numberField({
@@ -507,7 +613,7 @@ export function createInspector(
       const count = design.roofs.filter((roof) => own !== undefined && roof.group === own).length;
       group.hidden = count < 2;
       together.hidden = count < 2;
-      together.textContent = `One of ${count} roofs which share slope, height, overhang, thickness and covering.`;
+      together.textContent = `One of ${count} roofs which share slope, height, overhang, thickness, gutters and covering.`;
     });
     return [
       h("h2", {}, "Roof"),
@@ -522,6 +628,15 @@ export function createInspector(
         read: ({ design }) => roofOf(design)?.baseElevation,
         write: (design, value) => updateRoof(design, roofId, { baseElevation: value as number }),
       }),
+      checkbox(
+        "roof-ghost",
+        "Belongs to the neighbour",
+        (design) => {
+          const roof = roofOf(design);
+          return roof !== undefined && isGhostRoof(design, roof);
+        },
+        (design, ghost) => updateRoof(design, roofId, { ghost }),
+      ),
       group,
     ];
   }
@@ -634,6 +749,12 @@ export function createInspector(
         return chimneyFields(selection.chimneyId);
       case "annex":
         return annexFields(selection.annexId);
+      case "ground":
+        return groundFields(selection.groundId);
+      case "fence":
+        return fenceFields(selection.fenceId);
+      case "prop":
+        return propFields(selection.propId);
       case "opening":
         return openingFields(selection.openingId);
       case "stairs":
@@ -648,8 +769,8 @@ export function createInspector(
   }
 
   function openingFields(openingId: string): HTMLElement[] {
-    const openingOf = ({ design }: Inspected) => design.openings.find(({ id }) => id === openingId);
-    const first = openingOf({ design: actions.current(), levelId: "", selection: null, walls: [] });
+    const openingOf = ({ design }: Pick<Inspected, "design">) => design.openings.find(({ id }) => id === openingId);
+    const first = openingOf({ design: actions.current() });
     const plugin = first ? findEditor(first.type) : undefined;
     if (!first || !plugin?.size) {
       return [
@@ -671,16 +792,36 @@ export function createInspector(
         write: (design, value) => updateOpening(design, openingId, { [name]: value as number }),
       }),
     );
-    const setParam = (name: string, value: number | string | boolean) => {
-      const { params } = actions.current().openings.find(({ id }) => id === openingId) ?? { params: {} };
-      actions.apply(
-        updateOpening(actions.current(), openingId, { params: { ...params, [name]: value } }),
-        `opening-param-${name}`,
-      );
-    };
-    const read = (inspected: Inspected, name: string) =>
-      openingOf(inspected)?.params[name] ?? findRuntime(first.type)?.defaults[name];
-    const params = formOf(plugin.params).map((field) => {
+    const params = paramFields(
+      plugin,
+      (design) => openingOf({ design })?.params ?? {},
+      (design, changed) => updateOpening(design, openingId, { params: changed }),
+    );
+    const place = numberField({
+      testId: "opening-offset",
+      label: inRoof ? "From the edge (m)" : "From the corner (m)",
+      min: 0,
+      max: 1000,
+      step: 0.05,
+      read: (inspected) => openingOf(inspected)?.offset,
+      write: (design, value) => updateOpening(design, openingId, { offset: value as number }),
+    });
+    return [h("h2", {}, plugin.label), ...sizes, place, ...params];
+  }
+
+  /** form made from the schema of an element */
+  function paramFields(
+    plugin: ElementEditor,
+    paramsOf: (design: Design) => Params,
+    write: (design: Design, params: Params) => Design,
+  ): HTMLElement[] {
+    const withParam = (design: Design, name: string, value: Params[string]) =>
+      write(design, { ...paramsOf(design), [name]: value });
+    const setParam = (name: string, value: Params[string]) =>
+      actions.apply(withParam(actions.current(), name, value), `param-${name}`);
+    const read = ({ design }: Inspected, name: string) =>
+      paramsOf(design)[name] ?? findRuntime(plugin.id)?.defaults[name];
+    return formOf(plugin.params).map((field) => {
       const { name } = field;
       const help = plugin.help[name] ?? { label: name, what: "", how: "" };
       const testId = ui.addHelp(`param-${name}`, { name: help.label, what: help.what, how: help.how });
@@ -692,10 +833,7 @@ export function createInspector(
           max: field.max,
           step: field.step,
           read: (inspected) => read(inspected, name) as number,
-          write: (design, value) => {
-            const opening = design.openings.find(({ id }) => id === openingId);
-            return updateOpening(design, openingId, { params: { ...opening?.params, [name]: value as number } });
-          },
+          write: (design, value) => withParam(design, name, value as number),
         });
       }
       if (field.type === "choice" && field.options.length <= MOST_RADIOS) {
@@ -728,16 +866,6 @@ export function createInspector(
       });
       return box.element;
     });
-    const place = numberField({
-      testId: "opening-offset",
-      label: inRoof ? "From the edge (m)" : "From the corner (m)",
-      min: 0,
-      max: 1000,
-      step: 0.05,
-      read: (inspected) => openingOf(inspected)?.offset,
-      write: (design, value) => updateOpening(design, openingId, { offset: value as number }),
-    });
-    return [h("h2", {}, plugin.label), ...sizes, place, ...params];
   }
 
   return {
@@ -746,12 +874,20 @@ export function createInspector(
       const { selection } = inspected;
       // which corner is held changes nothing here
       const { grip: _held, ...shape } = (selection ?? {}) as Extract<Selection, { kind: "roof" }>;
-      const next = selection ? JSON.stringify(shape) : `floor-${inspected.levelId}`;
+      const next = selection
+        ? JSON.stringify(shape)
+        : inspected.layer === "garden"
+          ? "garden"
+          : `floor-${inspected.levelId}`;
       if (next !== shown) {
         shown = next;
         fillers = [];
         element.replaceChildren(
-          ...(selection === null ? [...floor(inspected.levelId), ...house()] : fieldsOf(selection)),
+          ...(selection !== null
+            ? fieldsOf(selection)
+            : inspected.layer === "garden"
+              ? garden()
+              : [...floor(inspected.levelId), ...house()]),
         );
       }
       fillers.forEach((fillIn) => fillIn(inspected));

@@ -1,7 +1,7 @@
 /*
  * Everything about stored documents in one import: types, validation, canonical form, config layers.
  */
-import { DEFAULT_SLAB, DEFAULT_WALLS, DESIGN_VERSION } from "./schemas.ts";
+import { DEFAULT_SLAB, DEFAULT_WALLS, DESIGN_VERSION, EMPTY_SITE } from "./schemas.ts";
 import type { Design } from "./types.ts";
 
 export * from "./canonical.ts";
@@ -19,6 +19,7 @@ export {
   STAIR_TYPES,
   DEFAULT_WALLS,
   DESIGN_VERSION,
+  EMPTY_SITE,
   WALL_KINDS,
   WALL_TEXTURES,
 } from "./schemas.ts";
@@ -41,13 +42,13 @@ export function emptyDesign(): Design {
     chimneys: [],
     porches: [],
     conservatories: [],
-    site: { northDeg: 0 },
+    site: structuredClone(EMPTY_SITE),
   };
 }
 
 /** every id of a document, for generators which must not give one of them again */
 export function idsOf(design: Design): string[] {
-  const { levels, rooms, openings, stairs, railings, roofs, chimneys, porches, conservatories } = design;
+  const { levels, rooms, openings, stairs, railings, roofs, chimneys, porches, conservatories, site } = design;
   return [
     ...levels,
     ...rooms,
@@ -59,6 +60,9 @@ export function idsOf(design: Design): string[] {
     ...[...roofs, ...porches, ...conservatories].flatMap((item) => [item, ...item.footprint]),
     ...roofs.flatMap(({ customPlanes }) => customPlanes.flatMap((plane) => [plane, ...plane.outline])),
     ...chimneys,
+    ...site.ground.flatMap((patch) => [patch, ...patch.outline]),
+    ...site.fences.flatMap((fence) => [fence, ...fence.path]),
+    ...site.props,
   ]
     .map(({ id }) => id)
     .concat(roofs.flatMap(({ group }) => group ?? []));

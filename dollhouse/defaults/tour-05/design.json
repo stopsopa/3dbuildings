@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "meta": {},
   "walls": {
     "exteriorThickness": 0.3,
@@ -52,6 +52,9 @@
   "porches": [],
   "conservatories": [],
   "site": {
-    "northDeg": 0
+    "northDeg": 0,
+    "ground": [],
+    "fences": [],
+    "props": []
   }
 }

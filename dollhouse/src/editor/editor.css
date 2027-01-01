@@ -320,6 +320,87 @@
       }
     }
 
+    .dh-ground {
+      fill: #d5d9dd;
+      stroke: #80868b;
+      stroke-width: 1;
+
+      &.dh-ground-grass {
+        fill: #cfe3bd;
+      }
+
+      &.dh-ground-concrete {
+        fill: #dedddb;
+      }
+
+      &.dh-ground-block-paving {
+        fill: #cfc4ba;
+      }
+
+      &.dh-ground-gravel {
+        fill: #e6dcc6;
+      }
+
+      &.dh-selected {
+        stroke: var(--gcp-css-primary);
+        stroke-width: 3;
+      }
+    }
+
+    .dh-house {
+      fill: #9aa0a6;
+
+      &.dh-open {
+        fill: rgb(154 160 166 / 0.35);
+      }
+    }
+
+    .dh-fence {
+      fill: none;
+      stroke: #7a5a3a;
+      stroke-width: 4;
+
+      &.dh-selected {
+        stroke: var(--gcp-css-primary);
+      }
+    }
+
+    .dh-prop {
+      fill: rgb(95 99 104 / 0.35);
+      stroke: #3c4043;
+      stroke-width: 1.5;
+
+      &.dh-tree {
+        fill: rgb(84 130 60 / 0.4);
+        stroke: #3f6b2c;
+      }
+
+      &.dh-selected {
+        fill: #aecbfa;
+        stroke: var(--gcp-css-primary);
+        stroke-width: 3;
+      }
+    }
+
+    .dh-front {
+      fill: none;
+      stroke: #3c4043;
+      stroke-width: 1.5;
+      pointer-events: none;
+    }
+
+    .dh-north {
+      circle {
+        fill: rgb(255 255 255 / 0.85);
+        stroke: #5f6368;
+        stroke-width: 1;
+      }
+
+      polygon {
+        fill: #d93025;
+      }
+    }
+
     .dh-annex {
       fill: #eef6f1;
       stroke: #5f6368;

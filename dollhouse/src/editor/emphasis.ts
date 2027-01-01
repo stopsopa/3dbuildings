@@ -8,24 +8,25 @@
  */
 import type { SceneDescription } from "../core/build.ts";
 import type { Part } from "../core/parts.ts";
+import { SITE } from "../core/site/build-site.ts";
 import type { Design } from "../core/schema/types.ts";
 import type { SlotName } from "../theme-api/slots.ts";
 import { wallLabel } from "../core/geometry/wall-parts.ts";
 import type { Selection } from "./model/selection.ts";
 
-const withSlot = (part: Part, slot: SlotName): Part => ({
+const withSlot = ({ copies: _equal, ...part }: Part, slot: SlotName): Part => ({
   ...part,
   groups: [{ slot, start: 0, count: part.indices.length }],
 });
 
 /** wholeHouse: nothing is taken off or paled, only the selection is marked */
 export function emphasize(
-  scene: SceneDescription,
+  scene: Pick<SceneDescription, "walls" | "parts">,
   design: Design,
   levelId: string,
   selection: Selection | null,
   wholeHouse: boolean,
-  /** the plan shows the roofs: so does the house */
+  /** the plan shows the roofs or the garden: then nothing is taken off and no floor is the edited one */
   onRoof = false,
 ): Part[] {
   const edited = design.levels.find(({ id }) => id === levelId);
@@ -42,9 +43,15 @@ export function emphasize(
       (selection?.kind === "opening" && part.entityId === selection.openingId) ||
       (selection?.kind === "stairs" && part.entityId === selection.stairsId) ||
       (selection?.kind === "railing" && part.entityId === selection.railingId) ||
+      (selection?.kind === "ground" && part.entityId === selection.groundId) ||
+      (selection?.kind === "fence" && part.entityId === selection.fenceId) ||
+      (selection?.kind === "prop" && part.entityId === selection.propId) ||
       (selection?.kind === "chimney" && part.entityId === selection.chimneyId);
     const owner =
       selection?.kind === "roof" ? selection.roofId : selection?.kind === "annex" ? selection.annexId : null;
+    if (part.level === SITE) {
+      return [chosen ? withSlot(part, "selection") : part];
+    }
     const elevation = elevations.get(part.level) ?? 0;
     const above = elevation > edited.elevation || (part.roof === true && elevation === edited.elevation);
     if (above && !all) {

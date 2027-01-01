@@ -6,7 +6,7 @@
  * 3. design is built once (core), handed to the render backend, drawn only when something changed
  * 4. pointer, wheel and keys change the view through the pure functions of camera.ts
  */
-import { createClient, loadSettings, loadThemeIndex } from "../client/client.ts";
+import { createClient, loadAssetIndex, loadBinary, loadSettings, loadThemeIndex } from "../client/client.ts";
 import { createBase, startComponent } from "../component/base.ts";
 import type { EventListenerFn } from "../component/base.ts";
 import { defineElement } from "../component/element.ts";
@@ -14,12 +14,14 @@ import type { MountOptions } from "../component/element.ts";
 import type { Environment, Size } from "../component/environment.ts";
 import { browserEnvironment } from "../component/environment.ts";
 import type { SceneDescription } from "../core/build.ts";
-import type { Part } from "../core/parts.ts";
+import type { Part, Shape } from "../core/parts.ts";
 import { buildScene } from "../core/build.ts";
+import { buildBase } from "../core/site/build-site.ts";
+import { modelsOf, readModel, withModels } from "../core/site/models.ts";
 import { PREVIEW_ASSET } from "../core/manifest.ts";
 import { resolveConfig } from "../core/schema/config-layers.ts";
 import { emptyDesign } from "../core/schema/index.ts";
-import type { Config, ConfigLayer, ResolvedConfig } from "../core/schema/types.ts";
+import type { Config, ConfigLayer, Point, ResolvedConfig } from "../core/schema/types.ts";
 import { validateConfig, validateConfigLayer } from "../core/schema/validate.ts";
 import type { DollhouseSettings } from "../settings/settings.ts";
 import { validateSettings } from "../settings/settings.ts";
@@ -34,10 +36,14 @@ import {
   keyPan,
   keyView,
   panView,
+  viewOf,
   wheelZoomFactor,
   zoomView,
 } from "./camera.ts";
 import { clampPeel, LIFT_MS, liftsAt, peelSteps } from "./peel.ts";
+import type { Hit } from "./pick.ts";
+import { onHeight, pickPart, rayThrough } from "./pick.ts";
+import { createSwings } from "./swing.ts";
 import { createStepper } from "./stepper.ts";
 import type { Quality, QualityState } from "./quality.ts";
 import { addFrame, decideTier, PIXEL_RATIO_CAP, SHADOW_SIZE, startQuality } from "./quality.ts";
@@ -49,7 +55,27 @@ export { DOLLHOUSE_VERSION } from "../version.ts";
 
 const FALLBACK_THEME = "generic";
 
+/** what the pointer is on. on(height): where its ray comes down to this height */
+export type Spot = { hit: Hit | null; on: (height: number) => Point | null };
+
+/** the editor works on the house itself. Everything it does not take turns the house, as always */
+export type HouseTool = {
+  /** true: what follows belongs to the tool, until the button is released */
+  down(spot: Spot): boolean;
+  move(spot: Spot): void;
+  up(spot: Spot): void;
+  /** pressed and released on the same place. true: taken */
+  click(spot: Spot): boolean;
+  /** nothing is pressed. Returns the cursor when it is not the usual one */
+  hover(spot: Spot): string | null;
+};
+
+/** a hand shakes: less than this is a click (pixels) */
+const CLICK_REACH = 4;
+
 export type ViewerOptions = MountOptions & {
+  /** internal, for the editor */
+  tool?: HouseTool;
   /** last config layer */
   config?: ConfigLayer;
   /** the house itself instead of a project key: nothing is loaded */
@@ -82,7 +108,11 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   let overrides: ConfigLayer = options.config ?? {};
   let config: ResolvedConfig = resolveConfig();
   let scene: SceneDescription = buildScene(emptyDesign());
-  let view: View = config.view;
+  let view: View = viewOf(config.view);
+  /** what is really drawn: the editor marks what is selected */
+  let showing: (parts: readonly Part[]) => readonly Part[] = (parts) => parts;
+  const models = new Map<string, Shape>();
+  const requested = new Set<string>();
   let size: Size = { width: 0, height: 0 };
   let visible = true;
   let poster: HTMLImageElement | null = null;
@@ -95,9 +125,16 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   let shownTheme: string | null = null;
   let peel = 0;
   let cancelLift: (() => void) | null = null;
+  /** as they were handed over for drawing */
+  let shown: readonly Part[] = [];
+  const swings = createSwings();
+  let cancelSwing: (() => void) | null = null;
 
+  /** while the hand works on the house the camera stands still, although the garden may grow */
+  let held: SceneDescription["bounds"] = null;
+  const framed = () => held ?? (config.view.frame === "site" ? scene.siteBounds : scene.bounds);
   const currentCamera = () =>
-    cameraFor(view, scene.bounds, scene.northDeg, size.width / size.height, config.responsive);
+    cameraFor(view, framed(), scene.northDeg, size.width / size.height, config.responsive, scene.siteBounds);
 
   function draw(): void {
     cancelFrame = null;
@@ -152,11 +189,14 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   }
 
   function applyConfig(): void {
-    const before = config.quality;
+    const { quality: before, base: slab, ghost } = config;
     config = resolveConfig(settings.defaults, projectConfig, overrides);
     if (config.quality.tier !== before.tier || config.quality.maxPixelRatio !== before.maxPixelRatio) {
       quality = startQuality(config.quality.tier, environment.deviceHints());
       applySize();
+    }
+    if (JSON.stringify([slab, ghost.mode]) !== JSON.stringify([config.base, config.ghost.mode])) {
+      showParts();
     }
     showStepper();
     applyLighting();
@@ -204,6 +244,36 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     rise();
   }
 
+  // ---- doors and windows
+
+  function toggleOpening(id: string): void {
+    const open = swings.toggle(id, environment.now(), !environment.reducedMotion() && visible);
+    base.emit("opening", { id, open });
+    cancelSwing?.();
+    const turn = () => {
+      const now = environment.now();
+      backend?.setSwings(swings.at(now));
+      requestDraw();
+      cancelSwing = swings.moving(now) ? environment.nextFrame(turn) : null;
+    };
+    turn();
+  }
+
+  const canOpen = (spot: Spot): string | null => {
+    const part = config.openings.click ? spot.hit?.part : undefined;
+    return part && shown.some(({ swing, entityId }) => swing && entityId === part.entityId) ? part.entityId : null;
+  };
+
+  function spotAt({ clientX, clientY }: { clientX: number; clientY: number }): Spot {
+    const box = canvas.getBoundingClientRect();
+    const [x, y] = [((clientX - box.left) / size.width) * 2 - 1, 1 - ((clientY - box.top) / size.height) * 2];
+    const ray = rayThrough(currentCamera(), x, y);
+    return {
+      hit: pickPart(shown, ray, liftsAt(scene.levels, peel, peel, 1)),
+      on: (height) => onHeight(ray, height),
+    };
+  }
+
   function applyLighting(): void {
     const { sun, ambient } = config.lighting;
     // weak devices get glass without the angle trick
@@ -213,6 +283,10 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       sunIntensity: sun.intensity,
       ambientIntensity: ambient.intensity,
       glass: { ...config.glass, mode },
+      ghost: {
+        ...config.ghost,
+        mode: quality.tier === "low" && config.ghost.mode === "fade" ? "flat" : config.ghost.mode,
+      },
       shadows: SHADOW_SIZE[quality.tier],
     });
   }
@@ -249,10 +323,65 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     }
   }
 
+  function showParts(): void {
+    const parts = [...showing(withModels(scene.parts, models))].filter(
+      ({ ghost }) => !ghost || config.ghost.mode !== "off",
+    );
+    const { mode, margin, thickness } = config.base;
+    if (mode === "slab" && scene.siteBounds) {
+      parts.push(buildBase(scene.siteBounds, margin, thickness));
+    }
+    shown = parts;
+    backend?.setParts(parts, scene.bounds);
+    requestDraw();
+    void loadModels();
+  }
+
+  /** until a model is there a box stands in its place, and stays when it cannot be loaded */
+  async function loadModels(): Promise<void> {
+    const wanted = modelsOf(scene.parts).filter((file) => !requested.has(file));
+    if (wanted.length === 0) {
+      return;
+    }
+    wanted.forEach((file) => requested.add(file));
+    const give = (file: string, error: unknown) => {
+      if (!base.destroyed()) {
+        const message = `${file} is shown as a box: ${(error as Error).message}`;
+        base.emit("warning", { code: "missing-model", message });
+      }
+    };
+    try {
+      const files = settings.assets?.builtinBaseUrl;
+      if (!files) {
+        throw new Error("settings.assets.builtinBaseUrl is missing");
+      }
+      const index = await loadAssetIndex(files, base.signal);
+      await Promise.all(
+        wanted.map(async (file) => {
+          try {
+            const address = index.models[file];
+            if (!address) {
+              throw new Error("this installation does not have it");
+            }
+            const data = await loadBinary(files + address, base.signal);
+            models.set(file, readModel(data));
+          } catch (error) {
+            give(file, error);
+          }
+        }),
+      );
+      if (!base.destroyed() && wanted.some((file) => models.has(file))) {
+        showParts();
+      }
+    } catch (error) {
+      wanted.forEach((file) => give(file, error));
+    }
+  }
+
   function showScene(design: unknown): void {
     scene = buildScene(design);
     canvas.setAttribute("aria-label", describe(name, scene));
-    backend?.setParts(scene.parts);
+    showParts();
     if (scene.problems.length > 0) {
       base.emit("warning", {
         code: "building-problems",
@@ -276,7 +405,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     let moving = false;
     const pan = (dx: number, dy: number) => {
       if (config.limits.pan && size.height > 0) {
-        changeView(panView(view, dx, dy, size.height, currentCamera(), scene.bounds));
+        changeView(panView(view, dx, dy, size.height, currentCamera(), framed()));
       }
     };
     const center = () => {
@@ -287,6 +416,24 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       };
     };
     const { signal } = base;
+    /** where a button was pressed. Becomes null when the hand went away from there */
+    let pressed: { x: number; y: number } | null = null;
+    /** the editor has it */
+    let taken = false;
+    let cancelHover: (() => void) | null = null;
+    base.onDestroy(() => cancelHover?.());
+    const hover = (event: PointerEvent) => {
+      const at = { clientX: event.clientX, clientY: event.clientY };
+      cancelHover?.();
+      // once a frame is enough, looking for what is there costs time
+      cancelHover = environment.nextFrame(() => {
+        cancelHover = null;
+        if (size.width > 0 && pointers.size === 0) {
+          const spot = spotAt(at);
+          canvas.style.cursor = options.tool?.hover(spot) ?? (canOpen(spot) ? "pointer" : "");
+        }
+      });
+    };
     const pointers = new Map<number, { x: number; y: number }>();
     const spread = () => {
       const [a, b] = [...pointers.values()];
@@ -304,6 +451,8 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
           pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
           dragging = true;
           canvas.setPointerCapture?.(event.pointerId);
+          pressed = pointers.size === 1 && !moving ? { x: event.clientX, y: event.clientY } : null;
+          taken = pressed !== null && size.width > 0 && options.tool?.down(spotAt(event)) === true;
         }
       },
       { signal },
@@ -313,6 +462,16 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       (event) => {
         const before = pointers.get(event.pointerId);
         if (!before) {
+          hover(event);
+          return;
+        }
+        if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > CLICK_REACH) {
+          pressed = null;
+        }
+        if (taken) {
+          if (!pressed) {
+            options.tool?.move(spotAt(event));
+          }
           return;
         }
         const distance = spread();
@@ -337,8 +496,20 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       canvas.addEventListener(
         type,
         (event) => {
+          const clicked = type === "pointerup" && pressed !== null && pointers.has(event.pointerId);
           pointers.delete(event.pointerId);
           dragging = pointers.size > 0;
+          pressed = null;
+          if (taken) {
+            taken = false;
+            options.tool?.up(spotAt(event));
+          } else if (clicked && size.width > 0) {
+            const spot = spotAt(event);
+            const id = options.tool?.click(spot) ? null : canOpen(spot);
+            if (id) {
+              toggleOpening(id);
+            }
+          }
           if (!dragging) {
             setQuality(decideTier(quality));
           }
@@ -371,7 +542,8 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
           pan(moved.dx, moved.dy);
           return;
         }
-        const next = event.ctrlKey || event.metaKey || event.altKey ? null : keyView(view, event.key, config.view);
+        const next =
+          event.ctrlKey || event.metaKey || event.altKey ? null : keyView(view, event.key, viewOf(config.view));
         if (next) {
           event.preventDefault();
           changeView(next);
@@ -438,7 +610,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     bindPointer();
     showScene(design);
     applyConfig();
-    changeView(config.view);
+    changeView(viewOf(config.view));
     el.append(stepper.element);
     setPeel(config.interior.peel.start, false);
     base.onDestroy(
@@ -464,6 +636,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     cancelFrame?.();
     cancelMeasuring?.();
     cancelLift?.();
+    cancelSwing?.();
     backend?.dispose();
     backend = null;
   });
@@ -510,11 +683,12 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       applyConfig();
     },
     /** internal: live preview of the editor, which has built the scene already. Camera stays where it is */
-    setScene(next: SceneDescription, parts: readonly Part[]): void {
+    setScene(next: SceneDescription, show: (parts: readonly Part[]) => readonly Part[], hold = false): void {
+      held = hold ? framed() : null;
       scene = next;
+      showing = show;
       canvas.setAttribute("aria-label", describe(name, scene));
-      backend?.setParts(parts);
-      requestDraw();
+      showParts();
     },
     destroy: () => base.destroy(),
   };

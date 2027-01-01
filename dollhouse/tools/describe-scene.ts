@@ -27,7 +27,7 @@ export function describeScene(scene: SceneDescription): string {
         [
           `${part.kind} ${part.label}`,
           `slots ${[...new Set(part.groups.map(({ slot }) => slot))].sort().join(" ")}`,
-          `level ${part.level}`,
+          `level ${part.level}${part.ghost ? " neighbour" : ""}`,
           `box ${bounds?.min.map(round).join(" ")} .. ${bounds?.max.map(round).join(" ")}`,
           `area ${round(area)} m2`,
           `volume ${round(volume)} m3`,

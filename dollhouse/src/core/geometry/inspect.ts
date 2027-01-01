@@ -12,6 +12,8 @@ import type { DesignCode } from "../schema/codes.ts";
 import { finding } from "../schema/codes.ts";
 import type { Design, Finding, Level, Point, Room } from "../schema/types.ts";
 import { MIN_AREA, MIN_EDGE, samePoint } from "../tolerances.ts";
+import type { PlacedSite } from "../site/place.ts";
+import { placeSite } from "../site/place.ts";
 import type { Roofs } from "../roof/roofs.ts";
 import { placeRoofs } from "../roof/roofs.ts";
 import { isCut } from "../roof/solids.ts";
@@ -28,6 +30,7 @@ export type Inspection = {
   builtRooms: Room[];
   openings: Map<PlannedWall, PlacedOpening[]>;
   stairs: PlacedStairs[];
+  site: PlacedSite;
 } & Roofs;
 
 /** people know rooms by name, ids are for files */
@@ -108,8 +111,10 @@ export function inspectBuilding(design: Design): Inspection {
   const { placed: stairs, problems: lost } = placeStairs(design, builtRooms);
   const { problems: ofRoofs, ...roofs } = placeRoofs(design, builtRooms, walls);
   const tooHigh = dropAboveRoof(design, placed, roofs);
+  const { problems: ofSite, ...site } = placeSite(design, builtRooms);
   return {
-    problems: [...problems, ...misplaced, ...tooHigh, ...lost, ...ofRoofs],
+    problems: [...problems, ...misplaced, ...tooHigh, ...lost, ...ofRoofs, ...ofSite],
+    site,
     walls,
     builtRooms,
     openings: placed,

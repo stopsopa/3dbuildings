@@ -1,7 +1,7 @@
 # dollhouse
 
 Interactive 3D house as web components: viewer for public pages, editor and tuner for an admin panel, express middleware
-for storage. Plan and decisions: [PLAN.md](PLAN.md). State: stage 4 (roofs).
+for storage. Plan and decisions: [PLAN.md](PLAN.md). State: stage 5 (garden).
 
 ```sh
 asdf install        # node and pnpm from .tool-versions
@@ -14,11 +14,11 @@ pnpm run e2e        # real browser, in Docker. Without Docker: pnpm run e2e --na
 
 Everything runs from the root of the repository and reads `.env` there:
 
-| variable | required | meaning |
-| --- | --- | --- |
-| `DOLLHOUSE_PROJECTS_DIR` | yes | directory with one subdirectory per project |
-| `DOLLHOUSE_HOST` | no | bind address, `127.0.0.1` |
-| `DOLLHOUSE_PORT` | no | port, `4438` |
+| variable                 | required | meaning                                     |
+| ------------------------ | -------- | ------------------------------------------- |
+| `DOLLHOUSE_PROJECTS_DIR` | yes      | directory with one subdirectory per project |
+| `DOLLHOUSE_HOST`         | no       | bind address, `127.0.0.1`                   |
+| `DOLLHOUSE_PORT`         | no       | port, `4438`                                |
 
 The same commands, and more, are in the `xx` menu of the repository.
 
@@ -27,19 +27,19 @@ The same commands, and more, are in the `xx` menu of the repository.
 `dollhouse:error` (cannot do what was asked) and `dollhouse:warning` (coped, but somebody should know) carry
 `{code, message, details?}`.
 
-| event | code | meaning |
-| --- | --- | --- |
-| error | `bad-settings` | settings or mount parameters are missing or wrong, message lists all of them |
-| error | `no-settings` | settings file could not be loaded |
-| error | `no-project` | project does not exist |
-| error | `unreachable` | server cannot be reached |
-| error | `unsupported-browser` | no WebGL 2 |
-| error | `bad-design` | `design.json` is not a design, details name every error |
-| error | `newer-format` | saved by a newer version of the component than this one |
-| error | `unexpected` | anything else |
-| warning | `building-problems` | affected parts of the house are left out |
-| warning | `bad-config` | `config.json` is not valid, defaults are used |
-| warning | `unknown-theme` | theme is not installed, `generic` is shown |
-| warning | `no-theme` | theme could not be loaded, plain colours are shown |
-| warning | `missing-texture` | a texture could not be loaded, its surface stays plain |
-| warning | `plain-glass` | glass is only see-through, see `TUNE.md` |
+| event   | code                  | meaning                                                                      |
+| ------- | --------------------- | ---------------------------------------------------------------------------- |
+| error   | `bad-settings`        | settings or mount parameters are missing or wrong, message lists all of them |
+| error   | `no-settings`         | settings file could not be loaded                                            |
+| error   | `no-project`          | project does not exist                                                       |
+| error   | `unreachable`         | server cannot be reached                                                     |
+| error   | `unsupported-browser` | no WebGL 2                                                                   |
+| error   | `bad-design`          | `design.json` is not a design, details name every error                      |
+| error   | `newer-format`        | saved by a newer version of the component than this one                      |
+| error   | `unexpected`          | anything else                                                                |
+| warning | `building-problems`   | affected parts of the house are left out                                     |
+| warning | `bad-config`          | `config.json` is not valid, defaults are used                                |
+| warning | `unknown-theme`       | theme is not installed, `generic` is shown                                   |
+| warning | `no-theme`            | theme could not be loaded, plain colours are shown                           |
+| warning | `missing-texture`     | a texture could not be loaded, its surface stays plain                       |
+| warning | `plain-glass`         | glass is only see-through, see `TUNE.md`                                     |

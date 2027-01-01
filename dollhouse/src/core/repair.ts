@@ -31,6 +31,7 @@ export function repairDesign(
   const rooms = listOf(design["rooms"]);
   const levels = listOf(design["levels"]);
 
+  const site = isDocument(design["site"]) ? design["site"] : {};
   const planes = listOf(design["roofs"]).flatMap((roof) => listOf(roof["customPlanes"]));
   const outlined = [
     ...listOf(design["roofs"]).map((holder) => ({ holder, prefix: "roof", key: "footprint", settings: holder })),
@@ -43,6 +44,7 @@ export function repairDesign(
         settings: isDocument(holder["roof"]) ? holder["roof"] : null,
       })),
     ),
+    ...listOf(site["ground"]).map((holder) => ({ holder, prefix: "ground", key: "outline", settings: null })),
   ].map((item) => ({ ...item, outline: listOf(item.holder[item.key]) }));
 
   const holders: [Document, string][] = [
@@ -58,6 +60,11 @@ export function repairDesign(
       ...outline.map((corner): [Document, string] => [corner, "v"]),
     ]),
     ...listOf(design["openings"]).map((opening): [Document, string] => [opening, "opening"]),
+    ...listOf(site["fences"]).flatMap((fence): [Document, string][] => [
+      [fence, "fence"],
+      ...listOf(fence["path"]).map((point): [Document, string] => [point, "v"]),
+    ]),
+    ...listOf(site["props"]).map((prop): [Document, string] => [prop, "prop"]),
     ...rooms.flatMap((room): [Document, string][] => [
       [room, "room"],
       ...listOf(room["footprint"]).map((corner): [Document, string] => [corner, "v"]),

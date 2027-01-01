@@ -5,17 +5,19 @@
  * Node only (tests). Complaints are collected by complaintsOf(), so the suite itself can be tested on a broken element.
  */
 import assert from "node:assert";
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import * as v from "valibot";
 
 import { triangleArea, trianglesOf, volumeOf, isWatertight } from "../../tools/mesh.ts";
 import { createRandom } from "../../tools/random-house.ts";
+import { readModels } from "../../tools/models.ts";
+import type { Shape } from "../core/parts.ts";
 import { assemble } from "../core/parts.ts";
 import { isSlot } from "../theme-api/slots.ts";
 import type { ElementEditor, FormField, Range } from "./editor.ts";
 import { formOf } from "./editor.ts";
-import type { OpeningRuntime, OpeningSpace, Params, Runtime } from "./index.ts";
+import type { FenceRuntime, OpeningRuntime, OpeningSpace, Params, PropRuntime, Runtime } from "./index.ts";
 import { completeParams } from "./index.ts";
 
 const MAX_TRIANGLES = 5000;
@@ -26,6 +28,8 @@ const WALLS = [0.05, 0.1, 0.3, 1];
 /** everything is snapped to 0.1 mm */
 const SNAPPED = 0.0001;
 const THIN = 1e-6;
+/** wheels may sink in or hang over the ground by this much */
+const STANDS = 0.02;
 
 /** params at all limits first, then random ones */
 function* paramSets(fields: readonly FormField[], random: () => number): Generator<Params> {
@@ -67,8 +71,10 @@ function* paramSets(fields: readonly FormField[], random: () => number): Generat
   }
 }
 
-function buildComplaints(runtime: OpeningRuntime, params: Params, space: OpeningSpace): string[] {
-  const shapes = runtime.build(params, space);
+type Limits = [low: number, high: number][];
+
+/** limits: along x, y and z */
+function shapeComplaints(shapes: readonly Shape[], limits: Limits): string[] {
   if (shapes.length === 0) {
     return [];
   }
@@ -81,17 +87,12 @@ function buildComplaints(runtime: OpeningRuntime, params: Params, space: Opening
     return ["has coordinates which are not numbers"];
   }
   const triangles = trianglesOf(part);
-  const deep = space.thickness / 2 + STICKS_OUT;
   const inside = part.positions.every((value, index) => {
-    const [low, high] = [
-      [0, space.width],
-      [0, space.height],
-      [-deep, deep],
-    ][index % 3] as [number, number];
+    const [low, high] = limits[index % 3] as [number, number];
     return value >= low - SNAPPED && value <= high + SNAPPED;
   });
   if (!inside) {
-    complaints.push("is bigger than its opening");
+    complaints.push("is bigger than its place");
   }
   if (triangles.some((triangle) => triangleArea(triangle) < THIN)) {
     complaints.push("has triangles without area");
@@ -107,6 +108,77 @@ function buildComplaints(runtime: OpeningRuntime, params: Params, space: Opening
     complaints.push(`uses unknown slots: ${unknown.map(({ slot }) => slot).join(", ")}`);
   }
   return complaints;
+}
+
+function buildComplaints(runtime: OpeningRuntime, params: Params, space: OpeningSpace): string[] {
+  const deep = space.thickness / 2 + STICKS_OUT;
+  const leaves = runtime.leaves?.(params, space) ?? [];
+  const limits: Limits = [
+    [0, space.width],
+    [0, space.height],
+    [-deep, deep],
+  ];
+  return [
+    ...shapeComplaints([...runtime.build(params, space), ...leaves.flatMap(({ shapes }) => shapes)], limits),
+    ...(leaves.some(
+      ({ degrees, shapes }) => !(Math.abs(degrees) > 0 && Math.abs(degrees) <= 180) || shapes.length === 0,
+    )
+      ? ["has a leaf which does not open"]
+      : []),
+  ];
+}
+
+function fenceComplaints(runtime: FenceRuntime, params: Params): string[] {
+  const height: Limits[number] = [0, runtime.height(params)];
+  const thick: Limits[number] = [-STICKS_OUT / 2, STICKS_OUT / 2];
+  const [post, panel] = [runtime.post(params), runtime.panel(params)];
+  return [
+    ...(post.length === 0 || panel.length === 0 ? ["has no post or no panel"] : []),
+    ...shapeComplaints(post, [thick, height, thick]),
+    ...shapeComplaints(panel, [[0, runtime.step], height, thick]),
+  ];
+}
+
+function propComplaints(runtime: PropRuntime, params: Params): string[] {
+  const { width, depth, height } = runtime.size(params);
+  const model = readModels().get(`${runtime.id.replace(".", "/")}/${runtime.model}`);
+  const every = Array.from({ length: runtime.variants ?? 1 }, (_, index) => createRandom(index + 1));
+  const built = runtime.build
+    ? every.map((random) => (runtime.build as NonNullable<PropRuntime["build"]>)(params, random))
+    : [model ? [model] : []];
+  return built.flatMap((shapes) => {
+    const lowest = Math.min(...shapes.flatMap(({ positions }) => positions.filter((_, index) => index % 3 === 1)));
+    const painted = Object.keys(runtime.paint?.(params) ?? {});
+    const slots = new Set(shapes.flatMap(({ groups }) => groups.map(({ slot }) => slot as string)));
+    return [
+      ...(shapes.length === 0 ? ["has nothing to show: neither build nor model"] : []),
+      ...(shapes.length > 0 && Math.abs(lowest) > STANDS
+        ? [`does not stand on the ground but ${lowest.toFixed(3)} m above`]
+        : []),
+      ...painted.filter((slot) => !slots.has(slot)).map((slot) => `paints "${slot}" which it does not have`),
+      ...shapeComplaints(shapes, [
+        [-width / 2, width / 2],
+        [0, height],
+        [-depth / 2, depth / 2],
+      ]),
+    ];
+  });
+}
+
+/** what is checked with every set of params. Openings have sizes too, see below */
+function partComplaints(runtime: Runtime, params: Params): string[] {
+  switch (runtime.kind) {
+    case "fence":
+      return fenceComplaints(runtime, params);
+    case "prop":
+      return propComplaints(runtime, params);
+    case "ground":
+      return isSlot(runtime.slot) && runtime.slot.startsWith("ground.")
+        ? []
+        : [`has no surface for ground: ${runtime.slot}`];
+    default:
+      return [];
+  }
 }
 
 export function complaintsOf(runtime: Runtime, editor: ElementEditor): string[] {
@@ -130,7 +202,20 @@ export function complaintsOf(runtime: Runtime, editor: ElementEditor): string[] 
   if (!editor.label || !editor.about) {
     complaints.push("has no label or description");
   }
+  const random = createRandom(1);
+  const sets = paramSets(fields, random);
   if (runtime.kind === "frame") {
+    return complaints;
+  }
+  if (runtime.kind === "fence" || runtime.kind === "prop" || runtime.kind === "ground") {
+    for (let index = 0; index < (fields.length > 0 ? CASES / 4 : 1); index += 1) {
+      const params = sets.next().value as Params;
+      const allowed = v.safeParse(editor.params, params).success;
+      const found = [...(allowed ? [] : ["form offers what its schema refuses"]), ...partComplaints(runtime, params)];
+      if (found.length > 0) {
+        return [...complaints, ...found.map((text) => `${text} (${JSON.stringify(params)})`)];
+      }
+    }
     return complaints;
   }
   const { size } = editor;
@@ -138,9 +223,7 @@ export function complaintsOf(runtime: Runtime, editor: ElementEditor): string[] 
     return [...complaints, "has no sizes"];
   }
 
-  const random = createRandom(1);
   const between = ({ min, max }: Range) => min + random() * (max - min);
-  const sets = paramSets(fields, random);
   for (let index = 0; index < CASES; index += 1) {
     const params = sets.next().value as Params;
     const pick = (range: Range) => [range.min, range.max, range.start][index] ?? between(range);
@@ -185,6 +268,14 @@ export function runPluginConformance(url: string, runtime: Runtime, editor: Elem
     it("damaged params are completed", () => {
       const damaged = Object.fromEntries(Object.keys(runtime.defaults).map((name) => [name, null as never]));
       assert.deepStrictEqual(completeParams(runtime, damaged, runtime.version), runtime.defaults);
+    });
+
+    it("files have a licence", () => {
+      const files = globSync("models/*", { cwd: new URL(".", url).pathname });
+      const assets = files.length > 0 ? readFileSync(new URL("ASSETS.md", url), "utf8") : "";
+      for (const file of files) {
+        assert.ok(assets.includes(`\`${file.split("/").at(-1)}\``), `${file} is not in ASSETS.md`);
+      }
     });
 
     it("public half imports only the plugin contract", () => {

@@ -96,6 +96,57 @@ export const EDITOR_HELP: HelpRegistry = {
     what: "Shows the plan of all roofs, with its own tools.",
     how: "Click it. Click a floor to get back to rooms.",
   },
+  "garden-layer": {
+    name: "Garden",
+    what: "Shows what is around the house, with its own tools: ground, fences, trees, cars.",
+    how: "Click it. Click a floor to get back to rooms.",
+  },
+  catalogue: {
+    name: "Things",
+    what: "What can be put into the garden.",
+    how: "Click one, then click on the plan where it should stand.",
+  },
+  "tool-ground": {
+    name: "Ground",
+    what: "Draws a rectangular patch: lawn, drive, path. Drawn on another one it cuts that one.",
+    how: "Drag from corner to corner. Choose what it is made of on the right. Nothing of it goes under the house.",
+  },
+  "tool-ground-shape": {
+    name: "Ground of any shape",
+    what: "Draws a patch corner by corner.",
+    how: "Click each corner, then the first one again, or press Enter.",
+  },
+  "tool-fence": {
+    name: "Fence",
+    what: "Draws a fence from point to point. Leave a gap where one walks in.",
+    how: "Click each point, end with Enter or a double click. A click on the first point closes it.",
+  },
+  "tool-prop": {
+    name: "Thing",
+    what: "Puts down what is chosen in the list of things on the left.",
+    how: "Turn it with T, click where it should stand: on the plan, or right in the picture of the house.",
+  },
+  "ground-type": { name: "Made of", what: "What covers this patch.", how: "Pick one." },
+  "fence-closed": {
+    name: "Closed",
+    what: "Goes on from the last point to the first one.",
+    how: "Switch it off to leave it open.",
+  },
+  "prop-rotation": {
+    name: "Direction",
+    what: "Where its front looks: 0 = up on the plan, 90 = right.",
+    how: "Degrees, or a quarter at a time with T.",
+  },
+  "room-ghost": {
+    name: "Belongs to the neighbour",
+    what: "Shown faded, as the other half of a shared house. Walls, windows and a roof only over such rooms follow.",
+    how: "Switch it on for every room of the neighbour.",
+  },
+  "roof-ghost": {
+    name: "Belongs to the neighbour",
+    what: "Shown faded. Set by itself when only rooms of the neighbour are under it.",
+    how: "Switch it to decide yourself.",
+  },
   "roof-cover": {
     name: "Roof over rooms",
     what: "Puts roofs over everything which has none: a main one, wings which meet it, lower ones beside higher floors.",
@@ -141,6 +192,11 @@ export const EDITOR_HELP: HelpRegistry = {
   "roof-eaves": { name: "Overhang at eaves", what: "How far it reaches over its lower sides.", how: "Metres, 0-3." },
   "roof-gables": { name: "Overhang at gables", what: "How far it reaches over the other sides.", how: "Metres, 0-3." },
   "roof-thickness": { name: "Thickness", what: "Square to the slope.", how: "Metres, 0.05-1." },
+  "roof-gutters": {
+    name: "Gutters",
+    what: "Along the lower edges, with pipes down the walls.",
+    how: "Switch them on or off. Roofs of one group share it.",
+  },
   "roof-texture": {
     name: "Covering",
     what: "Which of the two coverings of the style is used.",

@@ -2,7 +2,7 @@
  * Older designs -> current version, in memory. Files are rewritten only when they are saved.
  * Every released version stays here, each has a fixture in tests/fixtures/versions.
  */
-import { DEFAULT_WALLS } from "./schemas.ts";
+import { DEFAULT_WALLS, EMPTY_SITE } from "./schemas.ts";
 
 type Document = Record<string, unknown>;
 const isDocument = (value: unknown): value is Document =>
@@ -24,6 +24,11 @@ const STEPS: ((design: Document) => Document)[] = [
   (design) => ({ ...design, stairs: [], railings: [] }),
   // 3 -> 4: roofs, and what stands beside the house
   (design) => ({ ...design, roofs: [], chimneys: [], porches: [], conservatories: [] }),
+  // 4 -> 5: garden
+  (design) => ({
+    ...design,
+    site: { ...EMPTY_SITE, ...(isDocument(design["site"]) ? design["site"] : {}) },
+  }),
 ];
 
 /** anything which is not an older design is returned as it is, validation speaks about it */

@@ -6,13 +6,16 @@
 import type { Config, ConfigLayer, ResolvedConfig } from "./types.ts";
 
 export const DEFAULT_CONFIG: ResolvedConfig = {
-  view: { azimuthDeg: 145, elevationDeg: 25, distance: 1, targetOffset: [0, 0, 0] },
+  view: { azimuthDeg: 145, elevationDeg: 25, distance: 1, targetOffset: [0, 0, 0], frame: "house" },
   responsive: { fit: "contain", padding: 0.08 },
   quality: { tier: "auto", maxPixelRatio: 2 },
   interior: { peel: { start: 0, control: "stepper", animate: true } },
+  openings: { click: true },
   theme: { id: "generic" },
   lighting: { sun: { azimuthDeg: 200, elevationDeg: 45, intensity: 3 }, ambient: { intensity: 0.65 } },
   glass: { mode: "shine", reflectivity: 0.8, tint: "#a9c4cf", opacity: 0.35 },
+  ghost: { mode: "fade", fadeDistance: 9, opacity: 0.85, desaturate: 0.5 },
+  base: { mode: "none", margin: 1, thickness: 0.4 },
   limits: { pan: true, zoom: { min: 0.4, max: 3 }, elevationDeg: { min: 2, max: 88 } },
 };
 

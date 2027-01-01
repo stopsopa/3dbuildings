@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "meta": {},
   "walls": {
     "exteriorThickness": 0.3,
@@ -670,6 +670,7 @@
         "gables": 0.25
       },
       "thickness": 0.25,
+      "gutters": true,
       "texture": "primary",
       "planes": {},
       "customPlanes": []
@@ -709,6 +710,7 @@
         "gables": 0.25
       },
       "thickness": 0.25,
+      "gutters": true,
       "texture": "primary",
       "planes": {},
       "customPlanes": []
@@ -729,6 +731,198 @@
   "porches": [],
   "conservatories": [],
   "site": {
-    "northDeg": 0
+    "northDeg": 0,
+    "ground": [
+      {
+        "id": "ground-1",
+        "type": "ground.grass",
+        "outline": [
+          {
+            "id": "v-45",
+            "x": -5,
+            "z": -6
+          },
+          {
+            "id": "v-46",
+            "x": -5,
+            "z": 16
+          },
+          {
+            "id": "v-47",
+            "x": 15,
+            "z": 16
+          },
+          {
+            "id": "v-48",
+            "x": 15,
+            "z": -6
+          }
+        ]
+      },
+      {
+        "id": "ground-2",
+        "type": "ground.block-paving",
+        "outline": [
+          {
+            "id": "v-49",
+            "x": 6.5,
+            "z": 5.4
+          },
+          {
+            "id": "v-50",
+            "x": 6.5,
+            "z": 16
+          },
+          {
+            "id": "v-51",
+            "x": 9.9,
+            "z": 16
+          },
+          {
+            "id": "v-52",
+            "x": 9.9,
+            "z": 5.4
+          }
+        ]
+      },
+      {
+        "id": "ground-3",
+        "type": "ground.gravel",
+        "outline": [
+          {
+            "id": "v-53",
+            "x": 1.7,
+            "z": 9
+          },
+          {
+            "id": "v-54",
+            "x": 1.7,
+            "z": 16
+          },
+          {
+            "id": "v-55",
+            "x": 3.1,
+            "z": 16
+          },
+          {
+            "id": "v-56",
+            "x": 3.1,
+            "z": 9
+          }
+        ]
+      }
+    ],
+    "fences": [
+      {
+        "id": "fence-1",
+        "type": "fence.timber-panel",
+        "path": [
+          {
+            "id": "v-57",
+            "x": -4.9,
+            "z": 15.9
+          },
+          {
+            "id": "v-58",
+            "x": -4.9,
+            "z": -5.9
+          },
+          {
+            "id": "v-59",
+            "x": 14.9,
+            "z": -5.9
+          },
+          {
+            "id": "v-60",
+            "x": 14.9,
+            "z": 15.9
+          },
+          {
+            "id": "v-61",
+            "x": 10.1,
+            "z": 15.9
+          }
+        ],
+        "closed": false,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "fence-2",
+        "type": "fence.timber-panel",
+        "path": [
+          {
+            "id": "v-62",
+            "x": 1.5,
+            "z": 15.9
+          },
+          {
+            "id": "v-63",
+            "x": -4.9,
+            "z": 15.9
+          }
+        ],
+        "closed": false,
+        "pluginVersion": 1,
+        "params": {
+          "height": 1
+        }
+      }
+    ],
+    "props": [
+      {
+        "id": "prop-1",
+        "type": "prop.car",
+        "x": 8.2,
+        "z": 9.6,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {
+          "color": "#2f5f8a"
+        }
+      },
+      {
+        "id": "prop-2",
+        "type": "prop.tree",
+        "x": -2.4,
+        "z": -3,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {
+          "height": 7,
+          "width": 4.6
+        }
+      },
+      {
+        "id": "prop-3",
+        "type": "prop.tree",
+        "x": 12.4,
+        "z": -2.6,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "prop-4",
+        "type": "prop.tree",
+        "x": 12.6,
+        "z": 8.5,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {
+          "height": 4.5,
+          "width": 2.8
+        }
+      },
+      {
+        "id": "prop-5",
+        "type": "prop.tree",
+        "x": -2.6,
+        "z": 12,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {}
+      }
+    ]
   }
 }

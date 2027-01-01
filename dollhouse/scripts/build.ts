@@ -18,6 +18,7 @@ import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
+import type { AssetIndex } from "../src/client/client.ts";
 import type { TextureFiles, Theme, ThemeIndex } from "../src/theme-api/theme.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -108,6 +109,25 @@ async function buildThemes(publicDir: string): Promise<string[]> {
   return [...files, list];
 }
 
+/** files of builtin elements, asked for only by houses which use them */
+async function buildAssets(publicDir: string): Promise<string[]> {
+  const source = join(ROOT, "src/plugins");
+  const index: AssetIndex = { models: {} };
+  const files: string[] = [];
+  await mkdir(join(publicDir, "assets/models"), { recursive: true });
+  for (const file of globSync("*/*/models/*.glb", { cwd: source }).sort()) {
+    const content = await readFile(join(source, file));
+    const hash = createHash("sha256").update(content).digest("hex").slice(0, 8).toUpperCase();
+    const address = `models/${basename(file, ".glb")}.${hash}.glb`;
+    await writeFile(join(publicDir, "assets", address), content);
+    files.push(join(publicDir, "assets", address));
+    index.models[file] = address;
+  }
+  const list = join(publicDir, "assets/index.json");
+  await writeFile(list, `${JSON.stringify(index, null, 2)}\n`);
+  return [...files, list];
+}
+
 export async function build(dist: string = join(ROOT, "dist")): Promise<BuildResult> {
   const publicDir = join(dist, "public");
   const exampleDir = join(dist, "example");
@@ -173,13 +193,13 @@ export async function build(dist: string = join(ROOT, "dist")): Promise<BuildRes
     `${JSON.stringify({ script: page["page.js"], styles: page["page.css"] }, null, 2)}\n`,
   );
 
-  const themeFiles = await buildThemes(publicDir);
+  const extraFiles = [...(await buildThemes(publicDir)), ...(await buildAssets(publicDir))];
 
   const outputs = [viewer, admin, loader, example, libBrowser, libNode].flatMap(({ metafile }) =>
     Object.entries(metafile.outputs),
   );
   const keep = new Set(outputs.map(([path]) => join(ROOT, path)));
-  themeFiles.forEach((file) => keep.add(file));
+  extraFiles.forEach((file) => keep.add(file));
   keep.add(join(publicDir, "manifest.json"));
   keep.add(join(exampleDir, "manifest.json"));
   await Promise.all([publicDir, exampleDir, libDir].map((directory) => removeOthers(directory, keep)));

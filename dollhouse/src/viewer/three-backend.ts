@@ -2,6 +2,7 @@
  * Drawing with three.js: the only file of the viewer which imports it.
  *
  * - all parts sharing a surface become one mesh, so a house is a few draw calls. Glass is cut further, see dress/glass.ts
+ * - many equal things are one thing drawn many times, see dress/copies.ts. The neighbour is one faded mesh, dress/ghost.ts
  * - a surface has its plain colour until its textures arrive, a missing texture leaves it so
  * - glass and metal reflect a small sky calculated from the sun, nothing is downloaded for it
  */
@@ -15,22 +16,29 @@ import {
   DirectionalLight,
   EquirectangularReflectionMapping,
   FloatType,
+  InstancedMesh,
+  Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   PCFShadowMap,
   PerspectiveCamera,
   PMREMGenerator,
+  Quaternion,
   RepeatWrapping,
   Scene,
   SRGBColorSpace,
   TextureLoader,
+  Vector3,
   WebGLRenderer,
 } from "three";
 
-import type { Part } from "../core/parts.ts";
+import type { Bounds, Part, Place } from "../core/parts.ts";
 import { boundsOf } from "../core/parts.ts";
 import type { SlotName } from "../theme-api/slots.ts";
 import { SLOTS } from "../theme-api/slots.ts";
+import { splitCopies } from "./dress/copies.ts";
+import { GHOST_ORDER, ghostMesh } from "./dress/ghost.ts";
 import { GLASS_ORDER, groupGlass, withShine } from "./dress/glass.ts";
 import type { SurfaceLook } from "./dress/look.ts";
 import { plainLook } from "./dress/look.ts";
@@ -59,6 +67,12 @@ function geometryOf(positions: number[], normals: number[], uvs?: number[], indi
     geometry.setIndex(indices);
   }
   return geometry;
+}
+
+/** see placing() in core/parts.ts */
+function matrixOf({ at, turnDeg, scale }: Place): Matrix4 {
+  const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), (-turnDeg * Math.PI) / 180);
+  return new Matrix4().compose(new Vector3(...at), turn, new Vector3(...scale));
 }
 
 /** triangles of all parts which show the same surface in the same colour */
@@ -125,11 +139,15 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
   const loader = new TextureLoader();
 
   let parts: readonly Part[] = [];
+  let house: Bounds | null = null;
   let look = plainLook();
   let lighting: Lighting | null = null;
   let meshes: Mesh[] = [];
   const levelOf = new WeakMap<Mesh, string>();
   let lifts: ReadonlyMap<string, number | null> = new Map();
+  let swings: ReadonlyMap<string, number> = new Map();
+  /** leaves of doors and windows: closed ones are merged, each open one is a mesh which turns */
+  let leaves: { mesh: Mesh; part: Part | null }[] = [];
   let disposed = false;
   /** by address: shared by all surfaces which use them */
   const textures = new Map<string, Promise<Texture | null>>();
@@ -233,12 +251,15 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     return material;
   }
 
-  function clearMeshes(): void {
-    for (const mesh of meshes) {
+  function clearMeshes(gone: readonly Mesh[] = meshes): void {
+    for (const mesh of gone) {
       scene.remove(mesh);
       mesh.geometry.dispose();
+      if (mesh instanceof InstancedMesh) {
+        mesh.dispose();
+      }
     }
-    meshes = [];
+    meshes = meshes.filter((mesh) => !gone.includes(mesh));
   }
 
   function clearMaterials(): void {
@@ -246,6 +267,52 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       (material as Material).dispose();
     }
     materials.clear();
+  }
+
+  function addGhost(level: string, own: readonly Part[], ghost: Lighting["ghost"]): void {
+    const { positions, normals, colors, indices } = ghostMesh(own, look, ghost, house);
+    const geometry = geometryOf(positions, normals, undefined, indices);
+    geometry.setAttribute("color", new BufferAttribute(new Float32Array(colors), 4));
+    const keep = <T extends Material>(name: string, make: () => T): T => {
+      const made = (materials.get(name) as unknown as T | undefined) ?? make();
+      materials.set(name, made as unknown as MeshStandardMaterial);
+      return made;
+    };
+    // drawn twice: first only how far away it is, so that walls behind its front walls do not shine through
+    const depth = new Mesh(
+      geometry,
+      keep("ghost depth", () => new MeshBasicMaterial({ colorWrite: false })),
+    );
+    depth.renderOrder = GHOST_ORDER - 0.5;
+    const faded = new Mesh(
+      geometry,
+      keep("ghost", () => new MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 1 })),
+    );
+    faded.renderOrder = GHOST_ORDER;
+    addMesh(level, depth);
+    addMesh(level, faded);
+  }
+
+  function addRepeated(level: string, { shape, places }: ReturnType<typeof splitCopies>["repeated"][number]): void {
+    const part = { ...shape, entityId: "", kind: "", level, label: "" };
+    shape.groups.forEach((group, index) => {
+      const painted = places.some(({ colors }) => colors[index] !== undefined);
+      // paint of each copy is multiplied with the colour of the material
+      const mesh = new InstancedMesh(
+        mergeSurface([{ ...part, groups: [group] }], group.slot, group.color),
+        materialOf(group.slot, painted ? "#ffffff" : undefined),
+        places.length,
+      );
+      places.forEach(({ place, colors }, at) => {
+        mesh.setMatrixAt(at, matrixOf(place));
+        if (painted) {
+          mesh.setColorAt(at, new Color(colors[index] ?? look[group.slot].color));
+        }
+      });
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      addMesh(level, mesh);
+    });
   }
 
   function addMesh(level: string, mesh: Mesh): void {
@@ -284,46 +351,99 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       mesh.visible = lift !== null;
       mesh.position.y = lift ?? 0;
     }
+    for (const { mesh, part } of leaves) {
+      if (part?.swing) {
+        const { at, axis, degrees } = part.swing;
+        const turn = ((swings.get(part.entityId) ?? 0) * degrees * Math.PI) / 180;
+        mesh.quaternion.setFromAxisAngle(new Vector3(...axis), turn);
+        // turned around its hinges, not around the middle of the house
+        const hinge = new Vector3(...at);
+        const lift = mesh.position.y;
+        mesh.position.copy(hinge).sub(hinge.clone().applyQuaternion(mesh.quaternion));
+        mesh.position.y += lift;
+      }
+    }
   }
+
+  const keyOf = ({ level, roof }: Part) => peelKey(level, roof === true);
+  const isOpen = ({ entityId }: Part) => (swings.get(entityId) ?? 0) > 0;
+
+  /** everything of the parts by surface, glass by the side it looks to */
+  function addSurfaces(level: string, own: readonly Part[]): void {
+    const surfaces = new Map(
+      own.flatMap(({ groups }) =>
+        groups.map(({ slot, color }) => [`${slot} ${color ?? ""}`, { slot, color }] as const),
+      ),
+    );
+    for (const { slot, color } of surfaces.values()) {
+      if (slot !== "glass") {
+        const mesh = new Mesh(mergeSurface(own, slot, color), materialOf(slot, color));
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        addMesh(level, mesh);
+      }
+    }
+    for (const { positions, normals } of groupGlass(own)) {
+      const pane = new Mesh(geometryOf(positions, normals), glassMaterial());
+      pane.renderOrder = GLASS_ORDER;
+      addMesh(level, pane);
+    }
+  }
+
+  /** apart from the rest, so opening a door makes only doors and windows again */
+  function buildLeaves(): void {
+    clearMeshes(leaves.map(({ mesh }) => mesh));
+    leaves = [];
+    const all = parts.filter((part) => part.swing && !isFaded(part));
+    const add = (level: string, own: readonly Part[], part: Part | null) => {
+      const before = meshes.length;
+      addSurfaces(level, own);
+      for (const mesh of meshes.slice(before)) {
+        leaves.push({ mesh, part });
+        scene.add(mesh);
+      }
+    };
+    for (const level of new Set(all.map(keyOf))) {
+      add(
+        level,
+        all.filter((part) => keyOf(part) === level && !isOpen(part)),
+        null,
+      );
+    }
+    all.filter(isOpen).forEach((part) => add(keyOf(part), [part], part));
+    applyLifts();
+  }
+
+  const isFaded = ({ ghost }: Part) => ghost === true && lighting?.ghost.mode !== "solid";
 
   function buildMeshes(): void {
     clearMeshes();
+    leaves = [];
     if (!lighting) {
       return;
     }
     // every floor is a group of its own, so taking it off is only hiding
-    const keyOf = ({ level, roof }: Part) => peelKey(level, roof === true);
     for (const level of new Set(parts.map(keyOf))) {
-      const own = parts.filter((part) => keyOf(part) === level);
-      const surfaces = new Map(
-        own.flatMap(({ groups }) =>
-          groups.map(({ slot, color }) => [`${slot} ${color ?? ""}`, { slot, color }] as const),
-        ),
-      );
-      for (const { slot, color } of surfaces.values()) {
-        if (slot !== "glass") {
-          const mesh = new Mesh(mergeSurface(own, slot, color), materialOf(slot, color));
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
-          addMesh(level, mesh);
-        }
+      const all = parts.filter((part) => keyOf(part) === level);
+      const faded = all.filter(isFaded);
+      if (faded.length > 0) {
+        addGhost(level, faded, lighting.ghost);
       }
-      for (const { positions, normals } of groupGlass(own)) {
-        const pane = new Mesh(geometryOf(positions, normals), glassMaterial());
-        pane.renderOrder = GLASS_ORDER;
-        addMesh(level, pane);
-      }
+      const { single: own, repeated } = splitCopies(all.filter((part) => !isFaded(part) && !part.swing));
+      repeated.forEach((copies) => addRepeated(level, copies));
+      addSurfaces(level, own);
     }
-    applyLifts();
-    aimSun();
     for (const mesh of meshes) {
       scene.add(mesh);
     }
+    buildLeaves();
+    aimSun();
   }
 
   return {
-    setParts(next) {
+    setParts(next, nextHouse) {
       parts = next;
+      house = nextHouse;
       buildMeshes();
     },
     setLook(next) {
@@ -354,12 +474,28 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       if (!same(before?.glass, next.glass)) {
         materials.get("glass")?.dispose();
         materials.delete("glass");
+      }
+      if (!same([before?.glass, before?.ghost], [next.glass, next.ghost])) {
         buildMeshes();
       }
     },
     setLifts(next) {
       lifts = next;
       applyLifts();
+    },
+    setSwings(next) {
+      const open = () =>
+        parts
+          .filter((part) => part.swing && isOpen(part))
+          .map(({ label }) => label)
+          .join();
+      const before = open();
+      swings = next;
+      if (open() === before) {
+        applyLifts();
+      } else {
+        buildLeaves();
+      }
     },
     setSize(width, height, pixelRatio) {
       renderer.setPixelRatio(pixelRatio);

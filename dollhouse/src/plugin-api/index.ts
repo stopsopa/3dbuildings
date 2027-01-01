@@ -7,9 +7,10 @@
  *
  * Builders are synchronous and pure, know nothing about three.js, and name slots, never colours or textures.
  */
-import type { Shape } from "../core/parts.ts";
+import type { Shape, Vec3 } from "../core/parts.ts";
+import type { SlotName } from "../theme-api/slots.ts";
 
-export { box } from "../core/parts.ts";
+export { blob, box, turnedBody } from "../core/parts.ts";
 export type { Shape, Vec3 } from "../core/parts.ts";
 
 export type Params = Record<string, number | string | boolean>;
@@ -39,20 +40,72 @@ type Base<P extends Params> = {
   migrate?: (old: Params, fromVersion: number) => Params;
 };
 
+/**
+ * Door leaf or sash. It turns around a line through "at": y = upright, x = lying. Seen along that line (from above, from
+ * the right) positive degrees turn against the clock.
+ */
+export type Leaf = { shapes: Shape[]; at: Vec3; axis: "x" | "y"; degrees: number };
+
 /** passage, door, window: fills a hole in a wall */
 export type OpeningRuntime<P extends Params = Params> = Base<P> & {
   kind: "opening" | "door" | "window";
   /** missing = wall. In a roof y goes up the slope, and z out of the roof */
   hosts?: "roof";
+  /** what stands still */
   build: (params: P, space: OpeningSpace) => Shape[];
+  /** what opens, drawn closed */
+  leaves?: (params: P, space: OpeningSpace) => Leaf[];
 };
 export type FrameRuntime<P extends Params = Params> = Base<P> & { kind: "frame"; profile: FrameProfile };
-export type Runtime = OpeningRuntime | FrameRuntime;
+
+/** what a patch of ground is covered with: only a surface */
+export type GroundRuntime<P extends Params = Params> = Base<P> & { kind: "ground"; slot: SlotName };
+
+/**
+ * Fence made of equal pieces. Both are built standing at 0, a panel from x = 0 to x = step (from the middle of one post
+ * to the middle of the next) and with its good side towards +z. It is stretched a little to fit its place.
+ */
+export type FenceRuntime<P extends Params = Params> = Base<P> & {
+  kind: "fence";
+  /** params which change nothing but colours */
+  colors?: readonly string[];
+  /** distance of posts */
+  step: number;
+  height: (params: P) => number;
+  post: (params: P) => Shape[];
+  panel: (params: P) => Shape[];
+};
+
+/**
+ * Thing standing on the ground: its middle at 0, front towards -z. Either built here, or a model from a file, where
+ * names of materials are names of surfaces.
+ */
+export type PropRuntime<P extends Params = Params> = Base<P> & {
+  kind: "prop";
+  colors?: readonly string[];
+  /** width along x, depth along z */
+  size: (params: P) => { width: number; depth: number; height: number };
+  /** random from 0 to 1, always the same for the same variant */
+  build?: (params: P, random: () => number) => Shape[];
+  /** how many different ones there are, so that two trees do not look the same */
+  variants?: number;
+  /** file beside runtime.ts */
+  model?: string;
+  /** surfaces of the model in colours chosen by the user */
+  paint?: (params: P) => Partial<Record<SlotName, string>>;
+};
+
+export type Runtime = OpeningRuntime | FrameRuntime | GroundRuntime | FenceRuntime | PropRuntime;
 
 export function defineOpening<P extends Params>(runtime: OpeningRuntime<P>): OpeningRuntime {
   // params are completed from defaults before build is called, so the narrower type is true at that point
   return runtime as unknown as OpeningRuntime;
 }
+
+export const defineGround = (runtime: GroundRuntime): GroundRuntime => runtime;
+export const defineFence = <P extends Params>(runtime: FenceRuntime<P>): FenceRuntime =>
+  runtime as unknown as FenceRuntime;
+export const defineProp = <P extends Params>(runtime: PropRuntime<P>): PropRuntime => runtime as unknown as PropRuntime;
 
 export const defineFrame = (runtime: FrameRuntime): FrameRuntime => runtime;
 

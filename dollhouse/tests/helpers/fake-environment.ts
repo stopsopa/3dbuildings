@@ -3,7 +3,7 @@
  * "a second passed". Counts what is still running, so leaks are seen.
  */
 import type { Environment, Size } from "../../src/component/environment.ts";
-import type { Part } from "../../src/core/parts.ts";
+import type { Bounds, Part } from "../../src/core/parts.ts";
 import type { Camera } from "../../src/viewer/camera.ts";
 import type { Look } from "../../src/viewer/dress/look.ts";
 import type { Lighting, RenderBackend } from "../../src/viewer/render-backend.ts";
@@ -71,10 +71,12 @@ export function createFakeEnvironment(size: Size = { width: 800, height: 600 }) 
 export function createNullBackend() {
   const log = {
     parts: [] as readonly Part[],
+    house: null as Bounds | null,
     cameras: [] as Camera[],
     sizes: [] as number[][],
     live: 0,
     lifts: [] as Record<string, number | null>[],
+    swings: [] as Record<string, number>[],
     looks: [] as Look[],
     lightings: [] as Lighting[],
   };
@@ -83,12 +85,14 @@ export function createNullBackend() {
     create(): RenderBackend {
       log.live += 1;
       return {
-        setParts: (parts) => {
+        setParts: (parts, house) => {
           log.parts = parts;
+          log.house = house;
         },
         setLook: (look) => log.looks.push(look),
         setLighting: (lighting) => log.lightings.push(lighting),
         setLifts: (lifts) => log.lifts.push(Object.fromEntries(lifts)),
+        setSwings: (swings) => log.swings.push(Object.fromEntries(swings)),
         setSize: (...size) => log.sizes.push(size),
         render: (camera) => log.cameras.push(camera),
         dispose: () => {

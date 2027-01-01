@@ -30,11 +30,28 @@ function canonicalWall({ kind, height, thickness, texture }: WallSettings): Wall
   };
 }
 
+const canonicalParams = (params: Design["openings"][number]["params"]) =>
+  Object.fromEntries(
+    Object.entries(params)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([name, value]) => [name, typeof value === "number" ? snap(value) : value]),
+  );
+
 const points = (list: readonly (Point & { id: string })[]) =>
   list.map(({ id, x, z }) => ({ id, x: snap(x), z: snap(z) }));
 
 /** fields every roof has */
-function canonicalRoof({ pitchDeg, hipPitchDeg, ridge, highEdgeId, overhang, thickness, texture, planes }: AnnexRoof) {
+function canonicalRoof({
+  pitchDeg,
+  hipPitchDeg,
+  ridge,
+  highEdgeId,
+  overhang,
+  thickness,
+  gutters,
+  texture,
+  planes,
+}: AnnexRoof) {
   return {
     pitchDeg: snap(pitchDeg, ANGLE_GRID),
     ...(hipPitchDeg === undefined ? {} : { hipPitchDeg: snap(hipPitchDeg, ANGLE_GRID) }),
@@ -42,6 +59,7 @@ function canonicalRoof({ pitchDeg, hipPitchDeg, ridge, highEdgeId, overhang, thi
     ...(highEdgeId === undefined ? {} : { highEdgeId }),
     overhang: { eaves: snap(overhang.eaves), gables: snap(overhang.gables) },
     thickness: snap(thickness),
+    gutters,
     texture,
     planes: Object.fromEntries(
       Object.entries(planes)
@@ -74,6 +92,7 @@ export function canonicalizeDesign(design: Design): Design {
       id: room.id,
       level: room.level,
       ...(room.name === undefined ? {} : { name: room.name }),
+      ...(room.ghost ? { ghost: true } : {}),
       ...(room.height === undefined ? {} : { height: snap(room.height) }),
       // order of corners is meaning: edges are named by their start corner
       footprint: room.footprint.map(({ id, x, z }) => ({ id, x: snap(x), z: snap(z) })),
@@ -98,11 +117,7 @@ export function canonicalizeDesign(design: Design): Design {
       type: opening.type,
       frame: opening.frame,
       pluginVersion: opening.pluginVersion,
-      params: Object.fromEntries(
-        Object.entries(opening.params)
-          .sort(([a], [b]) => (a < b ? -1 : 1))
-          .map(([name, value]) => [name, typeof value === "number" ? snap(value) : value]),
-      ),
+      params: canonicalParams(opening.params),
     })),
     stairs: [...design.stairs].sort(byId).map((stairs) => ({
       id: stairs.id,
@@ -127,6 +142,7 @@ export function canonicalizeDesign(design: Design): Design {
     roofs: [...design.roofs].sort(byId).map((roof) => ({
       id: roof.id,
       ...(roof.group === undefined ? {} : { group: roof.group }),
+      ...(roof.ghost === undefined ? {} : { ghost: roof.ghost }),
       coversLevel: roof.coversLevel,
       type: roof.type,
       footprint: points(roof.footprint),
@@ -169,7 +185,31 @@ export function canonicalizeDesign(design: Design): Design {
       texture: conservatory.texture,
       roof: { type: conservatory.roof.type, ...canonicalRoof(conservatory.roof) },
     })),
-    site: { northDeg: snap(design.site.northDeg ?? 0, ANGLE_GRID) },
+    site: {
+      northDeg: snap(design.site.northDeg, ANGLE_GRID),
+      ground: [...design.site.ground].sort(byId).map(({ id, type, outline }) => ({
+        id,
+        type,
+        outline: points(outline),
+      })),
+      fences: [...design.site.fences].sort(byId).map((fence) => ({
+        id: fence.id,
+        type: fence.type,
+        path: points(fence.path),
+        closed: fence.closed,
+        pluginVersion: fence.pluginVersion,
+        params: canonicalParams(fence.params),
+      })),
+      props: [...design.site.props].sort(byId).map((prop) => ({
+        id: prop.id,
+        type: prop.type,
+        x: snap(prop.x),
+        z: snap(prop.z),
+        rotationDeg: snap(prop.rotationDeg, ANGLE_GRID),
+        pluginVersion: prop.pluginVersion,
+        params: canonicalParams(prop.params),
+      })),
+    },
   };
 }
 

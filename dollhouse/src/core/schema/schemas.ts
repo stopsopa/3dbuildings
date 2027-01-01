@@ -4,7 +4,7 @@
  */
 import * as v from "valibot";
 
-export const DESIGN_VERSION = 4;
+export const DESIGN_VERSION = 5;
 export const CONFIG_VERSION = 0;
 
 /** coordinates beyond this are a mistake, not a house */
@@ -24,6 +24,10 @@ const name = v.pipe(v.string(), v.maxLength(200));
 const openingSize = v.pipe(finite, v.minValue(0.1), v.maxValue(20));
 const pluginId = v.pipe(v.string(), v.regex(/^[a-z]+\.[a-z0-9-]+$/, "expected a name like door.panel"));
 export const DEFAULT_FRAME = "frame.upvc-white";
+
+const params = v.optional(v.record(v.string(), v.union([finite, v.string(), v.boolean()])), {});
+const pluginVersion = v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 1);
+export const EMPTY_SITE = { northDeg: 0, ground: [], fences: [], props: [] };
 
 /** custom = planes drawn by hand */
 export const ROOF_TYPES = ["flat", "mono", "gable", "hip", "custom"] as const;
@@ -54,6 +58,8 @@ const roofEntries = {
     DEFAULT_ROOF.overhang,
   ),
   thickness: v.optional(thickness, DEFAULT_ROOF.thickness),
+  /** along its lower edges, with pipes down the walls */
+  gutters: v.optional(v.boolean(), false),
   texture: v.optional(covering, "primary"),
   /** settings of single sides, by the edge they rise from. Flat roof: "top" */
   planes: v.optional(
@@ -92,6 +98,8 @@ export const designSchema = v.strictObject({
       id,
       level: id,
       name: v.optional(name),
+      /** part of the neighbour's house: shown faded, with everything which belongs to it */
+      ghost: v.optional(v.boolean()),
       /** own height when it differs from the level */
       height: v.optional(height),
       /** centre line of the walls. An edge has the id of the corner it starts at */
@@ -130,8 +138,8 @@ export const designSchema = v.strictObject({
       height: openingSize,
       type: pluginId,
       frame: v.optional(pluginId, DEFAULT_FRAME),
-      pluginVersion: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 1),
-      params: v.optional(v.record(v.string(), v.union([finite, v.string(), v.boolean()])), {}),
+      pluginVersion,
+      params,
     }),
   ),
   stairs: v.array(
@@ -170,6 +178,8 @@ export const designSchema = v.strictObject({
       id,
       /** edited together: main roof and its wings */
       group: v.optional(id),
+      /** of the neighbour. Missing = when there are only rooms of the neighbour under it */
+      ghost: v.optional(v.boolean()),
       /** level it stands on: it is taken off before this level is */
       coversLevel: id,
       type: v.picklist(ROOF_TYPES),
@@ -234,7 +244,45 @@ export const designSchema = v.strictObject({
       roof: annexRoof,
     }),
   ),
-  site: v.optional(v.strictObject({ northDeg: v.optional(finite, 0) }), {}),
+  /** everything around the house, standing on the ground */
+  site: v.optional(
+    v.strictObject({
+      /** compass of the plan: where north is, 0 = up, clockwise */
+      northDeg: v.optional(finite, 0),
+      /** where two patches lie on each other the smaller one is seen */
+      ground: v.optional(v.array(v.strictObject({ id, type: pluginId, outline })), []),
+      fences: v.optional(
+        v.array(
+          v.strictObject({
+            id,
+            type: pluginId,
+            path: v.pipe(corners, v.minLength(2, "a fence needs at least 2 points")),
+            /** goes on from the last point to the first one */
+            closed: v.optional(v.boolean(), false),
+            pluginVersion,
+            params,
+          }),
+        ),
+        [],
+      ),
+      /** trees, cars... x, z: its middle. rotationDeg: where its front looks, 0 = up, 90 = right */
+      props: v.optional(
+        v.array(
+          v.strictObject({
+            id,
+            type: pluginId,
+            x: coordinate,
+            z: coordinate,
+            rotationDeg: v.optional(finite, 0),
+            pluginVersion,
+            params,
+          }),
+        ),
+        [],
+      ),
+    }),
+    EMPTY_SITE,
+  ),
 });
 
 const elevation = v.pipe(finite, v.minValue(0), v.maxValue(90));
@@ -253,6 +301,8 @@ const layerEntries = {
       distance: v.optional(zoom),
       /** how far from the middle of the house the camera looks, in sizes of the house: right / left, up, front / back */
       targetOffset: v.optional(v.strictTuple([offset, offset, offset])),
+      /** what fits into the picture: the house alone, or with its garden and neighbour */
+      frame: v.optional(v.picklist(["house", "site"])),
     }),
   ),
   responsive: v.optional(
@@ -276,6 +326,8 @@ const layerEntries = {
       ),
     }),
   ),
+  /** doors and windows open when they are clicked */
+  openings: v.optional(v.strictObject({ click: v.optional(v.boolean()) })),
   theme: v.optional(v.strictObject({ id: v.optional(id) })),
   lighting: v.optional(
     v.strictObject({
@@ -295,6 +347,23 @@ const layerEntries = {
       reflectivity: v.optional(percent),
       tint: v.optional(v.pipe(v.string(), v.regex(/^#[0-9a-f]{6}$/i))),
       opacity: v.optional(percent),
+    }),
+  ),
+  /** house of the neighbour. fade = the further away the paler */
+  ghost: v.optional(
+    v.strictObject({
+      mode: v.optional(v.picklist(["fade", "flat", "solid", "off"])),
+      fadeDistance: v.optional(v.pipe(finite, v.minValue(0.5), v.maxValue(50))),
+      opacity: v.optional(percent),
+      desaturate: v.optional(percent),
+    }),
+  ),
+  /** slab under everything, as under a model */
+  base: v.optional(
+    v.strictObject({
+      mode: v.optional(v.picklist(["none", "slab"])),
+      margin: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(20))),
+      thickness: v.optional(v.pipe(finite, v.minValue(0.05), v.maxValue(5))),
     }),
   ),
   limits: v.optional(

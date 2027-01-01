@@ -1,0 +1,47 @@
+{
+  "code": "short-edge",
+  "level": "problem",
+  "skipped": [],
+  "design": {
+    "schemaVersion": 5,
+    "levels": [
+      {
+        "id": "level-1",
+        "name": "Ground floor",
+        "elevation": 0,
+        "height": 2.7
+      }
+    ],
+    "rooms": [],
+    "openings": [],
+    "stairs": [],
+    "railings": [],
+    "roofs": [],
+    "chimneys": [],
+    "porches": [],
+    "conservatories": [],
+    "site": {
+      "northDeg": 0,
+      "ground": [],
+      "fences": [
+        {
+          "id": "fence-1",
+          "type": "fence.timber-panel",
+          "path": [
+            {
+              "id": "v-1",
+              "x": 0,
+              "z": 0
+            },
+            {
+              "id": "v-2",
+              "x": 0.001,
+              "z": 0
+            }
+          ]
+        }
+      ],
+      "props": []
+    }
+  }
+}

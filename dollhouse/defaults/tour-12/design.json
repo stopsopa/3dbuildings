@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "meta": {},
   "walls": {
     "exteriorThickness": 0.3,
@@ -221,6 +221,7 @@
         "gables": 0.25
       },
       "thickness": 0.25,
+      "gutters": true,
       "texture": "primary",
       "planes": {},
       "customPlanes": []
@@ -276,6 +277,7 @@
           "gables": 0.15
         },
         "thickness": 0.12,
+        "gutters": true,
         "texture": "primary",
         "planes": {}
       }
@@ -283,6 +285,126 @@
   ],
   "conservatories": [],
   "site": {
-    "northDeg": 0
+    "northDeg": 0,
+    "ground": [
+      {
+        "id": "ground-1",
+        "type": "ground.grass",
+        "outline": [
+          {
+            "id": "v-17",
+            "x": -4,
+            "z": -4
+          },
+          {
+            "id": "v-18",
+            "x": -4,
+            "z": 10
+          },
+          {
+            "id": "v-19",
+            "x": 12,
+            "z": 10
+          },
+          {
+            "id": "v-20",
+            "x": 12,
+            "z": -4
+          }
+        ]
+      },
+      {
+        "id": "ground-2",
+        "type": "ground.gravel",
+        "outline": [
+          {
+            "id": "v-21",
+            "x": 1.8,
+            "z": 6
+          },
+          {
+            "id": "v-22",
+            "x": 1.8,
+            "z": 10
+          },
+          {
+            "id": "v-23",
+            "x": 3.2,
+            "z": 10
+          },
+          {
+            "id": "v-24",
+            "x": 3.2,
+            "z": 6
+          }
+        ]
+      }
+    ],
+    "fences": [
+      {
+        "id": "fence-1",
+        "type": "fence.timber-panel",
+        "path": [
+          {
+            "id": "v-25",
+            "x": 1.6,
+            "z": 9.9
+          },
+          {
+            "id": "v-26",
+            "x": -3.9,
+            "z": 9.9
+          },
+          {
+            "id": "v-27",
+            "x": -3.9,
+            "z": -3.9
+          },
+          {
+            "id": "v-28",
+            "x": 11.9,
+            "z": -3.9
+          },
+          {
+            "id": "v-29",
+            "x": 11.9,
+            "z": 9.9
+          },
+          {
+            "id": "v-30",
+            "x": 3.4,
+            "z": 9.9
+          }
+        ],
+        "closed": false,
+        "pluginVersion": 1,
+        "params": {
+          "height": 0.9
+        }
+      }
+    ],
+    "props": [
+      {
+        "id": "prop-1",
+        "type": "prop.tree",
+        "x": -1.8,
+        "z": 7.4,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "prop-2",
+        "type": "prop.tree",
+        "x": 10,
+        "z": -1.6,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {
+          "height": 6.5,
+          "width": 4
+        }
+      }
+    ]
   }
 }

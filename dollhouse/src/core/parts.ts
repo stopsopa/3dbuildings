@@ -34,7 +34,20 @@ export type Part = {
   /** world-scale, in metres: theme materials scale them by their real repeat size */
   uvs: number[];
   indices: number[];
+  /** belongs to the neighbour: shown faded */
+  ghost?: true;
+  /** it can be opened: turned by so many degrees around a line through this place. The mesh is closed */
+  swing?: { at: Vec3; axis: Vec3; degrees: number };
+  /** how it was put together from equal pieces, for drawing many of them at once. The mesh above is complete without it */
+  copies?: Copies[];
+  /** its real shape is in a file, until it is there the mesh above stands in for it. See site/models.ts */
+  model?: { file: string; place: Place; colors: Partial<Record<SlotName, string>> };
 };
+
+/** where a piece stands: first stretched, then turned (compass of the plan), then moved */
+export type Place = { at: Vec3; turnDeg: number; scale: Vec3 };
+/** pieces with the same key have the same shape, except of colours chosen by the user */
+export type Copies = { key: string; shape: Shape; places: Place[] };
 
 /** geometry without a place in the house: what plugins and theme builders return */
 export type Shape = Pick<Part, "groups" | "positions" | "normals" | "uvs" | "indices">;
@@ -449,4 +462,248 @@ export function boundsOf(parts: readonly Part[]): Bounds | null {
     });
   }
   return Number.isFinite(min[0]) ? { min, max } : null;
+}
+
+/** one shape out of several */
+export function joined(shapes: readonly Shape[]): Shape {
+  const same = { point: (local: Vec3) => local, direction: (local: Vec3) => local };
+  const { groups, positions, normals, uvs, indices } = assemble(
+    { entityId: "", kind: "", level: "", label: "" },
+    shapes,
+    same,
+  );
+  return { groups, positions, normals, uvs, indices };
+}
+
+/** functions for assemble(). Front of things is -z, which with 0 degrees looks up on the plan */
+export function placing({ at, turnDeg, scale }: Place): Parameters<typeof assemble>[2] {
+  const turn = (turnDeg * Math.PI) / 180;
+  const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+  const turned = ([x, y, z]: Vec3): Vec3 => [x * cos - z * sin, y, x * sin + z * cos];
+  return {
+    point([x, y, z]) {
+      const [right, up, back] = turned([x * scale[0], y * scale[1], z * scale[2]]);
+      return [at[0] + right, at[1] + up, at[2] + back];
+    },
+    direction: ([x, y, z]) => unit(turned([x / scale[0], y / scale[1], z / scale[2]])),
+  };
+}
+
+/** complete mesh of pieces standing in many places */
+export function copied(info: PartInfo, copies: Copies[]): Part {
+  const { groups, positions, normals, uvs, indices } = emptyShape();
+  for (const { shape, places } of copies) {
+    for (const place of places) {
+      const { point, direction } = placing(place);
+      const [firstVertex, firstIndex] = [positions.length / 3, indices.length];
+      // plain loops: a garden has more corners than its house, and is built again with every move of the hand
+      for (let at = 0; at < shape.positions.length; at += 3) {
+        const corner = point([shape.positions[at], shape.positions[at + 1], shape.positions[at + 2]] as Vec3);
+        const normal = direction([shape.normals[at], shape.normals[at + 1], shape.normals[at + 2]] as Vec3);
+        positions.push(snap(corner[0]), snap(corner[1]), snap(corner[2]));
+        normals.push(normal[0], normal[1], normal[2]);
+      }
+      for (const value of shape.uvs) {
+        uvs.push(value);
+      }
+      for (const index of shape.indices) {
+        indices.push(firstVertex + index);
+      }
+      for (const group of shape.groups) {
+        groups.push({ ...group, start: firstIndex + group.start });
+      }
+    }
+  }
+  return { ...info, groups, positions, normals, uvs, indices, copies };
+}
+
+type Ring = { at: Vec3; radius: number };
+
+/**
+ * Round body along upright rings with the same number of corners: trunk, pole, cone. Closed at both ends.
+ * Smooth around, so few corners are enough.
+ */
+export function turnedBody(slot: SlotName, rings: readonly Ring[], corners: number, color?: string): Shape {
+  const shape = emptyShape();
+  const around = (corner: number) => (corner / corners) * Math.PI * 2;
+  const pointOf = ({ at, radius }: Ring, corner: number): Vec3 => [
+    at[0] + Math.cos(around(corner % corners)) * radius,
+    at[1],
+    at[2] - Math.sin(around(corner % corners)) * radius,
+  ];
+  rings.slice(1).forEach((upper, index) => {
+    const lower = rings[index] as Ring;
+    const rise = (lower.radius - upper.radius) / (upper.at[1] - lower.at[1]);
+    for (let corner = 0; corner < corners; corner += 1) {
+      const middle = around(corner + 0.5);
+      addFace(
+        shape,
+        slot,
+        [pointOf(lower, corner), pointOf(lower, corner + 1), pointOf(upper, corner + 1), pointOf(upper, corner)],
+        unit([Math.cos(middle), rise, -Math.sin(middle)]),
+        [
+          [around(corner) * lower.radius, lower.at[1]],
+          [around(corner + 1) * lower.radius, lower.at[1]],
+          [around(corner + 1) * lower.radius, upper.at[1]],
+          [around(corner) * lower.radius, upper.at[1]],
+        ],
+        color,
+      );
+    }
+  });
+  for (const [ring, up] of [
+    [rings[0], false],
+    [rings.at(-1), true],
+  ] as const) {
+    const points = Array.from({ length: corners }, (_, corner) => pointOf(ring as Ring, corner));
+    const ordered = up ? points : points.reverse();
+    addFace(
+      shape,
+      slot,
+      ordered,
+      [0, up ? 1 : -1, 0],
+      ordered.map(([x, _y, z]) => [x, z]),
+      color,
+    );
+  }
+  return shape;
+}
+
+/** bumpy ball with smooth light, for crowns of trees and bushes. random: from 0 to 1, always in the same order */
+export function blob(slot: SlotName, middle: Vec3, size: Vec3, bumps: number, random: () => number): Shape {
+  const LONG = (1 + Math.sqrt(5)) / 2;
+  let corners: Vec3[] = [
+    [-1, LONG, 0],
+    [1, LONG, 0],
+    [-1, -LONG, 0],
+    [1, -LONG, 0],
+    [0, -1, LONG],
+    [0, 1, LONG],
+    [0, -1, -LONG],
+    [0, 1, -LONG],
+    [LONG, 0, -1],
+    [LONG, 0, 1],
+    [-LONG, 0, -1],
+    [-LONG, 0, 1],
+  ].map((corner) => unit(corner as Vec3));
+  // prettier-ignore
+  let faces = [
+    0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+    3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1,
+  ];
+  // every triangle becomes four, twice
+  for (let round = 0; round < 2; round += 1) {
+    const halves = new Map<string, number>();
+    const half = (a: number, b: number): number => {
+      const key = a < b ? `${a} ${b}` : `${b} ${a}`;
+      const known = halves.get(key);
+      if (known !== undefined) {
+        return known;
+      }
+      const [from, to] = [corners[a], corners[b]] as [Vec3, Vec3];
+      corners.push(unit([from[0] + to[0], from[1] + to[1], from[2] + to[2]]));
+      halves.set(key, corners.length - 1);
+      return corners.length - 1;
+    };
+    faces = Array.from({ length: faces.length / 3 }, (_, index) => faces.slice(index * 3, index * 3 + 3)).flatMap(
+      ([a = 0, b = 0, c = 0]) => {
+        const [ab, bc, ca] = [half(a, b), half(b, c), half(c, a)];
+        return [a, ab, ca, b, bc, ab, c, ca, bc, ab, bc, ca];
+      },
+    );
+  }
+  corners = corners.map((corner) => {
+    const far = 1 - bumps / 2 + random() * bumps;
+    return corner.map((value, axis) => (middle[axis] as number) + value * (size[axis] as number) * far) as Vec3;
+  });
+  // light follows the bumps: every corner looks where its triangles look together
+  const normals = corners.map((): Vec3 => [0, 0, 0]);
+  for (let index = 0; index < faces.length; index += 3) {
+    const own = faces.slice(index, index + 3);
+    const [a, b, c] = own.map((corner) => corners[corner]) as [Vec3, Vec3, Vec3];
+    const [u, w] = [
+      [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+      [c[0] - a[0], c[1] - a[1], c[2] - a[2]],
+    ] as [Vec3, Vec3];
+    const out = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    own.forEach((corner) => out.forEach((value, axis) => ((normals[corner] as Vec3)[axis as 0 | 1 | 2] += value)));
+  }
+  // wrapped around it like a label. Where the label ends it starts again, corners there stand in both places
+  const around = Math.PI * 2 * Math.max(size[0], size[2]);
+  const uvs = corners.map(([x, y, z]): [number, number] => [
+    (Math.atan2(z - middle[2], x - middle[0]) / (Math.PI * 2)) * around,
+    y * 1.3,
+  ]);
+  const second = new Map<number, number>();
+  const indices = Array.from({ length: faces.length / 3 }, (_, index) => {
+    const own = faces.slice(index * 3, index * 3 + 3);
+    const places = own.map((corner) => (uvs[corner] as [number, number])[0]);
+    if (Math.max(...places) - Math.min(...places) < around / 2) {
+      return own;
+    }
+    return own.map((corner) => {
+      const [u, v] = uvs[corner] as [number, number];
+      if (u > 0) {
+        return corner;
+      }
+      const known = second.get(corner) ?? corners.length;
+      if (!second.has(corner)) {
+        second.set(corner, known);
+        corners.push(corners[corner] as Vec3);
+        normals.push(normals[corner] as Vec3);
+        uvs.push([u + around, v]);
+      }
+      return known;
+    });
+  }).flat();
+  return {
+    groups: [{ slot, start: 0, count: indices.length }],
+    positions: corners.flat().map((value) => snap(value)),
+    normals: normals.flatMap(unit),
+    uvs: uvs.flat(),
+    indices,
+  };
+}
+
+/**
+ * Bar with the same outline all along x. outline: convex, as [y, z], counter-clockwise when looked at from the end of x
+ */
+export function profile(slot: SlotName, outline: readonly [y: number, z: number][], from: number, to: number): Shape {
+  const shape = emptyShape();
+  const area = outline.reduce((sum, [y, z], index) => {
+    const [nextY, nextZ] = outline[(index + 1) % outline.length] as [number, number];
+    return sum + y * nextZ - z * nextY;
+  }, 0);
+  const points = area > 0 ? [...outline] : [...outline].reverse();
+  points.forEach(([y, z], index) => {
+    const [nextY, nextZ] = points[(index + 1) % points.length] as [number, number];
+    addFace(
+      shape,
+      slot,
+      [
+        [from, y, z],
+        [from, nextY, nextZ],
+        [to, nextY, nextZ],
+        [to, y, z],
+      ],
+      unit([0, nextZ - z, y - nextY]),
+      [
+        [from, 0],
+        [from, 1],
+        [to, 1],
+        [to, 0],
+      ],
+    );
+  });
+  const end = (x: number, corners: readonly [number, number][], side: 1 | -1) =>
+    addFace(
+      shape,
+      slot,
+      corners.map(([y, z]) => [x, y, z]),
+      [side, 0, 0],
+      corners.map(([y, z]) => [z, y]),
+    );
+  end(to, points, 1);
+  end(from, [...points].reverse(), -1);
+  return shape;
 }

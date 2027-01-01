@@ -2,7 +2,7 @@
  * The thin line between viewer logic and drawing. three.js stands behind it in browsers, in node tests a null backend
  * which only records what it was asked for.
  */
-import type { Part, Vec3 } from "../core/parts.ts";
+import type { Bounds, Part, Vec3 } from "../core/parts.ts";
 import type { ResolvedConfig } from "../core/schema/types.ts";
 import type { Camera } from "./camera.ts";
 import type { Look } from "./dress/look.ts";
@@ -13,16 +13,20 @@ export type Lighting = {
   sunIntensity: number;
   ambientIntensity: number;
   glass: ResolvedConfig["glass"];
+  ghost: ResolvedConfig["ghost"];
   /** pixels of the picture they are made from */
   shadows: number;
 };
 
 export interface RenderBackend {
-  setParts(parts: readonly Part[]): void;
+  /** house: where the real house is, the neighbour fades away from it */
+  setParts(parts: readonly Part[], house: Bounds | null): void;
   setLook(look: Look): void;
   setLighting(lighting: Lighting): void;
   /** metres each floor or roof (see peelKey) is lifted above its place, null = hidden. Nothing is built again for it */
   setLifts(lifts: ReadonlyMap<string, number | null>): void;
+  /** how far doors and windows are open (see Part.swing): id of the opening -> 0 to 1. Missing = closed */
+  setSwings(swings: ReadonlyMap<string, number>): void;
   setSize(width: number, height: number, pixelRatio: number): void;
   render(camera: Camera): void;
   /** frees GPU memory and the 3D context */

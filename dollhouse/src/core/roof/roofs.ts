@@ -19,6 +19,7 @@ import {
   named,
   raised,
   tidyRing,
+  without,
 } from "../geometry/convex.ts";
 import { cutOut } from "../geometry/regions.ts";
 import type { PlannedWall } from "../geometry/walls.ts";
@@ -61,6 +62,7 @@ export type PlacedRoof = {
   kind: "roof" | "porch" | "conservatory";
   level: Level;
   planes: RoofPlane[];
+  gutters: boolean;
   covers: Cover[];
   windows: PlacedWindow[];
   chimneys: PlacedChimney[];
@@ -71,6 +73,9 @@ export type Roofs = { roofs: PlacedRoof[]; annexes: PlacedAnnex[] };
 
 /** eaves this close in height belong together, further apart one roof is above the other */
 const SAME_EAVES = 0.3;
+/** more than any overhang, and more than any house */
+const REACH = 5;
+const FAR = 500;
 
 export const NAMES: Record<Roof["type"], string> = {
   flat: "flat roof",
@@ -91,6 +96,53 @@ function higherParts(plane: RoofPlane, other: Drawn, own: Drawn, first: boolean)
     const higher = raised(minus(topOf(over), topOf(plane)), first ? SAME_POINT : -SAME_POINT);
     const part = tidyRing(common(keep(area, higher), plane.outline));
     return part.length > 0 ? [part.map(({ x, z }) => ({ x, z }))] : [];
+  });
+}
+
+/**
+ * A wing goes on into the roof it meets. Its eaves must not: beside the gable of the other roof they would hang on the wall
+ * as a strip of tiles. What is taken away lies outside of the other roof, so no hole can come out of it.
+ */
+function besideOther(own: Drawn, other: Drawn): Point[][] {
+  if (Math.abs(other.shape.baseElevation - own.shape.baseElevation) >= SAME_EAVES) {
+    return [];
+  }
+  const { footprint } = own.shape;
+  return footprint.flatMap((from, index) => {
+    const along = directionOf(from, footprint[(index + 1) % footprint.length] as Point);
+    const out = rightOf(along);
+    // which part of this side, made longer, runs through the other roof
+    const inside = other.planes.flatMap(({ outline }) => {
+      const wide = [
+        [-FAR, 0],
+        [-FAR, MIN_EDGE],
+        [FAR, MIN_EDGE],
+        [FAR, 0],
+      ].map(([at = 0, side = 0]) => ({
+        x: from.x + along.x * at + out.x * side,
+        z: from.z + along.z * at + out.z * side,
+      }));
+      return common(named(wide, ""), outline).map(({ x, z }) => (x - from.x) * along.x + (z - from.z) * along.z);
+    });
+    if (inside.length === 0) {
+      return [];
+    }
+    const [start, end] = [Math.min(...inside), Math.max(...inside)];
+    const strip = [
+      [start, 0],
+      [start, REACH],
+      [end, REACH],
+      [end, 0],
+    ].map(([at = 0, side = 0]) => ({
+      x: from.x + along.x * at + out.x * side,
+      z: from.z + along.z * at + out.z * side,
+    }));
+    return other.planes
+      .reduce((pieces, { outline }) => pieces.flatMap((piece) => without(piece, outline)), [named(strip, "")])
+      .flatMap((piece) => {
+        const ring = tidyRing(piece.map(({ x, z }) => ({ x, z })));
+        return ring.length > 0 ? [ring] : [];
+      });
   });
 }
 
@@ -143,7 +195,17 @@ export function placeRoofs(
   };
 
   function draw(shape: RoofShape, id: string, kind: PlacedRoof["kind"], over: Level): Drawn {
-    return { id, kind, level: over, shape, planes: planesOf(shape), covers: [], windows: [], chimneys: [] };
+    return {
+      id,
+      kind,
+      level: over,
+      shape,
+      gutters: shape.gutters,
+      planes: planesOf(shape),
+      covers: [],
+      windows: [],
+      chimneys: [],
+    };
   }
 
   const leftOut = new Map<string, string>();
@@ -180,7 +242,10 @@ export function placeRoofs(
         other !== roof && other.level === roof.level && other.shape.type !== "custom" && roof.shape.type !== "custom",
     );
     for (const plane of roof.planes) {
-      const holes = others.flatMap((other) => higherParts(plane, other, roof, other.id < roof.id));
+      const holes = others.flatMap((other) => [
+        ...higherParts(plane, other, roof, other.id < roof.id),
+        ...besideOther(roof, other),
+      ]);
       plane.regions = plane.regions.flatMap((region) => cutOut(region, holes));
     }
   }

@@ -140,7 +140,12 @@ export function randomHouse(seed: number, nearTolerance = false): Design {
       }
     }
   }
-  const site = { northDeg: Math.floor(between(0, 360)) };
+  const northDeg = Math.floor(between(0, 360));
+  for (const room of rooms) {
+    if (random() < 0.15) {
+      room.ghost = true;
+    }
+  }
   // not all of them fit, which is fine: those are named and left out
   const openings = rooms.flatMap((room): Opening[] =>
     room.footprint.flatMap((corner) => {
@@ -204,6 +209,7 @@ export function randomHouse(seed: number, nearTolerance = false): Design {
     highEdgeId: pick(footprint).id,
     overhang: { eaves: pick([0, 0.4, between(0, 1)]), gables: pick([0, 0.25, between(0, 0.6)]) },
     thickness: between(0.1, 0.4),
+    gutters: random() < 0.5,
     texture: pick(["primary", "secondary"] as const),
     planes: random() < 0.2 ? { [pick(footprint).id]: { glass: true } } : {},
   });
@@ -270,6 +276,33 @@ export function randomHouse(seed: number, nearTolerance = false): Design {
       : [];
   const conservatories =
     random() < 0.5 ? [{ ...annex("conservatory"), sill: pick([0, 0.5]), bay: between(0.5, 1.2) }] : [];
+  const site: Design["site"] = {
+    northDeg,
+    ground: Array.from({ length: Math.floor(random() * 4) }, () => ({
+      id: ids("ground"),
+      type: pick(["ground.grass", "ground.gravel", "ground.block-paving", "ground.not-installed"]),
+      outline: box(between(-12, 2), between(-12, 2), between(1, 16), between(1, 16)),
+    })),
+    fences: Array.from({ length: Math.floor(random() * 2) }, () => ({
+      id: ids("fence"),
+      type: pick(["fence.timber-panel", "fence.timber-panel", "fence.not-installed"]),
+      path: Array.from({ length: 2 + Math.floor(random() * 3) }, () =>
+        turned({ x: between(-14, 14), z: between(-14, 14) }),
+      ),
+      closed: random() < 0.3,
+      pluginVersion: 1,
+      params: { height: between(0.6, 2) },
+    })),
+    props: Array.from({ length: Math.floor(random() * 4) }, () => ({
+      id: ids("prop"),
+      type: pick(["prop.tree", "prop.tree", "prop.car", "prop.not-installed"]),
+      x: between(-12, 12),
+      z: between(-12, 12),
+      rotationDeg: between(0, 360),
+      pluginVersion: 1,
+      params: {},
+    })),
+  };
   return {
     schemaVersion: DESIGN_VERSION,
     meta: {},

@@ -14,7 +14,11 @@ import type { PlacedOpening } from "./geometry/openings.ts";
 import { buildOpening, buildWall, wallLabel } from "./geometry/wall-parts.ts";
 import { buildAnnex } from "./roof/annexes.ts";
 import { buildRoof, buildUnderRoofs } from "./roof/roof-parts.ts";
+import { buildGutters } from "./roof/gutters.ts";
 import type { Roofs } from "./roof/roofs.ts";
+import { buildSite, SITE } from "./site/build-site.ts";
+import { markGhosts } from "./site/ghost.ts";
+import type { PlacedSite } from "./site/place.ts";
 import type { PlannedWall } from "./geometry/walls.ts";
 import { roomHeight } from "./geometry/walls.ts";
 import type { Bounds, Part } from "./parts.ts";
@@ -24,7 +28,10 @@ import { parseDesign } from "./schema/validate.ts";
 
 export type SceneDescription = {
   parts: Part[];
+  /** of the house alone. When there is none, of everything */
   bounds: Bounds | null;
+  /** with garden and neighbour */
+  siteBounds: Bounds | null;
   northDeg: number;
   /** building problems: each names the entity which was left out */
   problems: Finding[];
@@ -37,6 +44,7 @@ export type SceneDescription = {
   /** openings which are really there, each with its wall */
   openings: { wall: PlannedWall; placed: PlacedOpening }[];
   stairs: PlacedStairs[];
+  site: PlacedSite;
 } & Roofs;
 
 export class InvalidDesignError extends Error {
@@ -65,7 +73,7 @@ export function buildScene(input: unknown): SceneDescription {
     throw new InvalidDesignError(parsed.findings);
   }
   const design = parsed.value;
-  const { problems, walls: planned, builtRooms, openings, stairs, roofs, annexes } = inspectBuilding(design);
+  const { problems, walls: planned, builtRooms, openings, stairs, roofs, annexes, site } = inspectBuilding(design);
   const rooms = new Map(design.rooms.map((room) => [room.id, room]));
   const levels = new Map(design.levels.map((level) => [level.id, level]));
   const heights = new Map(builtRooms.map((room) => [room.id, roomHeight(room, levels.get(room.level) as Level)]));
@@ -79,7 +87,7 @@ export function buildScene(input: unknown): SceneDescription {
     used.set(base, count);
     const label = count === 1 ? base : `${base}#${count}`;
     // of a shared wall only what rises above the lower room is outside, it looks like the wall of the first owner
-    const [first] = wall.edges;
+    const first = wall.edges.find(({ roomId }) => !rooms.get(roomId)?.ghost) ?? wall.edges[0];
     const texture = rooms.get(first?.roomId ?? "")?.walls[first?.edgeId ?? ""]?.texture ?? "primary";
     return { wall, label, level: levels.get(wall.level) as Level, outside: `wall.exterior.${texture}` as const };
   });
@@ -96,30 +104,33 @@ export function buildScene(input: unknown): SceneDescription {
     // a roof may leave nothing of it
     return part.indices.length > 0 ? [part] : [];
   });
-  const underRoofs = buildUnderRoofs(
-    roofs,
-    dressed,
-    builtRooms.map((room) => ({
-      room,
-      level: levels.get(room.level) as Level,
-      height: heights.get(room.id) as number,
-    })),
-  );
+  const standing = builtRooms.map((room) => ({
+    room,
+    level: levels.get(room.level) as Level,
+    height: heights.get(room.id) as number,
+  }));
+  const underRoofs = buildUnderRoofs(roofs, dressed, standing);
   const inPlace = walls.flatMap((wall) => (openings.get(wall) ?? []).map((placed) => ({ wall, placed })));
   const openingParts = inPlace
-    .flatMap(({ wall, placed }) => buildOpening(placed, wall, levels.get(wall.level) as Level) ?? [])
+    .flatMap(({ wall, placed }) => buildOpening(placed, wall, levels.get(wall.level) as Level))
     .sort((a, b) => (a.label < b.label ? -1 : 1));
-  const parts = [
+  const house = [
     ...wallParts,
     ...openingParts,
     ...buildFloors(design, builtRooms, walls, stairs),
     ...underRoofs,
     ...roofs.flatMap(buildRoof),
+    ...buildGutters([...roofs, ...annexes.map(({ roof }) => roof)], standing),
     ...annexes.flatMap((annex) => buildAnnex(annex, builtRooms, walls, design.walls.exteriorThickness)),
   ];
+  const marked = markGhosts(design, house, new Map(dressed.map(({ wall, label }) => [label, wall])));
+  const parts = [...marked, ...buildSite(site)];
+  const siteBounds = boundsOf(parts);
   return {
     parts,
-    bounds: boundsOf(parts),
+    bounds: boundsOf(parts.filter(({ ghost, level }) => !ghost && level !== SITE)) ?? siteBounds,
+    siteBounds,
+    site,
     northDeg: design.site.northDeg,
     problems,
     levels: design.levels

@@ -3,6 +3,7 @@
  * scripts/golden.ts is the only thing which writes them.
  */
 import { buildScene } from "../../src/core/build.ts";
+import { complete } from "../../tools/models.ts";
 import { describeScene } from "../../tools/describe-scene.ts";
 import { encodePng } from "../../tools/png.ts";
 import { RENDER_VIEWS, renderScene } from "../../tools/render.ts";
@@ -16,12 +17,12 @@ export function reportFile(key: string): URL {
 }
 
 export function makeReports(): { key: string; text: string }[] {
-  return allHouses().map(({ key, design }) => ({ key, text: describeScene(buildScene(design)) }));
+  return allHouses().map(({ key, design }) => ({ key, text: describeScene(complete(buildScene(design))) }));
 }
 
 export function makePictures(): { file: string; png: Buffer }[] {
   return allHouses().flatMap(({ key, design }) => {
-    const scene = buildScene(design);
+    const scene = complete(buildScene(design));
     return Object.entries(RENDER_VIEWS).map(([name, view]) => ({
       file: `${key}.${name}.png`,
       png: encodePng(renderScene(scene, view)),

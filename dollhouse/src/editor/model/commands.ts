@@ -182,7 +182,7 @@ export function setWall(
 export function updateRoom(
   design: Design,
   roomId: string,
-  patch: { name?: string; height?: number | undefined },
+  patch: { name?: string; height?: number | undefined; ghost?: boolean },
 ): Design {
   return replaceRoom(design, roomId, (room) => {
     const merged = { ...room, ...patch };

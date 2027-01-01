@@ -295,6 +295,63 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
         () => merged().interior.peel.animate,
         (animate) => changePeel({ animate }),
       ),
+      toggle(
+        "tuner-openings",
+        "Doors and windows open with a click",
+        () => merged().openings.click,
+        (click) => change({ ...config, openings: { click } }),
+      ),
+    ];
+
+    const radios = <T extends string>(
+      testId: string,
+      label: string,
+      choices: Record<T, string>,
+      read: (merged: ResolvedConfig) => T,
+      write: (value: T) => Config,
+    ) => {
+      const group = ui.radios(
+        testId,
+        label,
+        Object.entries<string>(choices).map(([value, text]) => ({ value, label: text })),
+        (value) => {
+          change(write(value as T));
+          showValues();
+        },
+      );
+      fills.push(() => group.set(read(merged())));
+      return group.element;
+    };
+    const aroundTab = [
+      radios(
+        "tuner-frame",
+        "At the start fits",
+        { house: "The house", site: "House with its garden" },
+        ({ view }) => view.frame,
+        (frame) => ({ ...config, view: { ...config.view, frame } }),
+      ),
+      radios(
+        "tuner-ghost",
+        "House of the neighbour",
+        { fade: "Fades away", flat: "Pale", solid: "Like a real one", off: "Not shown" },
+        ({ ghost }) => ghost.mode,
+        (mode) => ({ ...config, ghost: { ...config.ghost, mode } }),
+      ),
+      numberField(
+        "tuner-ghost-distance",
+        "Gone after (m)",
+        () => ({ min: 0.5, max: 50 }),
+        0.5,
+        ({ ghost }) => ghost.fadeDistance,
+        (fadeDistance) => ({ ...config, ghost: { ...config.ghost, fadeDistance } }),
+      ),
+      radios(
+        "tuner-base",
+        "Under everything",
+        { none: "Nothing", slab: "Slab, as under a model" },
+        ({ base: slab }) => slab.mode,
+        (mode) => ({ ...config, base: { ...config.base, mode } }),
+      ),
     ];
 
     const preview = h("div", { "data-testid": "tuner-preview" });
@@ -330,6 +387,7 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
                 ["tuner-tab-view", "Start view"],
                 ["tuner-tab-limits", "Limits"],
                 ["tuner-tab-interior", "Inside"],
+                ["tuner-tab-around", "Around"],
               ].map(([testId, label]) =>
                 h("button", { type: "button", class: "dh-tab", "data-testid": testId as string }, label as string),
               ),
@@ -340,6 +398,7 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
               h("div", {}, ...viewTab),
               h("div", {}, ...limitsTab),
               h("div", {}, ...interiorTab),
+              h("div", {}, ...aroundTab),
             ),
           ),
         ),

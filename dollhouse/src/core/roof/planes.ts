@@ -31,7 +31,13 @@ export type RoofPlane = {
   /** what is left of it after other roofs, walls and chimneys */
   regions: Region[];
   /** lower edge: openings are measured along it and up the slope */
-  edge: { from: Point; along: Point; up: Point };
+  edge: {
+    from: Point;
+    along: Point;
+    up: Point;
+    /** missing when it is drawn by hand */
+    length?: number;
+  };
   glass: boolean;
   covering: SlotName;
 };
@@ -168,13 +174,13 @@ export function planesOf(shape: RoofShape): RoofPlane[] {
     return { index, pitchDeg, under: risingFrom(from, up, Math.tan(radians(pitchDeg)), baseElevation) };
   });
   return slopes.flatMap(({ index, pitchDeg, under }) => {
-    const { id, from, along, up } = sides[index] as (typeof sides)[number];
+    const { id, from, along, up, length } = sides[index] as (typeof sides)[number];
     const outline = slopes
       .filter((other) => other.index !== index)
       .reduce((rest, other) => keep(rest, minus(other.under, under)), named(whole, ""))
       .map(({ x, z }) => ({ x, z }));
     return outline.length > 2
-      ? [dressed({ id, under, pitchDeg, outline, edge: { from, along, up } }, shape.pitchDeg)]
+      ? [dressed({ id, under, pitchDeg, outline, edge: { from, along, up, length } }, shape.pitchDeg)]
       : [];
   });
 }

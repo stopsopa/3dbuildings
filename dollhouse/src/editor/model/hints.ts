@@ -3,7 +3,7 @@
  * selected. Pure, so every state is checked by a test.
  */
 import type { Selection } from "./selection.ts";
-import type { ToolName } from "./tools.ts";
+import type { Layer, ToolName } from "./tools.ts";
 
 export type Hint = {
   /** data-testid of a button: its shortcut is shown */
@@ -36,6 +36,10 @@ export const TOOL_TITLES: Record<ToolName, string> = {
   plane: "Slope drawn by hand",
   chimney: "Chimney",
   "roof-window": "Roof window",
+  ground: "Patch of ground",
+  "ground-shape": "Ground of any shape",
+  fence: "Fence",
+  prop: "Thing for the garden",
 };
 
 const LEAVE: Hint = { button: "tool-cancel", text: "back to Select" };
@@ -55,6 +59,18 @@ function selected(kind: Selection["kind"]): Hint[] {
       return [{ press: "Drag", text: "move the corner" }, remove, leave];
     case "room":
       return [...common, { button: "selected-duplicate", text: "duplicate" }, remove, leave];
+    case "prop":
+      return [
+        ...common,
+        { button: "selected-turn", text: "turn" },
+        { button: "selected-duplicate", text: "duplicate" },
+        remove,
+        leave,
+      ];
+    case "ground":
+      return [{ press: "Drag", text: "move it, or its corners and sides" }, common[1] as Hint, remove, leave];
+    case "fence":
+      return [{ press: "Drag", text: "move it, or one of its points" }, common[1] as Hint, remove, leave];
     case "stairs":
     case "roof":
     case "annex":
@@ -70,20 +86,27 @@ function selected(kind: Selection["kind"]): Hint[] {
   }
 }
 
-export function hintsFor(tool: ToolName, { placed, dragging }: Progress, selection: Selection | null): Hint[] {
+export function hintsFor(
+  tool: ToolName,
+  { placed, dragging }: Progress,
+  selection: Selection | null,
+  layer: Layer = "floor",
+): Hint[] {
   switch (tool) {
     case "railing":
+    case "fence":
       if (placed === 0) {
-        return [{ press: "Click", text: "where the railing starts" }, LEAVE];
+        return [{ press: "Click", text: `where the ${tool} starts` }, LEAVE];
       }
       return placed === 1
         ? [{ press: "Click", text: "next point" }, DROP]
         : [
-            { button: "tool-finish", text: "end the railing (or double click)", main: true },
-            { press: "Click", text: "next point" },
+            { button: "tool-finish", text: `end the ${tool} (or double click)`, main: true },
+            { press: "Click", text: tool === "fence" ? "next point, the first one closes it" : "next point" },
             DROP,
           ];
     case "polygon":
+    case "ground-shape":
     case "plane":
       if (placed === 0) {
         return tool === "plane"
@@ -99,6 +122,7 @@ export function hintsFor(tool: ToolName, { placed, dragging }: Progress, selecti
           ];
     case "rectangle":
     case "roof":
+    case "ground":
     case "porch":
     case "conservatory":
       return placed === 0
@@ -111,6 +135,8 @@ export function hintsFor(tool: ToolName, { placed, dragging }: Progress, selecti
     case "chimney":
     case "roof-window":
       return [{ press: "Click", text: "on a roof" }, LEAVE];
+    case "prop":
+      return [{ press: "Click", text: "where it stands" }, { button: "selected-turn", text: "turn" }, LEAVE];
     case "stairs":
       return [{ press: "Click", text: "where they stand" }, { button: "selected-turn", text: "turn" }, LEAVE];
     default:
@@ -123,7 +149,15 @@ export function hintsFor(tool: ToolName, { placed, dragging }: Progress, selecti
       return selection
         ? selected(selection.kind)
         : [
-            { press: "Click", text: "pick a room, wall, corner, door, stairs" },
+            {
+              press: "Click",
+              text:
+                layer === "garden"
+                  ? "pick ground, a fence, a thing"
+                  : layer === "roof"
+                    ? "pick a roof, chimney, window"
+                    : "pick a room, wall, corner, door, stairs",
+            },
             { press: "Drag", text: "move it, or the plan on an empty place" },
           ];
   }

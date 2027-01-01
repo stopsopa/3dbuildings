@@ -67,6 +67,7 @@ const look = (): Omit<AnnexRoof, "type"> => ({
   pitchDeg: DEFAULT_ROOF.pitchDeg,
   overhang: { ...DEFAULT_ROOF.overhang },
   thickness: DEFAULT_ROOF.thickness,
+  gutters: true,
   texture: "primary",
   planes: {},
 });
@@ -99,7 +100,11 @@ export function coverRooms(design: Design, ids: IdGenerator): { design: Design; 
   let next = design;
   const roofIds: string[] = [];
   for (const level of [...design.levels].sort((a, b) => a.elevation - b.elevation)) {
-    const wanted = roofsOverRooms(design, level, DEFAULT_ROOF.pitchDeg);
+    // the neighbour has a roof of his own
+    const wanted = [false, true].flatMap((ghost) => {
+      const rooms = design.rooms.filter((room) => (room.ghost === true) === ghost);
+      return roofsOverRooms({ ...design, rooms }, level, DEFAULT_ROOF.pitchDeg);
+    });
     const group = wanted.length > 1 ? ids("group") : undefined;
     const roofs = wanted.flatMap(({ type, corners, ridge, highEdge, pitchDeg }): Roof[] => {
       const footprint = outlineOf(corners, ids);
@@ -178,7 +183,7 @@ export function addPlane(
 }
 
 /** these belong to a whole group: main roof and wings look alike and start at the same height */
-const SHARED = ["pitchDeg", "baseElevation", "overhang", "thickness", "texture"] as const;
+const SHARED = ["pitchDeg", "baseElevation", "overhang", "thickness", "gutters", "texture"] as const;
 type RoofPatch = { [K in keyof Roof]?: Roof[K] | undefined };
 
 function merged<T extends object>(item: T, patch: object): T {
