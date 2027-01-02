@@ -307,7 +307,7 @@ export const TOUR: Record<string, TourPage> = {
   },
   "11": {
     heading: "Icons and events",
-    note: "An icon is a button on the house. It stays on the thing it was put on. Above is the editor, below is a page of a visitor with the same house: after every save it loads the house again.",
+    note: "An icon is a button on the house. It can be anywhere: on a thing, on a wall, in the air. Above is the editor, below is a page of a visitor with the same house: after every save it loads the house again.",
     tips: [
       [
         "click",
@@ -315,13 +315,20 @@ export const TOUR: Record<string, TourPage> = {
       ],
       ["behind", "Turn the lower house: an icon which gets behind it disappears, and comes back."],
       ["inside", "Take the roof off with the small arrows: icons of the rooms are there."],
-      ["icon", "In the editor press Icon (I) and click on anything in the picture of the house or on the plan."],
+      ["icon", "In the editor press Icon (I) and click anywhere in the picture of the house or on the plan."],
       [
         "look",
-        "Choose its picture, or upload an SVG: it joins the set. Then its colour, one of the house or your own.",
+        "Choose its picture, or press Add an icon: paste an SVG or choose a file, and name it. It joins the set of all projects. Then its colour.",
       ],
       ["event", "Change the event of your icon to hello.world and press Enter, then click the icon below."],
-      ["carry", "Drag the icon to another place. Then move the thing it sits on: it goes along."],
+      [
+        "carry",
+        "Drag any icon wherever you like, on the plan or in the house. Near a wall it clicks to it, with Alt it does not.",
+      ],
+      [
+        "camera",
+        "Tick Camera: a small camera with a beam appears. Drag the beam in the house, or the dot at its end on the plan, to where it should look. With the dot it also gets longer or shorter.",
+      ],
       ["list", "Click an empty place on the plan: all events are in the panel on the right, under Whole house."],
     ],
     judge:

@@ -3,6 +3,7 @@
  *
  *   <dir>/<key>/dollhouse.json design.json config.json events.ts assets/...
  *   <dir>/.trash/<key>-<time>/     deleted projects, kept 30 days
+ *   <dir>/.library/icons/...       icons for all projects. A project which uses one has its own copy
  *
  * Every file is replaced atomically (temporary file + rename). Revision = hash of the content.
  *
@@ -37,6 +38,7 @@ const FILES: Record<DocumentName, string> = {
 const WORKING = ".dollhouse";
 const HISTORY_ID = /^(design|config)\/(\d+)_[0-9a-f]{16}(?:_([\w-]+))?$/;
 const TRASH = ".trash";
+const LIBRARY = ".library";
 const TRASH_DAYS = 30;
 
 export function contentRevision(body: string | Uint8Array): string {
@@ -136,26 +138,7 @@ export class FsStorage implements DollhouseStorage {
 
   async listAssets(key: string): Promise<AssetInfo[]> {
     await this.#requireProject(key);
-    const base = this.#path(key, "assets");
-    const entries = (await orNull(readdir(base, { withFileTypes: true, recursive: true }))) ?? [];
-    const assets: AssetInfo[] = [];
-    for (const entry of entries) {
-      const file = join(entry.parentPath, entry.name);
-      const path = file.slice(base.length + 1).replaceAll("\\", "/");
-      try {
-        if (entry.isFile()) {
-          const contentType = assetType(path);
-          const { size } = await stat(file);
-          assets.push({ path, size, contentType });
-        }
-      } catch (error) {
-        // foreign files (.DS_Store...) are not assets
-        if (!(error instanceof StorageError)) {
-          throw error;
-        }
-      }
-    }
-    return assets.sort((a, b) => (a.path < b.path ? -1 : 1));
+    return this.#filesIn(this.#path(key, "assets"));
   }
 
   async readAsset(key: string, path: string): Promise<StoredAsset | null> {
@@ -176,6 +159,21 @@ export class FsStorage implements DollhouseStorage {
     const kept = this.#path(key, WORKING, "trash", String(this.#now()), path);
     await mkdir(dirname(kept), { recursive: true });
     await orNull(rename(this.#path(key, "assets", path), kept));
+  }
+
+  listLibrary(): Promise<AssetInfo[]> {
+    return this.#filesIn(join(this.root, LIBRARY));
+  }
+
+  async readLibrary(path: string): Promise<StoredAsset | null> {
+    const contentType = assetType(path);
+    const data = await orNull(readFile(join(this.root, LIBRARY, path)));
+    return data ? { data, contentType } : null;
+  }
+
+  async writeLibrary(path: string, data: Uint8Array, _contentType: string): Promise<void> {
+    assetType(path);
+    await this.#replace(join(this.root, LIBRARY, path), data);
   }
 
   async listHistory(key: string): Promise<HistoryEntry[]> {
@@ -252,6 +250,28 @@ export class FsStorage implements DollhouseStorage {
       }),
     );
     return versions.flat();
+  }
+
+  async #filesIn(base: string): Promise<AssetInfo[]> {
+    const entries = (await orNull(readdir(base, { withFileTypes: true, recursive: true }))) ?? [];
+    const assets: AssetInfo[] = [];
+    for (const entry of entries) {
+      const file = join(entry.parentPath, entry.name);
+      const path = file.slice(base.length + 1).replaceAll("\\", "/");
+      try {
+        if (entry.isFile()) {
+          const contentType = assetType(path);
+          const { size } = await stat(file);
+          assets.push({ path, size, contentType });
+        }
+      } catch (error) {
+        // foreign files (.DS_Store...) are not assets
+        if (!(error instanceof StorageError)) {
+          throw error;
+        }
+      }
+    }
+    return assets.sort((a, b) => (a.path < b.path ? -1 : 1));
   }
 
   #path(key: string, ...rest: string[]): string {

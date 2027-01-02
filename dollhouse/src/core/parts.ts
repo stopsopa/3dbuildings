@@ -151,12 +151,15 @@ export function addFace(
 }
 
 function addVertices(part: Shape, corners: Vec3[], normal: Vec3, uvs: [number, number][]): void {
-  corners.forEach(([x, y, z], index) => {
-    const [u, v] = uvs[index] as [number, number];
-    part.positions.push(snap(x), snap(y), snap(z));
-    part.normals.push(normal[0], normal[1], normal[2]);
-    part.uvs.push(snap(u), snap(v));
-  });
+  // called for every face of the house: a plain loop, nothing is unpacked
+  const [nx, ny, nz] = normal;
+  for (let index = 0; index < corners.length; index += 1) {
+    const corner = corners[index] as Vec3;
+    const uv = uvs[index] as [number, number];
+    part.positions.push(snap(corner[0]), snap(corner[1]), snap(corner[2]));
+    part.normals.push(nx, ny, nz);
+    part.uvs.push(snap(uv[0]), snap(uv[1]));
+  }
 }
 
 /** horizontal polygon of any shape */
@@ -639,16 +642,15 @@ export function boundsOf(parts: readonly Part[]): Bounds | null {
   const min: Vec3 = [Infinity, Infinity, Infinity];
   const max: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (const { positions } of parts) {
-    for (let at = 0; at < positions.length; at += 3) {
-      for (const axis of [0, 1, 2] as const) {
-        const value = positions[at + axis] as number;
-        if (value < min[axis]) {
-          min[axis] = value;
-        }
-        if (value > max[axis]) {
-          max[axis] = value;
-        }
+    for (let axis = 0 as 0 | 1 | 2; axis < 3; axis += 1) {
+      let [low, high] = [min[axis], max[axis]];
+      for (let at: number = axis; at < positions.length; at += 3) {
+        const value = positions[at] as number;
+        low = value < low ? value : low;
+        high = value > high ? value : high;
       }
+      min[axis] = low;
+      max[axis] = high;
     }
   }
   return Number.isFinite(min[0]) ? { min, max } : null;

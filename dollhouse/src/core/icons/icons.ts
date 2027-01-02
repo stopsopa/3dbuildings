@@ -4,15 +4,18 @@
  *
  * Measured from:
  *   - furniture and things in the garden: their place and direction
- *   - a wall of a room: the corner it starts at, x along the wall, z away from it
+ *   - a floor, or the garden as a whole: its zero, for a pin which belongs to nothing
+ *   - a wall of a room: the corner it starts at, x along the wall, z away from it. Only in older designs, a pin near a wall
+ *     is as free as any other now
  *   - a door or a window: its middle, turned as its wall
  *   - everything else: middle of the box around it, at its bottom
  * Tied to nothing generated: no triangle and no number of a part is stored.
  */
 import type { SceneDescription } from "../build.ts";
-import { directionOf } from "../geometry/plane.ts";
+import { directionOf, isInside } from "../geometry/plane.ts";
 import type { Part, Vec3 } from "../parts.ts";
 import { boundsOf, placing } from "../parts.ts";
+import { SITE } from "../site/place.ts";
 import { byId } from "../schema/canonical.ts";
 import type { Design, Icon } from "../schema/types.ts";
 
@@ -25,6 +28,8 @@ export type PlacedIcon = {
   at: Vec3;
   /** away from the surface it sits on */
   normal: Vec3;
+  /** of its camera: where it looks */
+  towards?: Vec3;
   /** goes up and away together with what it sits on */
   level: string;
   roof?: true;
@@ -65,7 +70,13 @@ function ownerOf(
       ? { frame: { at: [from.x, elevation, from.z], turnDeg: turnAlong(directionOf(from, to)) }, on }
       : null;
   }
-  const own = scene.parts.filter((part) => part.entityId === entityId);
+  const level = design.levels.find(({ id }) => id === entityId);
+  if (level || entityId === SITE) {
+    // a free pin: nothing takes it along
+    return { frame: { at: [0, level?.elevation ?? 0, 0], turnDeg: 0 }, on: { level: entityId } };
+  }
+  // its own camera is not a part of it
+  const own = scene.parts.filter((part) => part.entityId === entityId && part.kind !== "camera");
   const [first] = own;
   if (!first) {
     return null;
@@ -100,10 +111,15 @@ export function placeIcons(design: Design, scene: Standing): PlacedIcon[] {
     }
     const { x, y, z, normal } = icon.anchor;
     const { point, direction } = placing({ ...owner.frame, scale: ONE });
-    const isRoom = design.rooms.some(({ id }) => id === icon.anchor.entityId);
+    const room = design.rooms.find(({ id }) => id === icon.anchor.entityId);
+    const place = point([x, y, z]);
     // a wall has its room on the left
-    const indoors = owner.on.inside === true || (isRoom && (icon.anchor.edgeId === undefined || normal[2] < 0));
-    return [{ icon, at: point([x, y, z]), normal: direction(normal), ...owner.on, indoors }];
+    const inRoom =
+      room &&
+      (icon.anchor.edgeId === undefined ? isInside({ x: place[0], z: place[2] }, room.footprint) : normal[2] < 0);
+    const indoors = owner.on.inside === true || inRoom === true;
+    const looks = icon.camera ? { towards: direction(icon.camera.towards) } : {};
+    return [{ icon, at: place, normal: direction(normal), ...looks, ...owner.on, indoors }];
   });
 }
 
@@ -124,8 +140,17 @@ export function anchorTo(
   return { ...owner, x, y, z, normal: direction(normal) };
 }
 
+/** a direction in the world, measured from this thing */
+export const directionTo = (
+  design: Design,
+  scene: Standing,
+  owner: Pick<Anchor, "entityId" | "edgeId">,
+  direction: Vec3,
+): Vec3 | null => anchorTo(design, scene, owner, [0, 0, 0], direction)?.normal ?? null;
+
 /** things an icon may sit on */
 export function holdersOf({
+  levels,
   rooms,
   openings,
   furniture,
@@ -139,6 +164,8 @@ export function holdersOf({
 }: Design): Set<string> {
   return new Set(
     [
+      ...levels,
+      { id: SITE },
       ...[...rooms, ...openings, ...furniture, ...stairs, ...railings, ...roofs, ...chimneys, ...porches],
       ...[...conservatories, ...site.ground, ...site.fences, ...site.props],
     ].map(({ id }) => id),

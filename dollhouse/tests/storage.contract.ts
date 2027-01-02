@@ -65,6 +65,22 @@ export function storageContract(
       assert.strictEqual(await storage.readAsset("house", "b.png"), null);
     });
 
+    check("library: optional, files for all projects, never listed as a project", async (storage) => {
+      if (!storage.listLibrary || !storage.readLibrary || !storage.writeLibrary) {
+        return;
+      }
+      assert.deepStrictEqual(await storage.listLibrary(), []);
+      assert.strictEqual(await storage.readLibrary("icons/a.svg"), null);
+      const data = Uint8Array.from([1, 2, 3]);
+      await storage.writeLibrary("icons/a.svg", data, "image/svg+xml");
+      assert.deepStrictEqual(await storage.listLibrary(), [
+        { path: "icons/a.svg", size: 3, contentType: "image/svg+xml" },
+      ]);
+      assert.deepStrictEqual([...((await storage.readLibrary("icons/a.svg"))?.data ?? [])], [...data]);
+      assert.deepStrictEqual(await storage.listKeys(), []);
+      await assert.rejects(async () => storage.readLibrary?.("../house/design.json"), StorageError);
+    });
+
     check("keys and paths which try to leave the project are refused", async (storage) => {
       await storage.createProject("house");
       for (const key of ["..", "../house", "House", "a/b", ""]) {

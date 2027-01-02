@@ -9,6 +9,8 @@
  */
 import { inspectBuilding } from "./geometry/inspect.ts";
 import type { PlacedFurniture } from "./interior/furnish.ts";
+import type { PlacedCamera } from "./icons/cameras.ts";
+import { buildCameras } from "./icons/cameras.ts";
 import { placeIcons } from "./icons/icons.ts";
 import type { PlacedIcon } from "./icons/icons.ts";
 import { buildFurniture } from "./interior/furnish.ts";
@@ -28,7 +30,9 @@ import type { PlacedSite } from "./site/place.ts";
 import type { PlannedWall } from "./geometry/walls.ts";
 import { roomHeight } from "./geometry/walls.ts";
 import type { Bounds, Part } from "./parts.ts";
-import { boundsOf } from "./parts.ts";
+import { boundsOf, emptyShape } from "./parts.ts";
+import type { Skin } from "../plugins/registry.ts";
+import { withSkin } from "../plugins/registry.ts";
 import type { Design, Finding, Level } from "./schema/types.ts";
 import { parseDesign } from "./schema/validate.ts";
 
@@ -58,6 +62,8 @@ export type SceneDescription = {
   declared: Pick<Design, "icons" | "events">;
   /** those whose thing was built */
   icons: PlacedIcon[];
+  /** of icons which have one */
+  cameras: PlacedCamera[];
 } & Roofs;
 
 export class InvalidDesignError extends Error {
@@ -80,7 +86,22 @@ function order(a: PlannedWall, b: PlannedWall): number {
   return a.from.x - b.from.x || a.from.z - b.from.z;
 }
 
-export function buildScene(input: unknown): SceneDescription {
+const boxes = new WeakMap<Part, Bounds | null>();
+function boxOf(part: Part): Bounds | null {
+  let box = boxes.get(part);
+  if (box === undefined) {
+    box = boundsOf([part]);
+    boxes.set(part, box);
+  }
+  return box;
+}
+
+/** skin: shapes of a theme in place of the usual ones, see plugins/registry.ts */
+export function buildScene(input: unknown, skin: Skin | null = null): SceneDescription {
+  return withSkin(skin, () => build(input));
+}
+
+function build(input: unknown): SceneDescription {
   const parsed = parseDesign(input);
   if (!parsed.ok) {
     throw new InvalidDesignError(parsed.findings);
@@ -154,13 +175,24 @@ export function buildScene(input: unknown): SceneDescription {
   ]);
   const marked = markGhosts(design, house, new Map(dressed.map(({ wall, label }) => [label, wall])));
   const parts = [...marked, ...furniture.flatMap(buildFurniture), ...buildSite(site)];
-  const allBounds = boundsOf(parts);
+  // every part is measured once, things which stay from the last build not even that
+  const around = (some: readonly Part[]): Bounds | null => {
+    const corners = some.flatMap((part) => {
+      const box = boxOf(part);
+      return box ? [...box.min, ...box.max] : [];
+    });
+    return boundsOf([{ ...emptyShape(), positions: corners, entityId: "", kind: "", level: "", label: "" }]);
+  };
+  const allBounds = around(parts);
   const siteBounds = parts.some(({ fades }) => fades)
-    ? (boundsOf(parts.filter(({ fades }) => !fades)) ?? allBounds)
+    ? (around(parts.filter(({ fades }) => !fades)) ?? allBounds)
     : allBounds;
+  const icons = placeIcons(design, { parts, walls, openings: inPlace, furniture, site });
+  // they count nowhere in the measures of the house
+  const { cameras, parts: cameraParts } = buildCameras(icons);
   return {
-    parts,
-    bounds: boundsOf(parts.filter(({ ghost, level }) => !ghost && level !== SITE)) ?? siteBounds,
+    parts: [...parts, ...cameraParts],
+    bounds: around(parts.filter(({ ghost, level }) => !ghost && level !== SITE)) ?? siteBounds,
     siteBounds,
     allBounds,
     site,
@@ -183,6 +215,7 @@ export function buildScene(input: unknown): SceneDescription {
     roofs,
     annexes,
     declared: { icons: design.icons, events: design.events },
-    icons: placeIcons(design, { parts, walls, openings: inPlace, furniture, site }),
+    icons,
+    cameras,
   };
 }

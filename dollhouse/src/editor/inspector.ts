@@ -47,7 +47,9 @@ import { gutterSides, isPlacedByHand, movePipe, movePipeTo, pipesOf, resetPipes 
 import type { Selection } from "./model/selection.ts";
 import { createSwatches } from "./swatches.ts";
 import { eventList, iconForm } from "./icon-form.ts";
-import { updateIcon } from "./model/icon-commands.ts";
+import { cameraAim, iconHeight, setCamera, setIconHeight, turnCamera, updateCamera } from "./model/icon-commands.ts";
+import type { SceneDescription } from "../core/build.ts";
+import { REACH, STEEPEST } from "../core/icons/cameras.ts";
 import { colorField, floorForm, pictureButton, wallFinishForm } from "./finishes.ts";
 import { ceilingOf, floorFinishOf, USUAL_FLOOR, wallFinishOf } from "../core/interior/patterns.ts";
 import { PASTEL } from "../core/interior/palette.ts";
@@ -71,6 +73,8 @@ type Filler = (inspected: Inspected) => void;
 
 /** more choices than this go into a dropdown */
 const MOST_RADIOS = 5;
+/** tenths of a degree are enough to read */
+const rounded = (value: number | undefined) => (value === undefined ? undefined : Math.round(value * 10) / 10);
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const WALL_KIND_LABELS: Record<WallKind, string> = { full: "Full wall", low: "Low wall", none: "No wall (open)" };
@@ -81,17 +85,25 @@ export function createInspector(
     addPipe: (side: Side) => void;
     apply: (design: Design, merge: string) => void;
     current: () => Design;
+    /** the house as it is built now */
+    scene: () => SceneDescription;
     split: () => void;
     addPoint: () => void;
     removePoint: () => void;
     /** puts a picture into the project. null = it did not work, the user was told */
-    upload: (folder: "wallpapers" | "pictures" | "icons", file: File) => Promise<string | null>;
+    upload: (folder: "wallpapers" | "pictures", file: File) => Promise<string | null>;
     /** where an uploaded picture is */
     addressOf: (key: string) => string | null;
     chimneyAbove: (furnitureId: string) => void;
     chooseIcon: (iconId: string) => void;
     /** keys of icons which are in the project, used or not */
     uploadedIcons: () => string[];
+    /** who has an icon of this name already, null = it is free */
+    iconOwner: (name: string) => string | null;
+    /** an icon of the library is going to be used: this project gets a copy. false = it did not work */
+    takeIcon: (key: string) => Promise<boolean>;
+    /** new one, for all projects. null = it did not work, the user was told */
+    addIcon: (path: string, file: Blob) => Promise<string | null>;
   },
 ) {
   const element = h("div", { class: "dh-inspector", "data-testid": "inspector" });
@@ -201,28 +213,81 @@ export function createInspector(
 
   function iconFields(iconId: string): HTMLElement[] {
     const { elements, show } = iconForm(ui, iconId, actions, {
-      ...pictures,
-      upload: (file) => actions.upload("icons", file),
+      addressOf: pictures.addressOf,
       uploaded: actions.uploadedIcons,
+      ownerOf: actions.iconOwner,
+      take: actions.takeIcon,
+      add: actions.addIcon,
     });
     fillers.push(({ design }) => show(design));
-    const anchorOf = (design: Design) => design.icons.find(({ id }) => id === iconId)?.anchor;
     return [
       h("h2", {}, "Icon"),
       ...elements,
       numberField({
         testId: "icon-height",
-        label: "Height on its thing (m)",
+        label: "Height (m)",
         min: -100,
         max: 100,
         step: 0.05,
-        read: ({ design }) => anchorOf(design)?.y,
-        write(design, value) {
-          const anchor = anchorOf(design);
-          return anchor ? updateIcon(design, iconId, { anchor: { ...anchor, y: value as number } }) : design;
-        },
+        read: ({ design }) => iconHeight(design, actions.scene(), iconId),
+        write: (design, value) => setIconHeight(design, actions.scene(), iconId, value as number),
       }),
+      ...cameraFields(iconId),
     ];
+  }
+
+  /** optional, and everything about it is shown only when it is there */
+  function cameraFields(iconId: string): HTMLElement[] {
+    const has = ui.toggle("icon-camera", "Camera", "checkbox");
+    has.input.addEventListener("input", () =>
+      actions.apply(setCamera(actions.current(), actions.scene(), iconId, has.input.checked), "icon-camera"),
+    );
+    const cameraOf = (design: Design) => design.icons.find(({ id }) => id === iconId)?.camera;
+    const aimed = (design: Design) => cameraAim(design, actions.scene(), iconId);
+    const fields = h(
+      "div",
+      {},
+      numberField({
+        testId: "icon-camera-heading",
+        label: "Direction (°)",
+        min: 0,
+        max: 360,
+        step: 1,
+        read: ({ design }) => rounded(aimed(design)?.headingDeg),
+        write: (design, value) => turnCamera(design, actions.scene(), iconId, { headingDeg: value as number }),
+      }),
+      numberField({
+        testId: "icon-camera-tilt",
+        label: "Up or down (°)",
+        min: -STEEPEST,
+        max: STEEPEST,
+        step: 1,
+        read: ({ design }) => rounded(aimed(design)?.tiltDeg),
+        write: (design, value) => turnCamera(design, actions.scene(), iconId, { tiltDeg: value as number }),
+      }),
+      numberField({
+        testId: "icon-camera-angle",
+        label: "How wide it sees (°)",
+        min: 10,
+        max: 150,
+        step: 1,
+        read: ({ design }) => cameraOf(design)?.angleDeg,
+        write: (design, value) => updateCamera(design, iconId, { angleDeg: value as number }),
+      }),
+      numberField({
+        testId: "icon-camera-reach",
+        label: "How far it sees (m)",
+        ...REACH,
+        step: 0.1,
+        read: ({ design }) => cameraOf(design)?.reach,
+        write: (design, value) => updateCamera(design, iconId, { reach: value as number }),
+      }),
+    );
+    fillers.push(({ design }) => {
+      has.input.checked = cameraOf(design) !== undefined;
+      fields.hidden = !has.input.checked;
+    });
+    return [has.element, fields];
   }
 
   const north = () =>
@@ -1229,8 +1294,8 @@ export function createInspector(
     show(inspected: Inspected): void {
       const { selection } = inspected;
       walls = inspected.walls;
-      // which corner is held changes nothing here
-      const { grip: _held, ...shape } = (selection ?? {}) as Extract<Selection, { kind: "roof" }>;
+      // which corner, or the beam of a camera, is held changes nothing here
+      const { grip: _held, aim: _aimed, ...shape } = (selection ?? {}) as { grip?: unknown; aim?: unknown };
       const next = selection
         ? JSON.stringify(shape)
         : inspected.layer === "garden"

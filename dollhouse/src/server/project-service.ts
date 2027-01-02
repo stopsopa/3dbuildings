@@ -33,7 +33,7 @@ import * as v from "valibot";
 
 import { checkAsset } from "./asset-check.ts";
 import { contentRevision } from "./fs-storage.ts";
-import type { DollhouseStorage, StoredDocument } from "./storage.ts";
+import type { AssetInfo, DollhouseStorage, StoredDocument } from "./storage.ts";
 import { NoProjectError, StorageError } from "./storage.ts";
 import type { ArchiveFile } from "./tar.ts";
 import { packArchive, unpackArchive } from "./tar.ts";
@@ -216,6 +216,39 @@ export function createProjectService(storage: DollhouseStorage, now: () => Date 
     });
   }
 
+  /** the lock is held by who calls it */
+  async function putAsset(key: string, path: string, upload: Uint8Array) {
+    const manifest = await readManifest(key);
+    const { data, contentType } = checkAsset(path, upload);
+    const hash = contentRevision(data);
+    const assetKey = assetKeyOf(path);
+    const known = manifest.assets[assetKey];
+    // the picture of the project is made again after every change of its presentation
+    const isPreview = assetKey === PREVIEW_ASSET && contentType === "image/png";
+    if (known && known.hash !== hash && !isPreview) {
+      throw new StorageError(409, "asset-exists", `"${path}" exists with other content, use another name`);
+    }
+    const entry = { type: contentType, size: data.length, hash, file: path };
+    if (known?.hash !== hash) {
+      await storage.writeAsset(key, path, data, contentType);
+      await writeManifest(key, { ...manifest, assets: { ...manifest.assets, [assetKey]: entry } });
+    }
+    return { key: assetKey, ...entry };
+  }
+
+  /** the library is an optional capability of a storage */
+  function library() {
+    const { listLibrary, readLibrary, writeLibrary } = storage;
+    if (!listLibrary || !readLibrary || !writeLibrary) {
+      throw new StorageError(501, "no-library", "this storage has no library");
+    }
+    return {
+      listLibrary: listLibrary.bind(storage),
+      readLibrary: readLibrary.bind(storage),
+      writeLibrary: writeLibrary.bind(storage),
+    };
+  }
+
   return {
     storage,
     readManifest,
@@ -313,25 +346,39 @@ export function createProjectService(storage: DollhouseStorage, now: () => Date 
       }),
 
     /** uploaded file: checked, cleaned, entered in the catalog. A file is never silently replaced by another one */
-    saveAsset: (key: string, path: string, upload: Uint8Array) =>
+    saveAsset: (key: string, path: string, upload: Uint8Array) => locked(key, () => putAsset(key, path, upload)),
+
+    /** file for all projects, the same checks */
+    async saveLibrary(path: string, upload: Uint8Array): Promise<AssetInfo> {
+      const { listLibrary, writeLibrary, readLibrary } = library();
+      const { data, contentType } = checkAsset(path, upload);
+      const known = await readLibrary(path);
+      // "logo.svg" and "logo.png" would be the same name
+      const same = (await listLibrary()).find((file) => assetKeyOf(file.path) === assetKeyOf(path));
+      if (known ? contentRevision(known.data) !== contentRevision(data) : same !== undefined) {
+        throw new StorageError(
+          409,
+          "asset-exists",
+          `"${path}" exists in the library with other content, use another name`,
+        );
+      }
+      if (!known) {
+        await writeLibrary(path, data, contentType);
+      }
+      return { path, size: data.length, contentType };
+    },
+
+    /** copy of a file of the library in a project, which is complete on its own by that */
+    useLibrary: (key: string, path: string) =>
       locked(key, async () => {
-        const manifest = await readManifest(key);
-        const { data, contentType } = checkAsset(path, upload);
-        const hash = contentRevision(data);
-        const assetKey = assetKeyOf(path);
-        const known = manifest.assets[assetKey];
-        // the picture of the project is made again after every change of its presentation
-        const isPreview = assetKey === PREVIEW_ASSET && contentType === "image/png";
-        if (known && known.hash !== hash && !isPreview) {
-          throw new StorageError(409, "asset-exists", `"${path}" exists with other content, use another name`);
+        const file = await library().readLibrary(path);
+        if (!file) {
+          throw new StorageError(404, "no-asset", `"${path}" is not in the library`);
         }
-        const entry = { type: contentType, size: data.length, hash, file: path };
-        if (known?.hash !== hash) {
-          await storage.writeAsset(key, path, data, contentType);
-          await writeManifest(key, { ...manifest, assets: { ...manifest.assets, [assetKey]: entry } });
-        }
-        return { key: assetKey, ...entry };
+        return putAsset(key, path, file.data);
       }),
+
+    library,
 
     /** one which the house uses stays: wallpaper, floor, picture, icon */
     deleteAsset: (key: string, path: string) =>

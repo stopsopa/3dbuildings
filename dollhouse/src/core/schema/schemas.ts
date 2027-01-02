@@ -4,6 +4,7 @@
  */
 import * as v from "valibot";
 
+import { SHADINGS } from "../../theme-api/theme.ts";
 import { FLOOR_TYPES, WALL_PATTERNS } from "../interior/names.ts";
 
 export const DESIGN_VERSION = 7;
@@ -384,6 +385,17 @@ export const designSchema = v.strictObject({
       label: v.pipe(v.string(), v.minLength(1, "an icon needs a label"), v.maxLength(100)),
       /** sent when it is clicked, one of events. Missing = only the label is shown */
       event: v.optional(eventName),
+      /** a small camera beside it, with a beam where it looks. towards: measured as the anchor is. reach: metres */
+      camera: v.optional(
+        v.strictObject({
+          towards: v.pipe(
+            v.strictTuple([direction, direction, direction]),
+            v.check((way) => Math.hypot(...way) > 0.5, "a camera has to look somewhere"),
+          ),
+          angleDeg: v.pipe(finite, v.minValue(10), v.maxValue(150)),
+          reach: v.pipe(finite, v.minValue(0.5), v.maxValue(50)),
+        }),
+      ),
     }),
   ),
   /** all names icons can send. One may wait here for its icon */
@@ -465,7 +477,13 @@ const layerEntries = {
       autoRotate: turning,
     }),
   ),
-  theme: v.optional(v.strictObject({ id: v.optional(id) })),
+  theme: v.optional(
+    v.strictObject({
+      id: v.optional(id),
+      /** theme = as it was made. The others draw any theme in another way */
+      drawing: v.optional(v.picklist(["theme", ...SHADINGS])),
+    }),
+  ),
   lighting: v.optional(
     v.strictObject({
       sun: v.optional(
@@ -485,8 +503,8 @@ const layerEntries = {
       ),
       ambient: v.optional(v.strictObject({ intensity: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(5))) })),
       shadows: v.optional(v.strictObject({ enabled: v.optional(v.boolean()), ...given("softness") })),
-      /** none = the page is seen behind the house */
-      sky: v.optional(v.union([v.picklist(["none", "auto"]), hex])),
+      /** none = the page is seen behind the house, theme = what the theme has there */
+      sky: v.optional(v.union([v.picklist(["none", "auto", "theme"]), hex])),
       ...given("exposure", "nightGlow"),
     }),
   ),

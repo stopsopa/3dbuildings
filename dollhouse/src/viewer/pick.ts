@@ -2,6 +2,7 @@
  * What is under the pointer in the picture: a ray from the eye through it, and the first part it meets. Pure, works on
  * the parts of the build, so it needs no help of the render backend.
  */
+import { CAMERA } from "../core/icons/cameras.ts";
 import type { Bounds, Part, Vec3 } from "../core/parts.ts";
 import { boundsOf } from "../core/parts.ts";
 import type { Point } from "../core/schema/types.ts";
@@ -117,7 +118,8 @@ export function pickPart(
 ): Hit | null {
   let best: { part: Part; far: number; normal: Vec3 } | null = null;
   for (const part of parts) {
-    const bounds = part.ghost || lifts.get(keyOfPart(part)) === null ? null : boxOf(part);
+    // a camera of an icon is moved by its icon, see pickCamera
+    const bounds = part.kind === CAMERA || part.ghost || lifts.get(keyOfPart(part)) === null ? null : boxOf(part);
     if (!bounds) {
       continue;
     }
@@ -142,6 +144,14 @@ export function pickPart(
   );
 }
 
+/** the camera of this icon, or its beam, is under the pointer */
+export function isOnCamera(parts: readonly Part[], ray: Ray, iconId: string): boolean {
+  return parts.some((part) => {
+    const bounds = part.kind === CAMERA && part.label.split("/")[1] === iconId ? boxOf(part) : null;
+    return bounds !== null && meets(ray, bounds) && nearestIn(part, ray).far < Infinity;
+  });
+}
+
 /** slots one can see through */
 const CLEAR = /^glass/;
 /** a door which is open by at least this share does not hide what is behind it */
@@ -160,7 +170,12 @@ export function isBlocked(
   return parts.some((part) => {
     // what flies, or is off, hides nothing
     const lift = lifts.get(keyOfPart(part));
-    if (part.ghost || (lift !== undefined && lift !== 0) || (swings.get(part.swing?.key ?? "") ?? 0) > OPEN) {
+    if (
+      part.kind === CAMERA ||
+      part.ghost ||
+      (lift !== undefined && lift !== 0) ||
+      (swings.get(part.swing?.key ?? "") ?? 0) > OPEN
+    ) {
       return false;
     }
     const bounds = boxOf(part);

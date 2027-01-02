@@ -90,6 +90,7 @@ export function tickChange(action: string, design: Design): string[] {
     ...(design.icons.some(({ picture }) => picture === "info") ? ["icon"] : []),
     ...(design.icons.some(({ picture }) => picture.includes(".") || !EXAMPLE_ICONS.includes(picture)) ? ["look"] : []),
     ...(design.icons.some(({ event }) => event === "hello.world") ? ["event"] : []),
+    ...(design.icons.some(({ camera }) => camera !== undefined) ? ["camera"] : []),
     ...(action === "move" && design.icons.length > 0 ? ["carry"] : []),
     ...(problems.length > 0 ? ["problem"] : []),
   ];

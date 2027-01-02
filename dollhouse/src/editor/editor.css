@@ -236,6 +236,31 @@
     }
   }
 
+  .dh-saved-as {
+    display: block;
+    margin: -10px 0 14px;
+  }
+
+  .dh-icon-source {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .dh-icon-preview {
+    display: grid;
+    place-items: center;
+    width: 72px;
+    height: 72px;
+    border: 1px dashed #bdc1c6;
+    border-radius: 8px;
+
+    img {
+      max-width: 56px;
+      max-height: 56px;
+    }
+  }
+
   .dh-events {
     margin: 0 0 16px;
     padding: 0;
@@ -555,6 +580,23 @@
       stroke: #3c4043;
       stroke-width: 1.5;
       pointer-events: none;
+    }
+
+    .dh-beam {
+      fill: var(--gcp-css-primary);
+      stroke: var(--gcp-css-primary);
+      fill-opacity: 0.18;
+      stroke-opacity: 0.6;
+      stroke-width: 1;
+      vector-effect: non-scaling-stroke;
+      pointer-events: none;
+    }
+
+    .dh-aim {
+      stroke: #202124;
+      stroke-width: 1.5;
+      stroke-dasharray: 4 3;
+      vector-effect: non-scaling-stroke;
     }
 
     .dh-icon-mark {

@@ -1,6 +1,7 @@
 /*
  * Types of the stored documents. Design version 6: rooms, walls with openings, stairs, railings, roofs, porches, garden, furniture.
  */
+import type { Shading } from "../../theme-api/theme.ts";
 import type * as v from "valibot";
 
 import type { configSchema, designSchema } from "./schemas.ts";
@@ -66,7 +67,7 @@ export type ResolvedConfig = {
   motion: {
     autoRotate: Turning;
   };
-  theme: { id: string };
+  theme: { id: string; drawing: "theme" | Shading };
   lighting: {
     sun: {
       azimuthDeg: number;

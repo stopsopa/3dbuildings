@@ -191,6 +191,8 @@ export function withModels(parts: readonly Part[], models: Models): Part[] {
           { key: model.file, shape: painted(still), places: [model.place] },
         ]),
         model,
+        // it stays what it is: a tree can be bent, whatever its shape
+        ...(part.play ? { play: part.play } : {}),
       },
       ...leaves.map(({ shape, at, axis, degrees }, index): Part => {
         const key = `${label}/door-${index + 1}`;

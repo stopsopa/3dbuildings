@@ -2,6 +2,7 @@
  * Repair of designs which come from elsewhere: older versions, files edited by hand, other programs.
  * Nothing moves in the world. Every change is named, so it can be shown before anything is saved.
  */
+import { SITE } from "./site/place.ts";
 import type { IdGenerator } from "./ids.ts";
 import { signedOutline } from "./geometry/plane.ts";
 import { migrateDesign } from "./schema/migrate.ts";
@@ -195,8 +196,8 @@ export function repairDesign(
     design["furniture"] = housed;
     changes.push(`${furniture.length - housed.length} pieces of furniture in rooms which do not exist were dropped`);
   }
-  const things = new Set(
-    holders.filter(([, prefix]) => !["level", "v", "icon"].includes(prefix)).map(([{ id }]) => id),
+  const things = new Set(holders.filter(([, prefix]) => !["v", "icon"].includes(prefix)).map(([{ id }]) => id)).add(
+    SITE,
   );
   const icons = listOf(design["icons"]);
   const anchored = icons.filter(({ anchor }) => {

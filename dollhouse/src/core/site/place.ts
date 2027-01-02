@@ -29,6 +29,9 @@ import { finding } from "../schema/codes.ts";
 import type { Design, Fence, Finding, Ground, Point, Prop, Room } from "../schema/types.ts";
 import { GRID, MIN_AREA, MIN_EDGE } from "../tolerances.ts";
 
+/** "level" of everything in the garden: it is never taken off */
+export const SITE = "site";
+
 /** ground lies this high, so it covers the bottom of walls and has an edge where it ends */
 export const GROUND_TOP = 0.03;
 

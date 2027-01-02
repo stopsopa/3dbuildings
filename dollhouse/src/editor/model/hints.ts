@@ -81,7 +81,11 @@ function selected(kind: Selection["kind"]): Hint[] {
       ];
     case "icon":
       return [
-        { press: "Drag", text: "over the house or the plan: it sits down on what is under it" },
+        { press: "Drag", text: "anywhere. On the plan it keeps its height and clicks to walls" },
+        {
+          press: "Drag the beam of its camera",
+          text: "it looks where you point, the dot on the plan also sets how far",
+        },
         common[1] as Hint,
         remove,
         leave,
@@ -194,7 +198,7 @@ export function hintsFor(
     case "prop":
       return [{ press: "Click", text: "where it stands" }, { button: "selected-turn", text: "turn" }, LEAVE];
     case "icon":
-      return [{ press: "Click", text: "on anything in the picture of the house or on the plan" }, LEAVE];
+      return [{ press: "Click", text: "anywhere in the picture of the house or on the plan" }, LEAVE];
     case "stairs":
       return [{ press: "Click", text: "where they stand" }, { button: "selected-turn", text: "turn" }, LEAVE];
     default:

@@ -34,7 +34,8 @@ export type Selection =
   | { kind: "fence"; roomId: null; fenceId: string; grip?: Grip }
   | { kind: "prop"; roomId: null; propId: string }
   /** on any of the plans */
-  | { kind: "icon"; roomId: null; iconId: string };
+  /** aim: where its camera looks is held */
+  | { kind: "icon"; roomId: null; iconId: string; aim?: true };
 
 export function endsOf(room: Room, edgeId: string): [Point, Point] | null {
   const index = room.footprint.findIndex(({ id }) => id === edgeId);

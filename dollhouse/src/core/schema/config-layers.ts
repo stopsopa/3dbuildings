@@ -1,7 +1,7 @@
 /*
  * Config layers: every value of config.json may come from several places, later wins, merged per field.
- * Order: built-in defaults -> settings.defaults -> project config.json -> mount-time overrides.
- * Settings for narrow containers come between the last two, see breakpoints.ts. The layer of a theme joins with stage 9.
+ * Order: built-in defaults -> theme -> settings.defaults -> project config.json -> mount-time overrides.
+ * Settings for narrow containers come between the last two, see breakpoints.ts. What a theme recommends comes right after the defaults.
  */
 import type { Config, ConfigLayer, ResolvedConfig } from "./types.ts";
 
@@ -13,7 +13,7 @@ export const DEFAULT_CONFIG: ResolvedConfig = {
   openings: { click: true },
   things: { play: true },
   motion: { autoRotate: { enabled: false, delaySec: 5, speedDegPerSec: 6, direction: "ccw" } },
-  theme: { id: "generic" },
+  theme: { id: "generic", drawing: "theme" },
   lighting: {
     sun: {
       azimuthDeg: 200,

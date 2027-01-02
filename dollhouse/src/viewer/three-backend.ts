@@ -6,7 +6,7 @@
  * - a surface has its plain colour until its textures arrive, a missing texture leaves it so
  * - glass and metal reflect a small sky calculated from the sun, nothing is downloaded for it
  */
-import type { Material, Texture, WebGLRenderTarget } from "three";
+import type { Material, WebGLRenderTarget } from "three";
 import {
   ACESFilmicToneMapping,
   BoxGeometry,
@@ -20,6 +20,7 @@ import {
   EquirectangularReflectionMapping,
   FloatType,
   FrontSide,
+  GreaterDepth,
   IcosahedronGeometry,
   InstancedMesh,
   LinearFilter,
@@ -39,6 +40,7 @@ import {
   ReplaceStencilOp,
   Scene,
   SRGBColorSpace,
+  Texture,
   TextureLoader,
   Vector2,
   Vector3,
@@ -46,19 +48,22 @@ import {
 } from "three";
 
 import type { Bounds, Part, Place, Vec3 } from "../core/parts.ts";
+import type { MeshStandardMaterialParameters } from "three";
 import { boundsOf } from "../core/parts.ts";
 import type { SlotName } from "../theme-api/slots.ts";
 import { SLOTS } from "../theme-api/slots.ts";
+import { CAMERA } from "../core/icons/cameras.ts";
 import { splitCopies } from "./dress/copies.ts";
 import { GHOST_ORDER, ghostMesh } from "./dress/ghost.ts";
 import { GLASS_ORDER, groupGlass, withShine } from "./dress/glass.ts";
-import type { SurfaceLook } from "./dress/look.ts";
-import { plainLook } from "./dress/look.ts";
+import type { Style, SurfaceLook } from "./dress/look.ts";
+import { PLAIN_STYLE, plainLook, styled } from "./dress/look.ts";
 import { MOST_LEAVES } from "./leaves.ts";
 import { paintLook, parseLook } from "../core/interior/patterns.ts";
 import { keyOfPart } from "./peel.ts";
 import { bentPoint } from "./play.ts";
 import type { Camera } from "./camera.ts";
+import { mixColors } from "./sun.ts";
 import type { BackendEvents, DrawnToy, Lighting, RenderBackend } from "./render-backend.ts";
 import { UnsupportedBrowserError } from "./render-backend.ts";
 import type { Brick } from "./slam.ts";
@@ -83,6 +88,10 @@ const FLAT: ReadonlySet<SlotName> = new Set([
 /** before the neighbour, who may stand behind it */
 const FADING_ORDER = GHOST_ORDER - 0.7;
 const SMOKE_ORDER = GLASS_ORDER + 0.5;
+/** how clear a beam is where the house is in front of it */
+const BEHIND = 0.7;
+/** seen through windows too */
+const BEAM_ORDER = GLASS_ORDER + 0.3;
 
 type Drawn = Mesh | LineSegments;
 
@@ -204,6 +213,8 @@ function paintSky([sunX, sunY, sunZ]: Lighting["sun"], colors: Lighting["sky"], 
   return texture;
 }
 
+/** degrees: flatter than this two faces belong together */
+const EDGE_DEG = 25;
 /** painting what is mirrored takes time: a sun which moves does it only now and then */
 const SKY_STEP = 0.1;
 function skyIsOther(before: Lighting | null, { sun, sky, sunIntensity }: Lighting): boolean {
@@ -247,6 +258,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
   let parts: readonly Part[] = [];
   let house: Bounds | null = null;
   let look = plainLook();
+  let style: Style = PLAIN_STYLE;
   let lighting: Lighting | null = null;
   let meshes: Drawn[] = [];
   const levelOf = new WeakMap<Drawn, string>();
@@ -273,7 +285,16 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     if (known) {
       return known;
     }
-    const loading = loader.loadAsync(url).then(
+    const file = events.fileOf?.(url) ?? null;
+    const arriving = file
+      ? createImageBitmap(file, { imageOrientation: "flipY" }).then((bitmap) => {
+          const texture = new Texture(bitmap);
+          texture.flipY = false;
+          texture.needsUpdate = true;
+          return texture;
+        })
+      : loader.loadAsync(url);
+    const loading = arriving.then(
       (texture) => {
         texture.wrapS = RepeatWrapping;
         texture.wrapT = RepeatWrapping;
@@ -365,12 +386,41 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     );
   }
 
+  /** colour chosen by the user, as this style takes it. undefined = the one of the surface */
+  function paintOf(slot: SlotName, color: string | undefined): string | undefined {
+    if (style.paper) {
+      return undefined;
+    }
+    // rooms have one style in every theme
+    if (color === undefined || style.userColors === "keep" || FLAT.has(slot) || slot.startsWith("interior.")) {
+      return color;
+    }
+    return style.userColors === "ignore" ? undefined : mixColors(color, look[slot].color, 0.5);
+  }
+
+  /** what is the same for every solid surface of a style */
+  const drawn = (color: string): MeshStandardMaterialParameters =>
+    style.shading === "lines"
+      ? // no light and no shade: only what is between the lines
+        {
+          color: "#000000",
+          emissive: color,
+          envMapIntensity: 0,
+          toneMapped: false,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1,
+        }
+      : { color, flatShading: style.shading === "flat" };
+
   function materialOf(
     slot: SlotName,
-    color: string | undefined,
+    chosen: string | undefined,
     fading = false,
-    pattern: string | undefined = undefined,
+    wanted: string | undefined = undefined,
   ): MeshStandardMaterial {
+    const pattern = style.shading === "pbr" ? wanted : undefined;
+    const color = paintOf(slot, chosen);
     const key = `${slot} ${color ?? ""}${fading ? " fading" : ""}${pattern ? ` ${pattern}` : ""}`;
     const known = materials.get(key);
     if (known) {
@@ -387,7 +437,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     // colour of a textured surface means nothing before its texture is there
     const first = surface.texture && !color ? SLOTS[slot] : final;
     const material = new MeshStandardMaterial({
-      color: first,
+      ...drawn(first),
       roughness: surface.roughness,
       metalness: surface.metalness,
       ...(fading ? { transparent: true, vertexColors: true } : {}),
@@ -404,6 +454,12 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     }
     const { mode, reflectivity, tint, opacity, glint } = (lighting as Lighting).glass;
     const solid = mode === "opaque";
+    if (style.shading === "lines") {
+      // only its edges are drawn
+      const clear = new MeshStandardMaterial({ transparent: true, opacity: 0, depthWrite: false });
+      materials.set("glass", clear);
+      return clear;
+    }
     const material = new MeshStandardMaterial({
       color: tint,
       roughness: sharpness(look.glass.roughness, glint),
@@ -427,6 +483,22 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     materials.set("glass", material);
     return material;
   }
+
+  /** what a camera sees: light in the air, the same in every style and at every hour */
+  const beamMaterial = (color = "#ffffff", behind = false) =>
+    kept(
+      `beam ${color}${behind ? " behind" : ""}`,
+      () =>
+        new MeshBasicMaterial({
+          color,
+          vertexColors: true,
+          transparent: true,
+          depthWrite: false,
+          side: DoubleSide,
+          toneMapped: false,
+          ...(behind ? { depthFunc: GreaterDepth, opacity: BEHIND } : {}),
+        }),
+    );
 
   function clearMeshes(gone: readonly Drawn[] = meshes): void {
     for (const mesh of gone) {
@@ -482,7 +554,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       places.forEach(({ place, colors }, at) => {
         mesh.setMatrixAt(at, matrixOf(place));
         if (painted) {
-          mesh.setColorAt(at, new Color(colors[index] ?? look[group.slot].color));
+          mesh.setColorAt(at, new Color(paintOf(group.slot, colors[index]) ?? look[group.slot].color));
         }
       });
       mesh.castShadow = true;
@@ -663,18 +735,34 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
   const keyOf = (part: Part) => keyOfPart(part);
   const isOpen = ({ swing }: Part) => swing !== undefined && swings.has(swing.key);
 
+  /** lines where two faces meet at an angle, and around what is open */
+  function addEdges(level: string, geometry: BufferGeometry): void {
+    const { edges } = style;
+    if (edges !== null) {
+      const ink = () => new LineBasicMaterial({ color: edges, toneMapped: false });
+      addMesh(level, new LineSegments(new EdgesGeometry(geometry, EDGE_DEG), kept("ink", ink)));
+    }
+  }
+
   /** everything of the parts by surface, glass by the side it looks to */
   function addSurfaces(level: string, all: readonly Part[]): void {
     const own = all.filter(({ fades }) => !fades);
     for (const part of all.filter(({ fades }) => fades)) {
+      const isBeam = part.kind === CAMERA;
       for (const { slot, color } of part.groups) {
         const mesh = new Mesh(
           mergeSurface([part], (group) => group.slot === slot && group.color === color),
-          materialOf(slot, color, true),
+          isBeam ? beamMaterial(color) : materialOf(slot, color, true),
         );
-        mesh.receiveShadow = true;
-        mesh.renderOrder = FADING_ORDER;
+        mesh.receiveShadow = !isBeam;
+        mesh.renderOrder = isBeam ? BEAM_ORDER : FADING_ORDER;
         addMesh(level, mesh);
+        if (isBeam) {
+          // where the house is in front of it: seen through the walls
+          const behind = new Mesh(mesh.geometry, beamMaterial(color, true));
+          behind.renderOrder = BEAM_ORDER;
+          addMesh(level, behind);
+        }
       }
     }
     const isFlat = ({ slot, look: pattern }: Part["groups"][number]) => FLAT.has(slot) && pattern === undefined;
@@ -690,6 +778,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       addMesh(level, mesh);
+      addEdges(level, geometry);
     };
     for (const [name, { slot, color, look: pattern }] of surfaces) {
       if (slot !== "glass") {
@@ -702,20 +791,25 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     if (own.some(({ groups }) => groups.some(isFlat))) {
       const paints = new Map<string, Color>();
       const paint = ({ slot, color }: Part["groups"][number]): Color => {
-        const name = color ?? look[slot].color;
+        const name = paintOf(slot, color) ?? look[slot].color;
         const made = paints.get(name) ?? new Color(name);
         paints.set(name, made);
         return made;
       };
       addSolid(
         mergeSurface(own, isFlat, paint),
-        kept("flat", () => new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })),
+        kept("flat", () =>
+          style.shading === "lines"
+            ? new MeshStandardMaterial(drawn(style.paper ?? "#ffffff"))
+            : new MeshStandardMaterial({ ...drawn("#ffffff"), vertexColors: true, roughness: 0.85 }),
+        ),
       );
     }
     for (const { positions, normals } of groupGlass(own)) {
       const pane = new Mesh(geometryOf(positions, normals), glassMaterial());
       pane.renderOrder = GLASS_ORDER;
       addMesh(level, pane);
+      addEdges(level, pane.geometry);
     }
   }
 
@@ -744,6 +838,10 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     applyLifts();
   }
 
+  /** equal pieces drawn at once have no lines along their edges: with lines every piece is drawn by itself */
+  const splitted = (own: readonly Part[]) =>
+    style.edges === null ? splitCopies(own) : { single: [...own], repeated: [] };
+
   const isFaded = ({ ghost }: Part) => ghost === true && lighting?.ghost.mode !== "solid";
 
   const isLoose = ({ play, label }: Part) => play !== undefined && toys.has(label);
@@ -755,7 +853,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       addGhost(level, faded, (lighting as Lighting).ghost);
     }
     const still = all.filter((part) => !part.swing && !isLoose(part));
-    const { single: own, repeated } = splitCopies(still.filter((part) => !isFaded(part)));
+    const { single: own, repeated } = splitted(still.filter((part) => !isFaded(part)));
     repeated.forEach((copies) => addRepeated(level, copies));
     addSurfaces(level, own);
     addMarks(level, still);
@@ -861,8 +959,9 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       house = nextHouse;
       buildMeshes();
     },
-    setLook(next) {
-      look = next;
+    setLook(next, nextStyle = PLAIN_STYLE) {
+      style = nextStyle;
+      look = styled(next, style);
       clearMaterials();
       buildMeshes();
     },

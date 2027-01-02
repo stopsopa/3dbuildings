@@ -24,6 +24,8 @@ export type IconPlace = {
   there: boolean;
   /** something stands between it and the eye */
   blocked: boolean;
+  /** shown a little higher in the picture: its camera is under it */
+  raised?: boolean;
 };
 export type IconState = "shown" | "dim" | "crowded" | "grouped" | "hidden";
 export type IconSpot = { id: string; x: number; y: number; state: IconState };
@@ -41,6 +43,9 @@ const SMALL_HOUSE = 5;
 const BIG_AGAIN = 6;
 /** centre may leave the picture by this share of it */
 const EDGE = 1.02;
+
+/** in sizes of an icon */
+const RAISED = 0.9;
 
 export const NO_LAYOUT: IconLayout = { spots: [], groups: [], small: false, turnedAway: new Set() };
 
@@ -76,7 +81,12 @@ export function layoutIcons(
 
   const seen = places.map((place): IconSpot & { depth: number } => {
     const { x, y, depth } = project(camera, place.at);
-    const spot = { id: place.id, x: ((x + 1) / 2) * size.width, y: ((1 - y) / 2) * size.height, depth };
+    const spot = {
+      id: place.id,
+      x: ((x + 1) / 2) * size.width,
+      y: ((1 - y) / 2) * size.height - (place.raised ? iconSize * RAISED : 0),
+      depth,
+    };
     const outside = depth <= 0 || Math.abs(x) > EDGE || Math.abs(y) > EDGE;
     if (facing(place, camera.position) < (before.turnedAway.has(place.id) ? COMES_BACK : TURNS_AWAY)) {
       turnedAway.add(place.id);

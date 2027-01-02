@@ -5,7 +5,7 @@
 import type { Bounds, Part, Shape, Vec3 } from "../core/parts.ts";
 import type { ResolvedConfig } from "../core/schema/types.ts";
 import type { Camera } from "./camera.ts";
-import type { Look } from "./dress/look.ts";
+import type { Look, Style } from "./dress/look.ts";
 import type { Bend, Pose } from "./play.ts";
 import type { Brick } from "./slam.ts";
 import type { Puff } from "./smoke.ts";
@@ -27,7 +27,7 @@ export type Lighting = {
 export interface RenderBackend {
   /** house: where the real house is, the neighbour fades away from it */
   setParts(parts: readonly Part[], house: Bounds | null): void;
-  setLook(look: Look): void;
+  setLook(look: Look, style?: Style): void;
   setLighting(lighting: Lighting): void;
   /** metres each floor or roof (see peelKey) is lifted above its place, null = hidden. Nothing is built again for it */
   setLifts(lifts: ReadonlyMap<string, number | null>): void;
@@ -57,6 +57,8 @@ export type BackendEvents = {
   changed: () => void;
   /** where a picture uploaded into the project is. null = it is not there */
   addressOf: (assetKey: string) => string | null;
+  /** a file which came in the pack of the theme. null or missing = it is loaded by its address */
+  fileOf?: (address: string) => Blob | null;
   /** something is missing, drawing goes on without it */
   problem: (code: string, message: string) => void;
 };

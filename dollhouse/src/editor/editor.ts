@@ -100,8 +100,19 @@ import {
 import { addPipe, deletePipe, movePipe, pipesOf } from "./model/pipe-commands.ts";
 import { createSwatches } from "./swatches.ts";
 import { assetKeyOf } from "../core/manifest.ts";
-import { addIcon, anchorAt, deleteIcon, iconsOn, moveIconOnPlan, updateIcon } from "./model/icon-commands.ts";
+import {
+  addIcon,
+  aimInHouse,
+  anchorAt,
+  deleteIcon,
+  anchorInAir,
+  iconsOn,
+  moveIconBy,
+  moveIconTo,
+  putIcon,
+} from "./model/icon-commands.ts";
 import { dropLostIcons } from "../core/icons/icons.ts";
+import { isGlyph } from "../core/icons/glyphs.ts";
 import {
   addFurniture,
   deleteFurniture,
@@ -398,6 +409,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     function draw(): void {
       const design = undo.current();
       const broken = new Set(scene.problems.flatMap(({ entityId }) => entityId ?? []));
+      const icons = iconsOn(scene.icons, layer, levelId);
       plan.show({
         design,
         levelId,
@@ -409,7 +421,8 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         openings: scene.openings,
         stairs: scene.stairs,
         furniture: scene.furniture,
-        icons: iconsOn(scene.icons, layer, levelId),
+        icons,
+        cameras: scene.cameras.filter(({ iconId }) => icons.some(({ icon }) => icon.id === iconId)),
         broken,
         selection,
         draft: tool.draft(),
@@ -836,7 +849,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
             }
           } else if (selection?.kind === "icon") {
             const { iconId } = selection;
-            apply(moveIconOnPlan(undo.current(), scene, { layer, levelId }, iconId, by), `nudge-${iconId}`);
+            apply(moveIconBy(undo.current(), scene, iconId, by, 0), `nudge-${iconId}`);
           } else if (selection?.kind === "furniture") {
             const { furnitureId } = selection;
             const place = undo.current().furniture.find(({ id }) => id === furnitureId)?.place;
@@ -899,11 +912,19 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     const canCarry = (found: Selection | null) =>
       found?.kind === "prop" ||
       (found?.kind === "fence" && selection?.kind === "fence" && selection.fenceId === found.fenceId);
+    /** on what is under the pointer, or on the ground */
+    const pinAt = (spot: Spot) => {
+      const ground = spot.on(GROUND_TOP);
+      return (
+        (spot.hit && anchorAt(undo.current(), scene, spot.hit)) ??
+        (ground && anchorInAir(undo.current(), scene, "garden", levelId, [ground.x, GROUND_TOP, ground.z]))
+      );
+    };
     const inHouse: HouseTool = {
       down(spot) {
         handOnHouse = true;
         if (toolName === "icon") {
-          const anchor = spot.hit && anchorAt(undo.current(), scene, spot.hit);
+          const anchor = pinAt(spot);
           if (anchor) {
             const added = addIcon(undo.current(), ids, anchor);
             apply(added.design);
@@ -917,7 +938,16 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
           select(icon);
           carries += 1;
           const from = { x: 0, z: 0 };
-          carried = { selection: icon, design: undo.current(), from, height: 0, merge: `drag-house-${carries}` };
+          const height = scene.icons.find((placed) => placed.icon.id === spot.icon)?.at[1] ?? 0;
+          carried = { selection: icon, design: undo.current(), from, height, merge: `drag-house-${carries}` };
+          return true;
+        }
+        if (selection?.kind === "icon" && !isDrawing() && spot.onCamera(selection.iconId)) {
+          const aim: Selection = { kind: "icon", roomId: null, iconId: selection.iconId, aim: true };
+          select(aim);
+          carries += 1;
+          const from = { x: 0, z: 0 };
+          carried = { selection: aim, design: undo.current(), from, height: 0, merge: `drag-house-${carries}` };
           return true;
         }
         if (isDrawing()) {
@@ -983,10 +1013,20 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         return true;
       },
       move(spot) {
+        if (carried?.selection.kind === "icon" && carried.selection.aim) {
+          apply(aimInHouse(carried.design, scene, carried.selection.iconId, spot), carried.merge);
+          return;
+        }
         if (carried?.selection.kind === "icon") {
-          const anchor = spot.hit && anchorAt(carried.design, scene, spot.hit);
+          const { design, merge, height } = carried;
+          const { iconId } = carried.selection;
+          const anchor = spot.hit && !free ? anchorAt(design, scene, spot.hit) : null;
+          const point = spot.on(height);
           if (anchor) {
-            apply(updateIcon(carried.design, carried.selection.iconId, { anchor }), carried.merge);
+            apply(putIcon(design, scene, iconId, anchor), merge);
+          } else if (point) {
+            // in the air, as high as it was
+            apply(moveIconTo(design, scene, iconId, point, 0), merge);
           }
           return;
         }
@@ -1026,7 +1066,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       },
       hover(spot) {
         if (toolName === "icon") {
-          return spot.hit && anchorAt(undo.current(), scene, spot.hit) ? "crosshair" : "not-allowed";
+          return pinAt(spot) ? "crosshair" : "not-allowed";
         }
         if (spot.icon !== null) {
           return "move";
@@ -1313,11 +1353,75 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         select(null);
       });
     });
+    const addPicture = (assetKey: string, path: string) => {
+      pictures.set(assetKey, client.assetUrl(key, path));
+      viewer.setPictures(pictures);
+    };
+    /** icons for all projects, by key. One which is used here gets a copy in this project */
+    const library = new Map<string, { path: string; address: string }>();
+    const hasLibrary = (["listLibrary", "readLibrary", "writeLibrary", "useLibrary"] as const).every((name) =>
+      hasEndpoint(settings, name),
+    );
+    if (hasLibrary) {
+      client.listLibrary().then(
+        (files) => {
+          files.forEach(({ path }) => library.set(assetKeyOf(path), { path, address: client.libraryUrl(path) }));
+          scheduleDraw();
+        },
+        // a server without one: icons of this project are enough
+        () => {},
+      );
+    }
     const inspector = createInspector(ui, {
-      addressOf: (assetKey) => pictures.get(assetKey) ?? null,
-      uploadedIcons: () => [...pictures.keys()].filter((assetKey) => assetKey.startsWith("icons.")).sort(),
+      addressOf: (assetKey) => pictures.get(assetKey) ?? library.get(assetKey)?.address ?? null,
+      uploadedIcons: () =>
+        [...new Set([...pictures.keys(), ...library.keys()])]
+          .filter((assetKey) => assetKey.startsWith("icons."))
+          .sort(),
+      iconOwner(name) {
+        const assetKey = `icons.${name}`;
+        return isGlyph(name)
+          ? "it is in the default set"
+          : pictures.has(assetKey)
+            ? "this project has one"
+            : library.has(assetKey)
+              ? "it is in the library"
+              : null;
+      },
+      async takeIcon(assetKey) {
+        const shared = library.get(assetKey);
+        if (!shared || pictures.has(assetKey)) {
+          return true;
+        }
+        try {
+          await client.useLibrary(key, shared.path);
+        } catch (error) {
+          report(error);
+          return false;
+        }
+        addPicture(assetKey, shared.path);
+        return true;
+      },
+      async addIcon(path, file) {
+        const assetKey = assetKeyOf(path);
+        try {
+          if (hasLibrary) {
+            await client.writeLibrary(path, file);
+            library.set(assetKey, { path, address: client.libraryUrl(path) });
+            await client.useLibrary(key, path);
+          } else {
+            await client.writeAsset(key, path, file);
+          }
+        } catch (error) {
+          report(error);
+          return null;
+        }
+        addPicture(assetKey, path);
+        return assetKey;
+      },
       async upload(folder, file) {
-        const [, name = "picture", ending = ""] = /^(.*?)\.([a-z]+)$/.exec(file.name.toLowerCase()) ?? [];
+        const [, name = "picture", ending = ""] =
+          /^(.*?)\.([a-z]+)$/.exec(file.name.toLowerCase().replace(/\.jpeg$/, ".jpg")) ?? [];
         // never another one under a name which is there already
         const clean = name.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "picture";
         const taken = new Set(pictures.keys());
@@ -1332,8 +1436,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
           return null;
         }
         const assetKey = assetKeyOf(path);
-        pictures.set(assetKey, client.assetUrl(key, path));
-        viewer.setPictures(pictures);
+        addPicture(assetKey, path);
         return assetKey;
       },
       chimneyAbove(furnitureId) {
@@ -1379,6 +1482,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         });
       },
       current: undo.current,
+      scene: () => scene,
       apply,
       split() {
         const room = undo.current().rooms.find(({ id }) => id === selection?.roomId);

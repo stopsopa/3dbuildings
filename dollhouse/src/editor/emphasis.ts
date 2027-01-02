@@ -6,6 +6,7 @@
  * Only surfaces are renamed, geometry stays what the core made.
  */
 import type { SceneDescription } from "../core/build.ts";
+import { CAMERA } from "../core/icons/cameras.ts";
 import type { Part } from "../core/parts.ts";
 import { SITE } from "../core/site/build-site.ts";
 import type { Design } from "../core/schema/types.ts";
@@ -39,6 +40,8 @@ export function emphasize(
   const edgesOf = new Map(scene.walls.map((wall) => [wallLabel(wall), wall.edges]));
   const all = wholeHouse || onRoof;
   const shown = scene.parts.flatMap((part) => {
+    // a camera shows what it sees, whatever is selected
+    const isCamera = part.kind === CAMERA;
     const edges = part.kind === "wall" ? (edgesOf.get(part.label.split("#")[0] as string) ?? []) : [];
     const chosen =
       (selection?.kind === "opening" && part.entityId === selection.openingId) ||
@@ -53,12 +56,15 @@ export function emphasize(
     const owner =
       selection?.kind === "roof" ? selection.roofId : selection?.kind === "annex" ? selection.annexId : null;
     if (part.level === SITE) {
-      return [chosen ? mark(part) : part];
+      return [chosen && !isCamera ? mark(part) : part];
     }
     const elevation = elevations.get(part.level) ?? 0;
     const above = elevation > edited.elevation || (part.roof === true && elevation === edited.elevation);
     if (above && !all) {
       return [];
+    }
+    if (isCamera) {
+      return [part];
     }
     if (chosen) {
       // its material and colour are what is being chosen: they have to be seen

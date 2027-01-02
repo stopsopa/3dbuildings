@@ -8,6 +8,7 @@
 import type { Environment, Size } from "../../component/environment.ts";
 import type { SceneDescription } from "../../core/build.ts";
 import { glyphAddress } from "../../core/icons/glyphs.ts";
+import type { PlacedCamera } from "../../core/icons/cameras.ts";
 import type { PlacedIcon } from "../../core/icons/icons.ts";
 import { along, cross, directionOf, distance, leftOf, rightOf, subtract } from "../../core/geometry/plane.ts";
 import type { StairsLayout } from "../../core/interior/stairs.ts";
@@ -39,6 +40,8 @@ export type PlanContent = {
   furniture: SceneDescription["furniture"];
   /** of this plan */
   icons: readonly PlacedIcon[];
+  /** of these icons */
+  cameras: readonly PlacedCamera[];
   /** rooms and openings left out because of a building problem */
   broken: ReadonlySet<string>;
   selection: Selection | null;
@@ -504,9 +507,30 @@ export function createPlanView(
   }
 
   /** over everything else, as in the picture of the house */
-  function drawIcons({ icons, selection }: PlanContent): SVGElement[] {
+  function drawIcons({ icons, cameras, selection }: PlanContent): SVGElement[] {
     const SIZE = 9;
-    return icons.map(({ icon: { id, picture, color }, at: [x, , z] }) => {
+    const beams = cameras.flatMap(({ iconId, eye, outline, handle }) => {
+      const color = icons.find(({ icon }) => icon.id === iconId)?.icon.color ?? "";
+      const beam = svg("polygon", { class: "dh-beam", "data-testid": `plan-camera:${iconId}`, points: list(outline) });
+      beam.style.fill = color;
+      beam.style.stroke = color;
+      if (selection?.kind !== "icon" || selection.iconId !== iconId) {
+        return [beam];
+      }
+      const line = { x1: eye[0], y1: eye[2], x2: handle.x, y2: handle.z };
+      return [
+        beam,
+        svg("line", { class: "dh-aim", ...line }),
+        svg("circle", {
+          class: `dh-corner${selection.aim ? " dh-active" : ""}`,
+          "data-testid": "plan-camera-handle",
+          cx: handle.x,
+          cy: handle.z,
+          r: px(selection.aim ? 7 : 5),
+        }),
+      ];
+    });
+    const marks = icons.map(({ icon: { id, picture, color }, at: [x, , z] }) => {
       const glyph = glyphAddress(picture);
       const chosen = selection?.kind === "icon" && selection.iconId === id;
       const badge = svg("circle", { cx: x, cy: z, r: px(chosen ? SIZE + 2 : SIZE) });
@@ -526,6 +550,7 @@ export function createPlanView(
           : null,
       );
     });
+    return [...beams, ...marks];
   }
 
   /** compass rose in the corner: where north is */

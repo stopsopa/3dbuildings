@@ -2,14 +2,26 @@
  * Icons and events as commands: put on what is under the pointer, moved over it, connected with names of events.
  *
  * - on the plan there is no height: an icon goes on top of what is seen from above, over a bare floor as high as a hand
+ * - an icon is a free pin: it can be dragged to any place and keeps its height. Near a wall it clicks to it, unless
+ *   snapping is off
  * - a new icon gets an event of its own at once, so it works without filling in anything
  * - an event which icons send cannot be taken away, renaming it changes them too
  */
 import type { SceneDescription } from "../../core/build.ts";
-import { directionOf, distance, dot, nearestOnSegment, rightOf } from "../../core/geometry/plane.ts";
+import {
+  directionOf,
+  distance,
+  dot,
+  isInside,
+  nearestOnSegment,
+  rightOf,
+  subtract,
+} from "../../core/geometry/plane.ts";
 import { wallLabel } from "../../core/geometry/wall-parts.ts";
 import type { Anchor, PlacedIcon } from "../../core/icons/icons.ts";
-import { anchorTo, holdersOf, placeIcons } from "../../core/icons/icons.ts";
+import type { Aim, IconCamera } from "../../core/icons/cameras.ts";
+import { aimOf, REACH, startCamera, towardsOf } from "../../core/icons/cameras.ts";
+import { anchorTo, directionTo, holdersOf, placeIcons } from "../../core/icons/icons.ts";
 import type { IdGenerator } from "../../core/ids.ts";
 import type { Vec3 } from "../../core/parts.ts";
 import type { Design, Icon, Point } from "../../core/schema/types.ts";
@@ -20,13 +32,17 @@ import { pickPart } from "../../viewer/pick.ts";
 import type { Layer } from "./tools.ts";
 
 /** metres above a floor */
-const HAND = 1.2;
+export const HAND = 1.2;
 const HIGH_ABOVE = 100;
-/** metres between the middle of a wall and an icon on it */
-const THICKEST = 0.6;
+/** metres between a wall and an icon which clicked to it */
+const BEFORE_WALL = 0.02;
+/** share of the beam which is seen on the plan */
+const FLAT_ENOUGH = 0.2;
+/** metres above or below the top of a thing: farther away it only hangs over it */
+const TOUCHES = 0.3;
 const UP: Vec3 = [0, 1, 0];
-/** a surface which looks up less than this is a wall */
-const STEEP = 0.5;
+/** metres: nearer to the camera a place gives no direction */
+const NEAREST_AIM = 0.1;
 export const EVENT_NAME = /^[a-zA-Z][a-zA-Z0-9_.:-]{0,99}$/;
 
 /** icons which belong to the plan which is shown */
@@ -35,19 +51,20 @@ export const iconsOn = (icons: readonly PlacedIcon[], layer: Layer, levelId: str
     layer === "garden" ? level === SITE : layer === "roof" ? roof === true : level === levelId && !roof,
   );
 
-/** anchor on what was hit. null: nothing which could hold an icon */
+/** on what was hit. A wall only gives it a place and a direction: nothing holds it there. null: nothing to sit on */
 export function anchorAt(design: Design, scene: SceneDescription, { part, at, normal }: Hit): Anchor | null {
   const wall =
     part.kind === "wall" || part.kind === "gable"
       ? scene.walls.find((candidate) => wallLabel(candidate) === part.label.replace(/^gable\//, "").split("#")[0])
       : undefined;
-  if (wall) {
-    const side = dot({ x: normal[0], z: normal[2] }, rightOf(directionOf(wall.from, wall.to)));
-    const roomId = side > 0 ? wall.rooms.right : wall.rooms.left;
-    const edge = wall.edges.find((candidate) => candidate.roomId === roomId) ?? wall.edges[0];
-    return edge ? anchorTo(design, scene, { entityId: edge.roomId, edgeId: edge.edgeId }, at, normal) : null;
-  }
-  return holdersOf(design).has(part.entityId) ? anchorTo(design, scene, { entityId: part.entityId }, at, normal) : null;
+  const entityId = wall?.edges[0]?.roomId ?? part.entityId;
+  return holdersOf(design).has(entityId) ? anchorTo(design, scene, { entityId }, at, normal) : null;
+}
+
+/** any place at all, also in the air or outside of the house */
+export function anchorInAir(design: Design, scene: SceneDescription, layer: Layer, levelId: string, at: Vec3): Anchor {
+  const entityId = layer === "garden" ? SITE : levelId;
+  return anchorTo(design, scene, { entityId }, at, UP) ?? { entityId, x: at[0], y: at[1], z: at[2], normal: UP };
 }
 
 /** what is seen from above on this plan */
@@ -118,6 +135,87 @@ export function updateIcon(
   };
 }
 
+type Scene = SceneDescription;
+const placedCamera = ({ cameras }: Scene, id: string) => cameras.find(({ iconId }) => iconId === id);
+const placedOf = (design: Design, scene: Scene, iconId: string): PlacedIcon | undefined =>
+  placeIcons({ ...design, icons: design.icons.filter(({ id }) => id === iconId) }, scene)[0];
+
+/** towards: a direction in the world */
+export function aimCamera(design: Design, scene: Scene, iconId: string, towards: Vec3): Design {
+  const icon = design.icons.find(({ id }) => id === iconId);
+  const local = icon?.camera && directionTo(design, scene, icon.anchor, towards);
+  return icon?.camera && local ? updateIcon(design, iconId, { camera: { ...icon.camera, towards: local } }) : design;
+}
+
+/** where it looks now, null = it has no camera */
+export function cameraAim(design: Design, scene: Scene, iconId: string): Aim | null {
+  const towards = placedOf(design, scene, iconId)?.towards;
+  return towards ? aimOf(towards) : null;
+}
+
+export function turnCamera(design: Design, scene: Scene, iconId: string, change: Partial<Aim>): Design {
+  const aim = cameraAim(design, scene, iconId);
+  return aim ? aimCamera(design, scene, iconId, towardsOf({ ...aim, ...change })) : design;
+}
+
+export function setCamera(design: Design, scene: Scene, iconId: string, has: boolean): Design {
+  const placed = placedOf(design, scene, iconId);
+  if (!has || !placed) {
+    return updateIcon(design, iconId, { camera: undefined });
+  }
+  const camera = startCamera(placed.normal);
+  return aimCamera(updateIcon(design, iconId, { camera }), scene, iconId, camera.towards);
+}
+
+export function updateCamera(design: Design, iconId: string, patch: Partial<IconCamera>): Design {
+  const camera = design.icons.find(({ id }) => id === iconId)?.camera;
+  return camera ? updateIcon(design, iconId, { camera: { ...camera, ...patch } }) : design;
+}
+
+/** on another place. Its camera goes on looking the same way */
+export function putIcon(design: Design, scene: Scene, iconId: string, anchor: Anchor): Design {
+  const towards = placedOf(design, scene, iconId)?.towards;
+  const moved = updateIcon(design, iconId, { anchor });
+  return towards ? aimCamera(moved, scene, iconId, towards) : moved;
+}
+
+/** end of the beam dragged on the plan: it turns there and reaches as far, and looks as much up or down as before */
+export function aimOnPlan(design: Design, scene: Scene, iconId: string, at: Point): Design {
+  const eye = placedCamera(scene, iconId)?.eye;
+  const aim = cameraAim(design, scene, iconId);
+  const way: Vec3 = eye ? [at.x - eye[0], 0, at.z - eye[2]] : [0, 0, 0];
+  const far = Math.hypot(...way);
+  if (!aim || far < NEAREST_AIM) {
+    return design;
+  }
+  const turned = turnCamera(design, scene, iconId, { headingDeg: aimOf(way).headingDeg });
+  // one which looks almost straight up or down is a dot on the plan, its length cannot be told from there
+  const flat = Math.cos((aim.tiltDeg * Math.PI) / 180);
+  return flat < FLAT_ENOUGH
+    ? turned
+    : updateCamera(turned, iconId, { reach: Math.min(REACH.max, Math.max(REACH.min, far / flat)) });
+}
+
+/** dragged in the house: it looks at what is under the pointer, over nothing at the nearest place of the line of sight */
+export function aimInHouse(
+  design: Design,
+  scene: Scene,
+  iconId: string,
+  spot: { hit: Hit | null; from: Vec3; towards: Vec3 },
+): Design {
+  const eye = placedCamera(scene, iconId)?.eye;
+  if (!eye) {
+    return design;
+  }
+  const { from, towards } = spot;
+  const less = (a: Vec3, b: Vec3) => a.map((value, axis) => value - (b[axis] as number)) as Vec3;
+  const times = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const far = times(less(eye, from), towards) / times(towards, towards);
+  const at = spot.hit?.at ?? (from.map((value, axis) => value + (towards[axis] as number) * far) as Vec3);
+  const way = less(at, eye);
+  return Math.hypot(...way) < NEAREST_AIM ? design : aimCamera(design, scene, iconId, towardsOf(aimOf(way)));
+}
+
 export const deleteIcon = (design: Design, iconId: string): Design => ({
   ...design,
   icons: design.icons.filter(({ id }) => id !== iconId),
@@ -153,41 +251,75 @@ export function renameEvent(design: Design, from: string, to: string): Design {
 export const removeEvent = (design: Design, name: string): Design =>
   sendersOf(design, name).length > 0 ? design : { ...design, events: design.events.filter((event) => event !== name) };
 
-/** dragged on the plan. What looks up finds another thing under it, what is on a wall slides along the wall */
-export function moveIconOnPlan(
-  design: Design,
-  scene: SceneDescription,
-  place: { layer: Layer; levelId: string },
-  iconId: string,
-  by: Point,
-): Design {
-  // where it was when it was taken: the scene may have been built again meanwhile
-  const placed = placeIcons(design, scene).find(({ icon }) => icon.id === iconId);
-  const icon = design.icons.find(({ id }) => id === iconId);
-  if (!placed || !icon) {
-    return design;
-  }
-  const [x, y, z] = placed.at;
-  if (placed.normal[1] > STEEP) {
-    const hit = surfaceBelow(scene, place.layer, place.levelId, { x: x + by.x, z: z + by.z });
-    const anchor = hit && anchorAt(design, scene, hit);
-    return anchor ? updateIcon(design, iconId, { anchor }) : design;
-  }
-  const along = { x: -placed.normal[2], z: placed.normal[0] };
-  const way = dot(by, along);
-  const at: Vec3 = [x + along.x * way, y, z + along.z * way];
-  const { entityId, edgeId } = icon.anchor;
-  const room = design.rooms.find(({ id }) => id === entityId);
-  const index = room?.footprint.findIndex(({ id }) => id === edgeId) ?? -1;
-  const [from, to] = [room?.footprint[index], room?.footprint[(index + 1) % (room?.footprint.length ?? 1)]];
-  if (from && to) {
-    // not past the end of its wall
-    const near = nearestOnSegment({ x: at[0], z: at[2] }, from, to);
-    if (distance(near.point, { x: at[0], z: at[2] }) > THICKEST) {
-      return design;
+/** nearest face of a wall, when it is not farther than this */
+function wallBeside(
+  scene: Scene,
+  levelId: string | undefined,
+  at: Point,
+  reach: number,
+): { at: Point; out: Point } | null {
+  let best: { at: Point; out: Point; far: number } | null = null;
+  for (const { level, from, to, thickness } of scene.walls) {
+    const middle = nearestOnSegment(at, from, to).point;
+    const forward = directionOf(from, to);
+    const aside = rightOf(forward);
+    const side = dot(subtract(at, middle), aside);
+    const out = side < 0 ? { x: -aside.x, z: -aside.z } : aside;
+    const half = thickness / 2 + BEFORE_WALL;
+    const face = { x: middle.x + out.x * half, z: middle.z + out.z * half };
+    const far = distance(face, at);
+    if (level === levelId && far <= reach && far < (best?.far ?? Infinity)) {
+      best = { at: face, out, far };
     }
   }
-  const owner = edgeId === undefined ? { entityId } : { entityId, edgeId };
-  const anchor = anchorTo(design, scene, owner, at, placed.normal);
-  return anchor ? updateIcon(design, iconId, { anchor }) : design;
+  return best;
+}
+
+/**
+ * To any place. It keeps its height, and clicks to a wall which is nearer than snap (0 = it does not).
+ * What it touches there takes it along when it is moved, otherwise the room does. Outside it belongs to its floor.
+ */
+export function moveIconTo(design: Design, scene: Scene, iconId: string, to: Point, snap: number): Design {
+  const placed = placedOf(design, scene, iconId);
+  if (!placed) {
+    return design;
+  }
+  const isGarden = placed.level === SITE;
+  const levelId = isGarden ? [...scene.levels].sort((a, b) => a.elevation - b.elevation)[0]?.id : placed.level;
+  const wall = snap > 0 && !placed.roof ? wallBeside(scene, levelId, to, snap) : null;
+  const { x, z } = wall?.at ?? to;
+  const at: Vec3 = [x, placed.at[1], z];
+  const layer: Layer = isGarden ? "garden" : placed.roof ? "roof" : "floor";
+  const below = wall ? null : surfaceBelow(scene, layer, placed.level, { x, z });
+  const touched =
+    below && below.part.kind !== "wall" && below.part.kind !== "slab" && Math.abs(below.at[1] - at[1]) < TOUCHES
+      ? below.part.entityId
+      : null;
+  const room = design.rooms.find(({ level, footprint }) => level === placed.level && isInside({ x, z }, footprint));
+  const owner = [touched, placed.roof ? placed.icon.anchor.entityId : room?.id].find(
+    (id) => id && holdersOf(design).has(id),
+  );
+  const normal: Vec3 = wall ? [wall.out.x, 0, wall.out.z] : UP;
+  const anchor = anchorTo(design, scene, { entityId: owner ?? placed.level }, at, normal);
+  return anchor ? putIcon(design, scene, iconId, anchor) : design;
+}
+
+/** dragged, or moved with arrows */
+export function moveIconBy(design: Design, scene: Scene, iconId: string, by: Point, snap: number): Design {
+  const at = placedOf(design, scene, iconId)?.at;
+  return at ? moveIconTo(design, scene, iconId, { x: at[0] + by.x, z: at[2] + by.z }, snap) : design;
+}
+
+/** metres above its floor, in the garden above the ground */
+export function iconHeight(design: Design, scene: Scene, iconId: string): number | undefined {
+  const placed = placedOf(design, scene, iconId);
+  return placed && placed.at[1] - (design.levels.find(({ id }) => id === placed.level)?.elevation ?? 0);
+}
+
+export function setIconHeight(design: Design, scene: Scene, iconId: string, height: number): Design {
+  const before = iconHeight(design, scene, iconId);
+  const anchor = design.icons.find(({ id }) => id === iconId)?.anchor;
+  return anchor && before !== undefined
+    ? updateIcon(design, iconId, { anchor: { ...anchor, y: anchor.y + height - before } })
+    : design;
 }

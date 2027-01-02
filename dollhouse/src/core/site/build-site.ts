@@ -6,7 +6,7 @@
  */
 import type { FenceRuntime, Params, PropRuntime } from "../../plugin-api/index.ts";
 import { completeParams } from "../../plugin-api/index.ts";
-import { findRuntime } from "../../plugins/registry.ts";
+import { findRuntime, skinName, THEME_MODEL } from "../../plugins/registry.ts";
 import type { SlotName } from "../../theme-api/slots.ts";
 import { grow, level } from "../geometry/convex.ts";
 import type { Region } from "../geometry/regions.ts";
@@ -16,10 +16,10 @@ import type { Bounds, Copies, Part, Place, Shape, Vec3 } from "../parts.ts";
 import { assemble, box, copied, joined, placing, prism } from "../parts.ts";
 import type { Point } from "../schema/types.ts";
 import type { PlacedFence, PlacedGround, PlacedProp, PlacedSite } from "./place.ts";
-import { GROUND_TOP, groundAt, groundTop, propRuntime } from "./place.ts";
+import { GROUND_TOP, groundAt, groundTop, propRuntime, SITE } from "./place.ts";
 import { buildStreet } from "./street.ts";
 
-export const SITE = "site";
+export { SITE };
 
 /** random numbers from a name: the same tree looks the same everywhere and always */
 export function randomFrom(name: string): () => number {
@@ -65,7 +65,7 @@ function attempt(key: string, build: () => Shape[]): Shape | null {
 }
 
 const keyOf = (id: string, params: Params, colors: readonly string[] = []) =>
-  `${id} ${JSON.stringify(Object.entries(params).filter(([name]) => !colors.includes(name)))}`;
+  `${id} ${JSON.stringify(Object.entries(params).filter(([name]) => !colors.includes(name)))} ${skinName()}`;
 
 function buildGround({ ground, regions }: PlacedGround): Part[] {
   const runtime = findRuntime(ground.type);
@@ -227,8 +227,14 @@ function buildStill({ prop, size, height }: PlacedProp): Part {
     const colors = runtime.paint?.(params) ?? {};
     const [painted] = Object.entries(colors) as [SlotName, string][];
     const [slot, color]: [SlotName, string | undefined] = painted ?? ["plastic", undefined];
-    const file = `${runtime.id.replace(".", "/")}/${runtime.model}`;
-    return { ...assemble(info, [boxOf(slot, size, color)], placing(place)), model: { file, place, colors } };
+    const file = runtime.model.startsWith(THEME_MODEL)
+      ? runtime.model
+      : `${runtime.id.replace(".", "/")}/${runtime.model}`;
+    const scale: Vec3 = runtime.stretched ? [size.width, size.height, size.depth] : [1, 1, 1];
+    return {
+      ...assemble(info, [boxOf(slot, size, color)], placing(place)),
+      model: { file, place: { ...place, scale }, colors },
+    };
   }
   const variant = Math.floor(randomFrom(prop.id)() * (runtime.variants ?? 1));
   const random = randomFrom(`${runtime.id} ${variant}`);
@@ -245,9 +251,9 @@ export function buildSite({ ground, fences, props }: PlacedSite): Part[] {
     ...ground.flatMap(buildGround),
     ...fences.flatMap((placed) => {
       const under = ground.map(({ ground: { outline, type } }) => [outline, type]);
-      return remember(standing, JSON.stringify([placed, under]), () => [buildFence(placed, ground)]);
+      return remember(standing, JSON.stringify([skinName(), placed, under]), () => [buildFence(placed, ground)]);
     }),
-    ...props.flatMap((placed) => remember(standing, JSON.stringify(placed), () => buildProp(placed))),
+    ...props.flatMap((placed) => remember(standing, JSON.stringify([skinName(), placed]), () => buildProp(placed))),
   ];
 }
 

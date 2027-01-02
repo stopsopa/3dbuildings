@@ -9,7 +9,7 @@
  */
 import type { Leaf, Params } from "../../plugin-api/index.ts";
 import { completeParams } from "../../plugin-api/index.ts";
-import { findRuntime, frameProfile } from "../../plugins/registry.ts";
+import { findRuntime, skinName, frameProfile } from "../../plugins/registry.ts";
 import type { SlotName } from "../../theme-api/slots.ts";
 import type { Part, PartInfo, Shape, Vec3 } from "../parts.ts";
 import { addFace, addFlat, assemble, box, emptyShape } from "../parts.ts";
@@ -214,7 +214,26 @@ const placeholder = (width: number, height: number): Shape[] => {
 
 type Element = { still: Shape[]; leaves: Leaf[] };
 
+const MOST_KEPT = 200;
+const elements = new Map<string, Element>();
+
+/** what was built stays for the next time: equal windows are calculated once, and not again while a wall is dragged */
 function elementOf(opening: Opening, thickness: number, joined: PlacedOpening["joined"]): Element {
+  const { type, width, height, params, pluginVersion, frame } = opening;
+  const key = JSON.stringify([skinName(), type, width, height, params, pluginVersion, frame, thickness, joined]);
+  const known = elements.get(key);
+  if (known) {
+    return known;
+  }
+  if (elements.size >= MOST_KEPT) {
+    elements.clear();
+  }
+  const made = makeElement(opening, thickness, joined);
+  elements.set(key, made);
+  return made;
+}
+
+function makeElement(opening: Opening, thickness: number, joined: PlacedOpening["joined"]): Element {
   const { width, height } = opening;
   const runtime = findRuntime(opening.type);
   if (runtime?.kind !== "opening" && runtime?.kind !== "door" && runtime?.kind !== "window") {

@@ -111,6 +111,8 @@ export type PropRuntime<P extends Params = Params> = Base<P> & {
   variants?: number;
   /** file beside runtime.ts */
   model?: string;
+  /** the model fills a box of 1 x 1 x 1 and is stretched to the size. Only models of themes, see plugins/registry.ts */
+  stretched?: true;
   /** surfaces of the model in colours chosen by the user */
   paint?: (params: P) => Partial<Record<SlotName, string>>;
   /** what a visitor can do with it: kick it (a ball, as wide as high), push it over, bend it (a tree) */

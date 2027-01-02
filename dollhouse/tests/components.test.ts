@@ -1191,13 +1191,37 @@ describe("editor", () => {
       byTestId("icon-picture:star", el).click();
       byTestId("icon-color-red", el).click();
       const svg = '<svg viewBox="0 0 24 24"><path d="M4 4h16v16z" fill="red"/></svg>';
-      const input = byTestId<HTMLInputElement>("icon-upload-file", el);
+      byTestId("icon-upload", el).click();
+      const input = byTestId<HTMLInputElement>("icon-new-file", el);
       Object.defineProperty(input, "files", {
         value: [new NodeFile([svg], "Our Logo.svg", { type: "image/svg+xml" })],
         configurable: true,
       });
       input.dispatchEvent(new Event("change"));
-      await until(() => fake.frame() >= 0 && el.querySelector('[data-testid="icon-picture:icons.our-logo"]'), "upload");
+      const text = byTestId<HTMLTextAreaElement>("icon-new-svg", el);
+      await until(() => text.value === svg, "text of the file");
+      const name = byTestId<HTMLInputElement>("icon-new-name", el);
+      const add = byTestId<HTMLButtonElement>("icon-new-add", el);
+      assert.deepStrictEqual([name.value, add.disabled], ["our-logo", false]);
+      // checked with every letter
+      type(name, "Star");
+      assert.match(byTestId("icon-new-name-error", el).textContent ?? "", /"star" is taken: .*default set/);
+      assert.strictEqual(add.disabled, true);
+      type(name, "Our Logo");
+      assert.strictEqual(byTestId("icon-new-saved-as", el).textContent, 'Saved as "our-logo"');
+      type(text as never, "<svg><path></svg>");
+      assert.match(byTestId("icon-new-svg-error", el).textContent ?? "", /not a well-formed SVG/);
+      assert.strictEqual(add.disabled, true);
+      type(text as never, svg);
+      add.click();
+      const chosen = () => el.querySelector<HTMLInputElement>('[data-testid="icon-picture:icons.our-logo"]')?.checked;
+      await until(() => fake.frame() >= 0 && chosen(), "upload");
+      const shared = createClient(server.settings);
+      assert.deepStrictEqual(
+        (await shared.listLibrary()).map(({ path }) => path).filter((path) => path.includes("our-logo")),
+        ["icons/our-logo.svg"],
+      );
+      assert.ok((await shared.readManifest(key)).assets["icons.our-logo"], "its own copy");
       // white on the colour, or as it was painted
       const inHouse = () => el.querySelector("[data-testid=icons] .dh-icon-badge");
       fake.frame();
@@ -1240,6 +1264,27 @@ describe("editor", () => {
       assert.deepStrictEqual(events, ["hello.world", "room-1.open"]);
       assert.strictEqual(second.anchor.entityId, rooms[0]?.id);
       assert.ok(second.anchor.edgeId && Math.abs(second.anchor.y - 1.5) < 0.2);
+
+      // a camera: looks away from its wall, turned by its fields, by its beam, taken away again
+      const has = byTestId<HTMLInputElement>("icon-camera", el);
+      const heading = byTestId<HTMLInputElement>("icon-camera-heading", el);
+      assert.strictEqual(heading.closest<HTMLElement>("[hidden]") !== null, true);
+      has.click();
+      fake.frame();
+      assert.deepStrictEqual([heading.closest("[hidden]"), heading.value], [null, "90"]);
+      type(byTestId<HTMLInputElement>("icon-camera-tilt", el), "0");
+      fake.frame();
+      assert.ok(el.querySelector(`[data-testid="plan-camera:${second.id}"]`));
+      heading.blur();
+      send("pointerdown", [5.5, 1.5, 1.5]);
+      send("pointermove", [6.5, 0, 4.5]);
+      send("pointerup", [6.5, 0, 4.5]);
+      fake.frame();
+      assert.ok(Number(heading.value) > 100 && Number(heading.value) < 180, `it looks at ${heading.value}`);
+      has.click();
+      fake.frame();
+      // the icon goes back down with the next picture
+      fake.frame();
 
       // taken on the house and dragged along the wall
       send("pointerdown", [4.2, second.anchor.y, 1.5]);

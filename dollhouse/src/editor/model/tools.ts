@@ -41,7 +41,7 @@ import type { Snapping } from "./roof-tools.ts";
 import { dragRoof, pickRoof, planeAt, snapRoof, snapToRidge, spotOnPlane } from "./roof-tools.ts";
 import { addFence, addGround, addPointAt, addProp, previewProp } from "./site-commands.ts";
 import { dragSite, HOSE, pickSite, snapSite, STREET } from "./site-tools.ts";
-import { addIcon, anchorAt, iconsOn, moveIconOnPlan, surfaceBelow } from "./icon-commands.ts";
+import { addIcon, aimOnPlan, anchorAt, anchorInAir, HAND, iconsOn, moveIconBy, surfaceBelow } from "./icon-commands.ts";
 import { addFurniture, dragFurniture, placeUnder, startOfFurniture } from "./furniture-commands.ts";
 import { addPipe, gutterAt, snapPipe } from "./pipe-commands.ts";
 import type { Snapped } from "./snap.ts";
@@ -351,13 +351,15 @@ function createIconTool(context: ToolContext): Tool {
     down(pointer) {
       const scene = context.scene();
       const hit = surfaceBelow(scene, context.layer(), context.levelId(), pointer);
-      const anchor = hit && anchorAt(context.design(), scene, hit);
-      if (anchor) {
-        const added = addIcon(context.design(), context.ids, anchor);
-        context.apply(added.design);
-        context.select({ kind: "icon", roomId: null, iconId: added.iconId });
-        context.done();
-      }
+      const floor = context.layer() === "garden" ? undefined : scene.levels.find(({ id }) => id === context.levelId());
+      const at: [number, number, number] = [pointer.x, (floor?.elevation ?? 0) + HAND, pointer.z];
+      const anchor =
+        (hit && anchorAt(context.design(), scene, hit)) ??
+        anchorInAir(context.design(), scene, context.layer(), context.levelId(), at);
+      const added = addIcon(context.design(), context.ids, anchor);
+      context.apply(added.design);
+      context.select({ kind: "icon", roomId: null, iconId: added.iconId });
+      context.done();
     },
     move() {},
     up() {},
@@ -369,8 +371,14 @@ function createIconTool(context: ToolContext): Tool {
   };
 }
 
-/** icons lie over everything else */
+/** icons lie over everything else, and over them the handle of the camera of the selected one */
 function pickIcon(context: ToolContext, pointer: Point): Selection | null {
+  const before = context.selection();
+  const held =
+    before?.kind === "icon" ? context.scene().cameras.find(({ iconId }) => iconId === before.iconId) : undefined;
+  if (held && distance(held.handle, pointer) <= context.reach()) {
+    return { kind: "icon", roomId: null, iconId: held.iconId, aim: true };
+  }
   const near = iconsOn(context.scene().icons, context.layer(), context.levelId())
     .map(({ icon, at: [x, , z] }) => ({ iconId: icon.id, far: distance({ x, z }, pointer) }))
     .filter(({ far }) => far <= context.reach())
@@ -918,9 +926,12 @@ function createSelectTool(context: ToolContext): Tool {
   }
 
   function dragged({ design, selection, from }: Drag, pointer: Point): Design {
+    if (selection?.kind === "icon" && selection.aim) {
+      return aimOnPlan(design, context.scene(), selection.iconId, pointer);
+    }
     if (selection?.kind === "icon") {
-      const place = { layer: context.layer(), levelId: context.levelId() };
-      return moveIconOnPlan(design, context.scene(), place, selection.iconId, subtract(pointer, from));
+      const snap = context.free() ? 0 : context.attraction();
+      return moveIconBy(design, context.scene(), selection.iconId, subtract(pointer, from), snap);
     }
     if (selection && ["ground", "fence", "prop"].includes(selection.kind)) {
       const moved = dragSite(design, selection, from, pointer, snappingOf(context));

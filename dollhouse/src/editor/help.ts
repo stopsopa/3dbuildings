@@ -489,7 +489,7 @@ export const EDITOR_HELP: HelpRegistry = {
   "tool-icon": {
     name: "Icon",
     what: "A button on the house. Your page is told when a visitor clicks it.",
-    how: "Click on anything in the picture of the house or on the plan. It stays on that thing when it is moved.",
+    how: "Click anywhere in the picture of the house or on the plan, then drag it wherever you like. Alt = it does not click to walls.",
   },
   "icon-label": {
     name: "Label",
@@ -503,14 +503,30 @@ export const EDITOR_HELP: HelpRegistry = {
   },
   "icon-picture": {
     name: "Picture",
-    what: "The default set, and after it everything uploaded into this project.",
+    what: "The default set, and after it icons which were added in any project.",
     how: "Pick one. An uploaded one can be used for as many icons as you like.",
   },
   "icon-upload": {
-    name: "Upload an SVG or a picture",
-    what: "It joins the set above. An SVG is drawn white on the colour, as the default ones, and cleaned of everything which is not a drawing.",
-    how: "Choose an SVG, PNG, JPEG or WebP file.",
+    name: "Add an icon",
+    what: "Paste an SVG or choose a file and give it a name. It joins the set above, in all projects.",
+    how: "An SVG is drawn white on the colour, as the default ones, and cleaned of everything which is not a drawing.",
   },
+  "icon-new-name": {
+    name: "Name",
+    what: "By this name it is found in every project. Checked while you write whether it is free.",
+    how: "Letters and digits, others become a dash.",
+  },
+  "icon-new-choose": {
+    name: "Choose a file",
+    what: "An SVG is put into the text box, where it can be changed. A PNG, JPEG or WebP is kept as it is.",
+    how: "Click it.",
+  },
+  "icon-new-add": {
+    name: "Add icon",
+    what: "Saves it and puts it on this icon.",
+    how: "Needs a free name and an SVG or a file.",
+  },
+  "icon-new-cancel": { name: "Cancel", what: "Nothing is saved.", how: "Click it." },
   "icon-own-colors": {
     name: "Keep the colours of the file",
     what: "The SVG is shown as it was painted, with a ring in the colour below.",
@@ -522,9 +538,34 @@ export const EDITOR_HELP: HelpRegistry = {
     how: "Click a usual one, one which another icon of this house has, or the big field for any other.",
   },
   "icon-height": {
-    name: "Height on its thing",
-    what: "Measured from the bottom of what it sits on.",
-    how: "Metres. Easier: drag the icon in the picture of the house.",
+    name: "Height",
+    what: "Above the floor, in the garden above the ground. Moving it on the plan does not change it.",
+    how: "Metres. Or drag the icon in the picture of the house: it sits down on what is under it, with Alt it keeps its height.",
+  },
+  "icon-camera": {
+    name: "Camera",
+    what: "A small camera beside the icon, with a beam which shows where it looks. Visitors see it too.",
+    how: "Tick it, then drag the beam in the picture of the house, or the dot at its end on the plan: that one also makes it longer or shorter.",
+  },
+  "icon-camera-heading": {
+    name: "Direction",
+    what: "Where it looks on the plan: 0 = up, 90 = right, 180 = down, 270 = left.",
+    how: "Degrees, 0-360. Easier: drag its beam.",
+  },
+  "icon-camera-tilt": {
+    name: "Up or down",
+    what: "0 = straight ahead, less than 0 = down, more = up.",
+    how: "Degrees, -89 to 89.",
+  },
+  "icon-camera-angle": {
+    name: "How wide it sees",
+    what: "Angle between the left and the right side of its picture.",
+    how: "Degrees, 10-150. Usual cameras have 60-110.",
+  },
+  "icon-camera-reach": {
+    name: "How far it sees",
+    what: "Length of the beam. It goes through walls, only the ground ends it sooner.",
+    how: "Metres, 0.5-50. Easier: drag the dot at its end on the plan.",
   },
   "event-new": {
     name: "New event",

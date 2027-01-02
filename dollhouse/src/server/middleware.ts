@@ -13,7 +13,7 @@ import type { EndpointName } from "../settings/endpoints.ts";
 import { CLIENT_HEADER, ENDPOINT_NAMES, ENDPOINTS } from "../settings/endpoints.ts";
 import { MAX_ASSET } from "./asset-check.ts";
 import { createProjectService } from "./project-service.ts";
-import type { DollhouseStorage, StoredDocument } from "./storage.ts";
+import type { DollhouseStorage, StoredAsset, StoredDocument } from "./storage.ts";
 import { ASSET_TYPES, StorageError } from "./storage.ts";
 
 export type MiddlewareOptions = { storage: DollhouseStorage; readOnly?: boolean };
@@ -74,6 +74,21 @@ function sendDocument(res: Response, document: StoredDocument | null, type = "ap
     .send(document.body);
 }
 
+function sendFile(res: Response, path: string, file: StoredAsset | null): void {
+  if (!file) {
+    throw new StorageError(404, "no-asset", `asset "${path}" does not exist`);
+  }
+  // inert even when opened directly in a tab: an SVG can carry scripts
+  res
+    .set({
+      "Content-Type": file.contentType,
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+      "Cache-Control": "no-cache",
+    })
+    .send(Buffer.from(file.data));
+}
+
 export function dollhouseMiddleware(options: MiddlewareOptions): Router {
   if (typeof options?.storage?.readDocument !== "function") {
     throw new Error("dollhouseMiddleware: option storage is missing, expected a DollhouseStorage (like FsStorage)");
@@ -122,19 +137,20 @@ export function dollhouseMiddleware(options: MiddlewareOptions): Router {
     },
     readAsset: async ({ req, res, key }) => {
       const path = splat(req, "path");
-      const asset = await options.storage.readAsset(key, path);
-      if (!asset) {
-        throw new StorageError(404, "no-asset", `asset "${path}" does not exist`);
-      }
-      // inert even when opened directly in a tab: an SVG can carry scripts
-      res
-        .set({
-          "Content-Type": asset.contentType,
-          "X-Content-Type-Options": "nosniff",
-          "Content-Security-Policy": "default-src 'none'; sandbox",
-          "Cache-Control": "no-cache",
-        })
-        .send(Buffer.from(asset.data));
+      sendFile(res, path, await options.storage.readAsset(key, path));
+    },
+    listLibrary: async ({ res }) => {
+      res.json(await service.library().listLibrary());
+    },
+    readLibrary: async ({ req, res }) => {
+      const path = splat(req, "path");
+      sendFile(res, path, await service.library().readLibrary(path));
+    },
+    writeLibrary: async ({ req, res, binary }) => {
+      res.status(201).json(await service.saveLibrary(splat(req, "path"), binary));
+    },
+    useLibrary: async ({ req, res, key }) => {
+      res.status(201).json(await service.useLibrary(key, splat(req, "path")));
     },
     writeAsset: async ({ req, res, key, binary }) => {
       res.status(201).json(await service.saveAsset(key, splat(req, "path"), binary));

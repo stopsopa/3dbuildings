@@ -618,19 +618,56 @@ test("tour-11: icon clicked, hidden behind the house, put down, event renamed, h
   await done("event");
   const svg =
     '<svg viewBox="0 0 24 24"><path d="M3 21L12 3l9 18z" fill="#e33"/><circle cx="12" cy="15" r="3" fill="#33e"/></svg>';
-  await page
-    .getByTestId("icon-upload-file")
-    .setInputFiles({ name: "Our Logo.svg", mimeType: "image/svg+xml", buffer: Buffer.from(svg) });
+  await page.getByTestId("icon-upload").click();
+  await page.getByTestId("icon-new-svg").fill(svg);
+  await page.getByTestId("icon-new-name").fill("Star");
+  await expect(page.getByTestId("icon-new-name-error")).toContainText("is taken");
+  await expect(page.getByTestId("icon-new-add")).toBeDisabled();
+  await page.getByTestId("icon-new-name").fill("Our Logo");
+  await shot("new-icon");
+  await page.getByTestId("icon-new-add").click();
   await expect(page.getByTestId("icon-picture:icons.our-logo")).toBeChecked();
   await page.getByTestId("icon-color-purple").click();
   await page.getByTestId("icon-picture:info").scrollIntoViewIfNeeded();
   await shot("form");
+  await page.getByTestId("icon-camera").check();
+  await page.getByTestId("icon-camera-reach").fill("1.5");
+  await page.getByTestId("icon-camera-reach").blur();
+  const handle = await boxOf(page.getByTestId("plan-camera-handle"));
+  const grip = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
+  await page.mouse.move(grip.x, grip.y);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 60, grip.y + 90, { steps: 5 });
+  await shot("camera");
+  await page.mouse.up();
+  const heading = Number(await page.getByTestId("icon-camera-heading").inputValue());
+  expect(heading).toBeGreaterThan(20);
+  expect(heading).toBeLessThan(200);
+  expect(Number(await page.getByTestId("icon-camera-reach").inputValue())).toBeGreaterThan(1.6);
+  await done("camera");
   await expect(visitor.locator(".dh-icon-shape")).toHaveCount(1);
   // the page of the visitor has loaded the house again, and stays as it was
   await expect(visitor.locator(".dh-icon")).toHaveCount(8);
   await expect(visitor.getByTestId("peel-label")).toHaveText("First floor");
   await visitor.getByTestId("peel-off").click();
   await visitor.evaluate((el: HTMLElement & { setView(view: object): void }) => el.setView({ elevationDeg: 80 }));
+  // the small camera and its beam, from near
+  await visitor.evaluate((el: HTMLElement & { setView(view: object): void }) =>
+    el.setView({ elevationDeg: 40, distance: 0.34, targetOffset: [0, -0.5, 0] }),
+  );
+  await page.waitForTimeout(600);
+  await visitor.screenshot({ path: info.outputPath("camera-near.png") });
+  await visitor.evaluate((el: HTMLElement & { setView(view: object): void; setPeel(step: number): void }) => {
+    el.setPeel(0);
+    el.setView({ elevationDeg: 25, distance: 0.7, targetOffset: [0, 0, 0] });
+  });
+  await page.waitForTimeout(2500);
+  await visitor.screenshot({ path: info.outputPath("camera-through-walls.png") });
+  await visitor.evaluate((el: HTMLElement & { setPeel(step: number): void }) => el.setPeel(2));
+  await page.waitForTimeout(1500);
+  await visitor.evaluate((el: HTMLElement & { setView(view: object): void }) =>
+    el.setView({ elevationDeg: 80, distance: 1, targetOffset: [0, 0, 0] }),
+  );
   await visitor.getByRole("button", { name: "Living room", exact: true }).click();
   await expect(page.getByTestId("event-log")).toContainText("hello.world");
 

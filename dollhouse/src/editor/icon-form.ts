@@ -9,8 +9,8 @@ import type { Design, Icon } from "../core/schema/types.ts";
 import type { Ui } from "../ui/controls.ts";
 import { h } from "../ui/dom.ts";
 import { isDrawing, pictureOf } from "../viewer/icons/overlay.ts";
-import type { Pictures } from "./finishes.ts";
-import { colorField, pictureButton } from "./finishes.ts";
+import { colorField } from "./finishes.ts";
+import { openIconDialog } from "./icon-dialog.ts";
 import {
   addEvent,
   EVENT_NAME,
@@ -35,6 +35,14 @@ const ICON_COLORS = {
 const WRONG_NAME = "Letters, digits and . : _ - and a letter first, like kitchen.open";
 
 type Actions = { apply: (design: Design, merge: string) => void; current: () => Design };
+/** default set, library of all projects and icons of this one, as one list */
+type IconSource = {
+  addressOf: (key: string) => string | null;
+  uploaded: () => string[];
+  ownerOf: (name: string) => string | null;
+  take: (key: string) => Promise<boolean>;
+  add: (path: string, file: Blob) => Promise<string | null>;
+};
 type Part = { elements: HTMLElement[]; show: (design: Design) => void };
 
 /** called when the field is left or Enter is pressed, with something else than before */
@@ -48,12 +56,7 @@ function onDone(input: HTMLInputElement, done: () => void): void {
   });
 }
 
-export function iconForm(
-  ui: Ui,
-  iconId: string,
-  actions: Actions,
-  pictures: Pictures & { uploaded: () => string[] },
-): Part {
+export function iconForm(ui: Ui, iconId: string, actions: Actions, pictures: IconSource): Part {
   const iconOf = ({ icons }: Design) => icons.find(({ id }) => id === iconId);
   const change = (patch: Parameters<typeof updateIcon>[2], name: string) =>
     actions.apply(updateIcon(actions.current(), iconId, patch), `icon-${name}`);
@@ -93,19 +96,31 @@ export function iconForm(
         label: picture.replace(/^icons\./, "").replaceAll("-", " "),
         picture: badge,
       })),
-      (value) => change({ picture: value, ownColors: undefined }, "picture"),
+      async (value) => {
+        if (await pictures.take(value)) {
+          change({ picture: value, ownColors: undefined }, "picture");
+        } else {
+          list?.set(iconOf(actions.current())?.picture ?? "");
+        }
+      },
       "badges",
     );
     choices.replaceChildren(list.element);
   };
-  const own = pictureButton(
-    ui,
-    "icon-upload",
-    "Upload an SVG or a picture",
-    pictures.upload,
-    (key) => change({ picture: key, ownColors: undefined }, "picture"),
-    true,
-  );
+  const own = ui.button({
+    testId: "icon-upload",
+    label: "Add an icon",
+    secondary: true,
+    tip: "left",
+    onClick: () =>
+      openIconDialog(ui, pictures.ownerOf, async (path, file) => {
+        const key = await pictures.add(path, file);
+        if (key !== null) {
+          change({ picture: key, ownColors: undefined }, "picture");
+        }
+        return key !== null;
+      }),
+  });
   const keeps = ui.toggle("icon-own-colors", "Keep the colours of the file", "checkbox");
   keeps.input.addEventListener("input", () => change({ ownColors: keeps.input.checked || undefined }, "own-colors"));
 

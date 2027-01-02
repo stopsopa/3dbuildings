@@ -4,7 +4,7 @@
  */
 import type { SlotName } from "../../theme-api/slots.ts";
 import { SLOTS } from "../../theme-api/slots.ts";
-import type { TextureFiles, Theme, ThemeIndex } from "../../theme-api/theme.ts";
+import type { Render, Shading, TextureFiles, Theme, ThemeIndex, UserColors } from "../../theme-api/theme.ts";
 
 export type SurfaceLook = {
   color: string;
@@ -47,4 +47,51 @@ export function lookOf(theme: Theme, files: ThemeIndex[string]["textures"], base
     };
   }
   return look;
+}
+
+/** how everything is drawn, worked out from the theme and from what the house says about it */
+export type Style = {
+  shading: Shading;
+  userColors: UserColors;
+  /** colour of lines along edges, null = none */
+  edges: string | null;
+  /** the one colour of clay, and of faces between lines. null = every surface has its own */
+  paper: string | null;
+};
+export const PLAIN_STYLE: Style = { shading: "pbr", userColors: "keep", edges: null, paper: null };
+const PAPER = { clay: "#f1eee8", lines: "#ffffff" };
+const INK = "#26323d";
+
+/** drawing: "theme" = as it was made */
+export function styleOf(render: Render | undefined, drawing: "theme" | Shading): Style {
+  const shading = drawing === "theme" ? (render?.shading ?? "pbr") : drawing;
+  const isOwn = shading === render?.shading;
+  const isPaper = shading === "clay" || shading === "lines";
+  return {
+    shading,
+    userColors: isPaper ? "ignore" : (render?.userColors ?? "keep"),
+    edges: shading === "lines" ? ((isOwn ? render?.edges : undefined) ?? INK) : isOwn ? (render?.edges ?? null) : null,
+    paper: isPaper ? ((isOwn ? render?.paper : undefined) ?? PAPER[shading]) : null,
+  };
+}
+
+/** glass stays glass, and tools of the editor have to be seen */
+const KEPT: readonly string[] = ["glass", "selection", "selection.soft", "faded", "missing"];
+
+/** surfaces as this style draws them: paper has one colour, facets have no textures */
+export function styled(look: Look, { shading, paper }: Style): Look {
+  if (shading === "pbr") {
+    return look;
+  }
+  return Object.fromEntries(
+    Object.entries(look).map(([slot, surface]): [string, SurfaceLook] => {
+      if (KEPT.includes(slot)) {
+        return [slot, surface];
+      }
+      const { texture, ...plain } = surface;
+      // colour of a textured surface means nothing without its texture
+      const color = paper ?? (texture ? SLOTS[slot as SlotName] : plain.color);
+      return [slot, paper ? { color, roughness: 1, metalness: 0 } : { ...plain, color }];
+    }),
+  ) as Look;
 }

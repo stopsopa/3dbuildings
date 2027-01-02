@@ -54,7 +54,6 @@ export function colorField(
 }
 
 const PICTURES = "image/png,image/jpeg,image/webp";
-const DRAWINGS = "image/svg+xml";
 
 /** button which asks for a picture. upload: puts it into the project and returns its key, null = it did not work */
 export function pictureButton(
@@ -63,11 +62,8 @@ export function pictureButton(
   label: string,
   upload: (file: File) => Promise<string | null>,
   onDone: (key: string) => void,
-  /** SVG too: for what is small and has to be sharp */
-  drawings = false,
 ): HTMLElement {
-  const accept = drawings ? `${DRAWINGS},${PICTURES}` : PICTURES;
-  const input = h("input", { type: "file", accept, hidden: true, "data-testid": `${testId}-file` });
+  const input = h("input", { type: "file", accept: PICTURES, hidden: true, "data-testid": `${testId}-file` });
   input.addEventListener("change", () => {
     const [file] = input.files ?? [];
     input.value = "";

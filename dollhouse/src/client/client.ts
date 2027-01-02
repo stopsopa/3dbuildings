@@ -167,6 +167,16 @@ export function createClient(settings: DollhouseSettings, signal?: AbortSignal) 
     async deleteAsset(key: string, path: string): Promise<void> {
       await request("deleteAsset", { key, path });
     },
+    /** icons for all projects */
+    listLibrary: () => json<AssetInfo[]>("listLibrary", {}),
+    libraryUrl: (path: string) => url("readLibrary", { path }),
+    async writeLibrary(path: string, file: Blob): Promise<void> {
+      await request("writeLibrary", { path }, file);
+    },
+    /** puts a copy of one into a project */
+    async useLibrary(key: string, path: string): Promise<void> {
+      await request("useLibrary", { key, path });
+    },
     writeConfig: (key: string, config: Config, revision?: string) => save("writeConfig", key, config, revision),
   };
 }

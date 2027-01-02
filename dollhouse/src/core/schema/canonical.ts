@@ -275,7 +275,7 @@ export function canonicalizeDesign(design: Design): Design {
         params: canonicalParams(prop.params),
       })),
     },
-    icons: [...design.icons].sort(byId).map(({ id, anchor, picture, ownColors, color, label, event }) => ({
+    icons: [...design.icons].sort(byId).map(({ id, anchor, picture, ownColors, color, label, event, camera }) => ({
       id,
       anchor: {
         entityId: anchor.entityId,
@@ -290,6 +290,15 @@ export function canonicalizeDesign(design: Design): Design {
       ...(color === undefined ? {} : { color: color.toLowerCase() }),
       label,
       ...(event === undefined ? {} : { event }),
+      ...(camera === undefined
+        ? {}
+        : {
+            camera: {
+              towards: camera.towards.map((value) => snap(value)) as typeof camera.towards,
+              angleDeg: snap(camera.angleDeg, ANGLE_GRID),
+              reach: snap(camera.reach),
+            },
+          }),
     })),
     events: [...new Set(design.events)].sort(),
   };

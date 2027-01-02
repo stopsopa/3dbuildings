@@ -27,6 +27,10 @@ export interface DollhouseStorage {
   writeAsset(key: string, path: string, data: Uint8Array, contentType: string): Promise<void>;
   /** recoverable: kept aside, not destroyed */
   deleteAsset(key: string, path: string): Promise<void>;
+  /** optional: files for all projects. A project gets a copy of what it uses, so it never depends on them */
+  listLibrary?(): Promise<AssetInfo[]>;
+  readLibrary?(path: string): Promise<StoredAsset | null>;
+  writeLibrary?(path: string, data: Uint8Array, contentType: string): Promise<void>;
   /** optional, newest first. writeDocument keeps earlier versions of design and config by itself */
   listHistory?(key: string): Promise<HistoryEntry[]>;
   readHistory?(key: string, id: string): Promise<StoredDocument | null>;

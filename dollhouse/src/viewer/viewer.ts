@@ -16,6 +16,8 @@ import { browserEnvironment } from "../component/environment.ts";
 import type { SceneDescription } from "../core/build.ts";
 import type { EventsModule } from "../core/events-module.ts";
 import { eventsOf } from "../core/events-module.ts";
+import { SITE } from "../core/site/place.ts";
+import { CAMERA } from "../core/icons/cameras.ts";
 import type { PlacedIcon } from "../core/icons/icons.ts";
 import type { Part, Vec3 } from "../core/parts.ts";
 import { buildScene } from "../core/build.ts";
@@ -54,7 +56,7 @@ import { clampPeel, createFlights, keyOfPart, peelSteps, restingLifts, withInsid
 import type { Detail } from "./detail.ts";
 import { lighten } from "./detail.ts";
 import type { Hit } from "./pick.ts";
-import { isBlocked, onHeight, pickPart, rayThrough } from "./pick.ts";
+import { isBlocked, isOnCamera, onHeight, pickPart, rayThrough } from "./pick.ts";
 import { createLeaves, crownOf } from "./leaves.ts";
 import type { Found } from "./play.ts";
 import { bentPoint, createPlay } from "./play.ts";
@@ -86,7 +88,10 @@ export type Spot = {
   /** id of the icon under it, which lies over everything */
   icon: string | null;
   /** from the eye */
+  from: Vec3;
   towards: Vec3;
+  /** the camera of this icon, or what it sees, is under it */
+  onCamera: (iconId: string) => boolean;
   on: (height: number) => Point | null;
 };
 
@@ -350,6 +355,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
         normal: placed.normal,
         there: isThere(placed, lifts),
         blocked: iconWatch.isBlocked(placed.icon.id),
+        raised: placed.icon.camera !== undefined,
       })),
       {
         camera,
@@ -860,7 +866,9 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     return {
       icon: options.tool ? iconAt({ clientX, clientY }) : null,
       hit: pickPart(still, ray, inside(restingLifts(scene.levels, peel)), swings.at(environment.now())),
+      from: ray.from,
       towards: ray.towards,
+      onCamera: (iconId) => isOnCamera(shown, ray, iconId),
       on: (height) => onHeight(ray, height),
     };
   }
@@ -948,13 +956,18 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     // the editor shows everything, whatever it costs
     const light = lighten(all, options.tool || !config.quality.adaptive ? "high" : quality.tier, ...marked());
     detail = light.detail;
-    const parts = [...light.parts];
+    // a camera goes away with the neighbour it is on
+    const gone = new Set(
+      config.ghost.mode === "off" ? scene.parts.filter(({ ghost }) => ghost).map(({ entityId }) => entityId) : [],
+    );
+    const parts = light.parts.filter(({ kind, entityId }) => kind !== CAMERA || !gone.has(entityId));
     const { mode, margin, thickness } = config.base;
     if (mode === "slab" && scene.siteBounds) {
       parts.push(buildBase(scene.siteBounds, margin, thickness));
     }
     shown = parts;
-    holders = new Set(parts.map(({ entityId }) => entityId));
+    // a pin may belong to a floor, or to the garden as a whole
+    holders = new Set([...parts.flatMap(({ entityId, level }) => [entityId, level]), SITE]);
     iconsChanged += 1;
     overlay.setIcons(scene.icons, (key) => pictures.get(key) ?? null);
     yard = yardOf(scene);
