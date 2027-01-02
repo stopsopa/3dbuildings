@@ -709,6 +709,9 @@ test("tour-15: sun put by hand, fixed to the picture, brightness, colour", async
   await page.getByTestId("tuner-sun-color:own").check();
   await done("color");
   await page.getByTestId("tuner-glass:opaque").check();
+  // far down in the tab, its name is still there
+  await page.getByTestId("tuner-glass-tint").scrollIntoViewIfNeeded();
+  await expect(page.getByTestId("tuner-tab-light")).toBeInViewport();
   await done("glass");
   await shot("glass");
 });

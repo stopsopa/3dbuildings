@@ -1650,6 +1650,20 @@ describe("tuner", () => {
     const gone = light()?.sun as Vec3;
     assert.ok(Math.hypot(gone[0] - followed[0], gone[2] - followed[2]) > 0.2);
     assert.strictEqual(gone[1], followed[1]);
+    // other settings leave it going, also those of the turning house
+    const goesOn = (change: () => void) => {
+      const before = light()?.sun as Vec3;
+      change();
+      pass(500);
+      const now = light()?.sun as Vec3;
+      return Math.hypot(now[0] - before[0], now[2] - before[2]) > 0.02;
+    };
+    assert.ok(goesOn(() => type(byTestId<HTMLInputElement>("tuner-ambient", el), "1")));
+    assert.ok(goesOn(() => byTestId("tuner-glass:simple", el).click()));
+    assert.ok(goesOn(() => byTestId("tuner-spin", el).click()));
+    byTestId("tuner-spin", el).click();
+    assert.ok(!goesOn(() => byTestId("tuner-sun-direction:ccw", el).click()));
+    pass(5000);
     byTestId("viewer-canvas", el).dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
     fake.frame();
     const stopped = light()?.sun;

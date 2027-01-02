@@ -13,6 +13,7 @@
     flex: 1;
     display: grid;
     grid-template-columns: minmax(0, 1fr) 390px;
+    grid-template-rows: minmax(0, 1fr);
     min-height: 0;
   }
 
@@ -53,10 +54,30 @@
     }
   }
 
+  /* names of the tabs stay on top, what is in the open one scrolls */
   .dh-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
     padding: 16px;
-    overflow: auto;
     border-left: 1px solid #dadce0;
+
+    & > [data-vanilla-tabs] {
+      flex: 0 1 auto;
+      grid-template-rows: auto minmax(0, 1fr);
+      min-height: 0;
+    }
+
+    & > [data-vanilla-tabs] > [data-tabs] {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+
+      & > div.active {
+        min-height: 0;
+        overflow-y: auto;
+      }
+    }
   }
 
   .dh-panel-actions {
@@ -198,7 +219,7 @@
   @media (max-width: 700px) {
     .dh-panes {
       grid-template-columns: none;
-      grid-template-rows: 1fr auto;
+      grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
     }
   }
 }

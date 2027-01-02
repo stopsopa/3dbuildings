@@ -456,6 +456,9 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     {
       spin: createSpin(),
       settings: () => config.motion.autoRotate,
+      /** what it is about: when this is changed it begins anew, any other setting leaves it going */
+      about: (): unknown => config.motion.autoRotate,
+      was: "",
       // the house seems to go round clockwise when the camera goes the other way
       turn: (degrees: number) => changeView({ ...view, azimuthDeg: view.azimuthDeg - degrees }),
       cancel: null as (() => void) | null,
@@ -463,6 +466,11 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     {
       spin: createSpin(),
       settings: () => config.lighting.sun.autoRotate,
+      about(): unknown {
+        const { autoRotate, azimuthDeg, elevationDeg, relativeTo } = config.lighting.sun;
+        return [autoRotate, azimuthDeg, elevationDeg, relativeTo];
+      },
+      was: "",
       turn(degrees: number): void {
         sunTurn = (sunTurn + degrees) % 360;
         requestDraw();
@@ -476,6 +484,18 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     for (const turning of turnings) {
       turning.spin.touch(environment.now());
       waitForTurning(turning);
+    }
+  }
+
+  /** settings were changed: only what they are about begins anew */
+  function restartChanged(): void {
+    for (const turning of turnings) {
+      const now = JSON.stringify(turning.about());
+      if (now !== turning.was) {
+        turning.was = now;
+        turning.spin.touch(environment.now());
+        waitForTurning(turning);
+      }
     }
   }
 
@@ -581,7 +601,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     // nobody has moved it yet: a screen which got another start view shows it. Otherwise only kept inside of the limits
     const isAtStart = JSON.stringify(view) === JSON.stringify(clampView(viewOf(start), config.limits));
     changeView(isAtStart && byWidth ? viewOf(config.view) : view);
-    touch();
+    restartChanged();
   }
 
   /** which settings for narrow elements count now */
