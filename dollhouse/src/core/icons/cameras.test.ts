@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import { readDefault } from "../../../tests/helpers/fixtures.ts";
 import { isBlocked, isOnCamera, pickPart } from "../../viewer/pick.ts";
+import { laptopMs } from "../../../tests/helpers/speed.ts";
 import { buildScene } from "../build.ts";
 import type { Part, Vec3 } from "../parts.ts";
 import { canonicalizeDesign } from "../schema/canonical.ts";
@@ -90,16 +91,10 @@ describe("cameras of icons", () => {
   it("many cameras cost little: the house is built again with every move of the hand", () => {
     const [icon] = withCamera([1, 0, 0], { reach: 10 }).icons as [Icon];
     const ten = { ...family, icons: Array.from({ length: 10 }, (_, index) => ({ ...icon, id: `icon-${index + 50}` })) };
-    const fastest = (design: Design) =>
-      Math.min(
-        ...Array.from({ length: 12 }, () => {
-          const start = performance.now();
-          buildScene(design);
-          return performance.now() - start;
-        }),
-      );
-    const each = (fastest(ten) - fastest({ ...family, icons: [] })) / 10;
-    assert.ok(each < 12, `${each.toFixed(1)} ms for one camera`);
+    // the house alone takes about 8, each of ten cameras with a long beam 2 to 3
+    const MOST_MS = 60;
+    const needed = laptopMs(() => buildScene(ten), MOST_MS);
+    assert.ok(needed < MOST_MS, `${needed.toFixed(1)} ms on a laptop`);
   });
 
   it("is never in the way: measures of the house, pointer, other icons, things", () => {

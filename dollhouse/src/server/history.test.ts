@@ -38,7 +38,7 @@ describe("FsStorage history", () => {
     const { directory, remove } = await withTempDir();
     try {
       let now = Date.now();
-      const storage = new FsStorage(directory, () => now);
+      const storage = new FsStorage(directory, { now: () => now });
       await storage.createProject("house");
       for (const body of ["one", "two", "two", "three"]) {
         await storage.writeDocument("house", "design", body);

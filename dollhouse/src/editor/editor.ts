@@ -99,7 +99,8 @@ import {
 } from "./model/site-commands.ts";
 import { addPipe, deletePipe, movePipe, pipesOf } from "./model/pipe-commands.ts";
 import { createSwatches } from "./swatches.ts";
-import { assetKeyOf } from "../core/manifest.ts";
+import { assetKeyOf, libraryFileOf, libraryKeyOf } from "../core/manifest.ts";
+import { iconName } from "./icon-dialog.ts";
 import {
   addIcon,
   aimInHouse,
@@ -1357,66 +1358,55 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       pictures.set(assetKey, client.assetUrl(key, path));
       viewer.setPictures(pictures);
     };
-    /** icons for all projects, by key. One which is used here gets a copy in this project */
-    const library = new Map<string, { path: string; address: string }>();
-    const hasLibrary = (["listLibrary", "readLibrary", "writeLibrary", "useLibrary"] as const).every((name) =>
+    /** icons for all projects, names of their files. A house only names one, it gets no copy */
+    const library = new Set<string>();
+    const hasLibrary = (["listLibrary", "readLibrary", "writeLibrary"] as const).every((name) =>
       hasEndpoint(settings, name),
     );
-    if (hasLibrary) {
-      client.listLibrary().then(
-        (files) => {
-          files.forEach(({ path }) => library.set(assetKeyOf(path), { path, address: client.libraryUrl(path) }));
-          scheduleDraw();
-        },
-        // a server without one: icons of this project are enough
-        () => {},
-      );
-    }
+    /** false: the server has no directory for icons, every project keeps its own. An icon which is added waits for it */
+    const isShared: Promise<boolean> = hasLibrary
+      ? client.listLibrary().then(
+          (files) => {
+            files.forEach(({ path }) => library.add(path));
+            scheduleDraw();
+            return true;
+          },
+          () => false,
+        )
+      : Promise.resolve(false);
     const inspector = createInspector(ui, {
-      addressOf: (assetKey) => pictures.get(assetKey) ?? library.get(assetKey)?.address ?? null,
-      uploadedIcons: () =>
-        [...new Set([...pictures.keys(), ...library.keys()])]
-          .filter((assetKey) => assetKey.startsWith("icons."))
-          .sort(),
+      addressOf: (assetKey) => {
+        const shared = libraryFileOf(assetKey);
+        return shared === null ? (pictures.get(assetKey) ?? null) : client.libraryUrl(shared);
+      },
+      uploadedIcons: () => [
+        ...[...pictures.keys()].filter((assetKey) => assetKey.startsWith("icons.")).sort(),
+        ...[...library].sort().map(libraryKeyOf),
+      ],
       iconOwner(name) {
-        const assetKey = `icons.${name}`;
         return isGlyph(name)
           ? "it is in the default set"
-          : pictures.has(assetKey)
+          : pictures.has(`icons.${name}`)
             ? "this project has one"
-            : library.has(assetKey)
-              ? "it is in the library"
+            : [...library].some((file) => iconName(file) === name)
+              ? "it is in the directory of icons"
               : null;
       },
-      async takeIcon(assetKey) {
-        const shared = library.get(assetKey);
-        if (!shared || pictures.has(assetKey)) {
-          return true;
-        }
+      async addIcon(file, content) {
+        const shared = await isShared;
         try {
-          await client.useLibrary(key, shared.path);
-        } catch (error) {
-          report(error);
-          return false;
-        }
-        addPicture(assetKey, shared.path);
-        return true;
-      },
-      async addIcon(path, file) {
-        const assetKey = assetKeyOf(path);
-        try {
-          if (hasLibrary) {
-            await client.writeLibrary(path, file);
-            library.set(assetKey, { path, address: client.libraryUrl(path) });
-            await client.useLibrary(key, path);
-          } else {
-            await client.writeAsset(key, path, file);
+          if (shared) {
+            await client.writeLibrary(file, content);
+            library.add(file);
+            return libraryKeyOf(file);
           }
+          await client.writeAsset(key, `icons/${file}`, content);
         } catch (error) {
           report(error);
           return null;
         }
-        addPicture(assetKey, path);
+        const assetKey = assetKeyOf(`icons/${file}`);
+        addPicture(assetKey, `icons/${file}`);
         return assetKey;
       },
       async upload(folder, file) {

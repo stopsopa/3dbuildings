@@ -100,10 +100,8 @@ export function createInspector(
     uploadedIcons: () => string[];
     /** who has an icon of this name already, null = it is free */
     iconOwner: (name: string) => string | null;
-    /** an icon of the library is going to be used: this project gets a copy. false = it did not work */
-    takeIcon: (key: string) => Promise<boolean>;
     /** new one, for all projects. null = it did not work, the user was told */
-    addIcon: (path: string, file: Blob) => Promise<string | null>;
+    addIcon: (fileName: string, file: Blob) => Promise<string | null>;
   },
 ) {
   const element = h("div", { class: "dh-inspector", "data-testid": "inspector" });
@@ -216,7 +214,6 @@ export function createInspector(
       addressOf: pictures.addressOf,
       uploaded: actions.uploadedIcons,
       ownerOf: actions.iconOwner,
-      take: actions.takeIcon,
       add: actions.addIcon,
     });
     fillers.push(({ design }) => show(design));

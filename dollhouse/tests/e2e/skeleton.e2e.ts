@@ -567,7 +567,8 @@ test("tour-10: wallpaper, floor, sofa, picture, kitchen, cat, person, chimney", 
   await put("furniture.wardrobe", bedroom, 0.8, 0.9);
   await put("living.figure", bedroom, 0.6, 0.35);
   await done("person");
-  await page.locator('[data-testid^="plan-furniture:furniture-1"]').first().click();
+  // by its whole id: new things get random ones, which may begin the same way
+  await page.getByTestId("plan-furniture:furniture-1").click();
   await page.getByTestId("param-length").fill("3.6");
   await done("kitchen");
   await page.getByTestId("view-house").click();
@@ -626,7 +627,7 @@ test("tour-11: icon clicked, hidden behind the house, put down, event renamed, h
   await page.getByTestId("icon-new-name").fill("Our Logo");
   await shot("new-icon");
   await page.getByTestId("icon-new-add").click();
-  await expect(page.getByTestId("icon-picture:icons.our-logo")).toBeChecked();
+  await expect(page.getByTestId("icon-picture:library.our-logo.svg")).toBeChecked();
   await page.getByTestId("icon-color-purple").click();
   await page.getByTestId("icon-picture:info").scrollIntoViewIfNeeded();
   await shot("form");

@@ -11,6 +11,7 @@ import { describeScene } from "../../tools/describe-scene.ts";
 import { decodePng, differenceOf } from "../../tools/png.ts";
 import { randomHouse } from "../../tools/random-house.ts";
 import type { SceneDescription } from "./build.ts";
+import { laptopMs } from "../../tests/helpers/speed.ts";
 import { buildScene } from "./build.ts";
 import type { Part } from "./parts.ts";
 import type { Design, Finding } from "./schema/index.ts";
@@ -125,13 +126,8 @@ describe("speed", () => {
   it("typical house is built within one frame, so dragging a corner needs no partial rebuild", () => {
     const FRAME_MS = 16;
     const { design } = allHouses().find(({ key }) => key === "example-family-house") as { design: Design };
-    const times = Array.from({ length: 30 }, () => {
-      const start = performance.now();
-      buildScene(design);
-      return performance.now() - start;
-    });
-    // the fastest: the others were disturbed by tests running beside
-    assert.ok(Math.min(...times) < FRAME_MS, `${Math.min(...times).toFixed(1)} ms`);
+    const needed = laptopMs(() => buildScene(design), FRAME_MS);
+    assert.ok(needed < FRAME_MS, `${needed.toFixed(1)} ms on a laptop`);
   });
 });
 

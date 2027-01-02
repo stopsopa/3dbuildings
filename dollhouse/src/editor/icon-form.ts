@@ -35,13 +35,12 @@ const ICON_COLORS = {
 const WRONG_NAME = "Letters, digits and . : _ - and a letter first, like kitchen.open";
 
 type Actions = { apply: (design: Design, merge: string) => void; current: () => Design };
-/** default set, library of all projects and icons of this one, as one list */
+/** default set, icons for all projects and those of this one, as one list */
 type IconSource = {
   addressOf: (key: string) => string | null;
   uploaded: () => string[];
   ownerOf: (name: string) => string | null;
-  take: (key: string) => Promise<boolean>;
-  add: (path: string, file: Blob) => Promise<string | null>;
+  add: (fileName: string, file: Blob) => Promise<string | null>;
 };
 type Part = { elements: HTMLElement[]; show: (design: Design) => void };
 
@@ -93,16 +92,13 @@ export function iconForm(ui: Ui, iconId: string, actions: Actions, pictures: Ico
       "Picture",
       [...badges].map(([picture, { badge }]) => ({
         value: picture,
-        label: picture.replace(/^icons\./, "").replaceAll("-", " "),
+        label: picture
+          .replace(/^icons\./, "")
+          .replace(/^library\.(.*)\.[a-z]+$/, "$1")
+          .replaceAll("-", " "),
         picture: badge,
       })),
-      async (value) => {
-        if (await pictures.take(value)) {
-          change({ picture: value, ownColors: undefined }, "picture");
-        } else {
-          list?.set(iconOf(actions.current())?.picture ?? "");
-        }
-      },
+      (value) => change({ picture: value, ownColors: undefined }, "picture"),
       "badges",
     );
     choices.replaceChildren(list.element);
@@ -113,8 +109,8 @@ export function iconForm(ui: Ui, iconId: string, actions: Actions, pictures: Ico
     secondary: true,
     tip: "left",
     onClick: () =>
-      openIconDialog(ui, pictures.ownerOf, async (path, file) => {
-        const key = await pictures.add(path, file);
+      openIconDialog(ui, pictures.ownerOf, async (fileName, file) => {
+        const key = await pictures.add(fileName, file);
         if (key !== null) {
           change({ picture: key, ownColors: undefined }, "picture");
         }

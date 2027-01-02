@@ -36,6 +36,13 @@ export function suggestKey(name: string): string {
 /** picture of a project, key in manifest.assets */
 export const PREVIEW_ASSET = "preview";
 
+/** icons for all houses stay where they are: a house only names the file, "library.kitchen.svg" */
+const LIBRARY = "library.";
+export const libraryKeyOf = (file: string): string => LIBRARY + file;
+/** null: it is not one of them */
+export const libraryFileOf = (key: string): string | null =>
+  key.startsWith(LIBRARY) ? key.slice(LIBRARY.length) : null;
+
 /** "icons/kitchen.svg" -> "icons.kitchen" */
 export function assetKeyOf(path: string): string {
   return path.replace(/\.[a-z]+$/, "").replaceAll("/", ".");

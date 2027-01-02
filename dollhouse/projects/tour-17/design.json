@@ -1493,7 +1493,7 @@
           0
         ]
       },
-      "picture": "phone",
+      "picture": "library.stopsopa-history.svg",
       "color": "#188038",
       "label": "Arrange a visit",
       "event": "contact.open",

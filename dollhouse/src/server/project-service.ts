@@ -33,7 +33,7 @@ import * as v from "valibot";
 
 import { checkAsset } from "./asset-check.ts";
 import { contentRevision } from "./fs-storage.ts";
-import type { AssetInfo, DollhouseStorage, StoredDocument } from "./storage.ts";
+import type { AssetInfo, StoredAsset, DollhouseStorage, StoredDocument } from "./storage.ts";
 import { NoProjectError, StorageError } from "./storage.ts";
 import type { ArchiveFile } from "./tar.ts";
 import { packArchive, unpackArchive } from "./tar.ts";
@@ -249,6 +249,16 @@ export function createProjectService(storage: DollhouseStorage, now: () => Date 
     };
   }
 
+  /** somebody may have put a file there by hand: an SVG is cleaned before anybody gets it. null = it is not one */
+  async function readIcon(path: string): Promise<StoredAsset | null> {
+    const stored = await library().readLibrary(path);
+    try {
+      return stored && { ...stored, data: checkAsset(path, stored.data).data };
+    } catch {
+      return null;
+    }
+  }
+
   return {
     storage,
     readManifest,
@@ -348,18 +358,18 @@ export function createProjectService(storage: DollhouseStorage, now: () => Date 
     /** uploaded file: checked, cleaned, entered in the catalog. A file is never silently replaced by another one */
     saveAsset: (key: string, path: string, upload: Uint8Array) => locked(key, () => putAsset(key, path, upload)),
 
-    /** file for all projects, the same checks */
+    /** icon for all projects, the same checks */
     async saveLibrary(path: string, upload: Uint8Array): Promise<AssetInfo> {
-      const { listLibrary, writeLibrary, readLibrary } = library();
+      const { listLibrary, writeLibrary } = library();
       const { data, contentType } = checkAsset(path, upload);
-      const known = await readLibrary(path);
+      const known = await readIcon(path);
       // "logo.svg" and "logo.png" would be the same name
       const same = (await listLibrary()).find((file) => assetKeyOf(file.path) === assetKeyOf(path));
       if (known ? contentRevision(known.data) !== contentRevision(data) : same !== undefined) {
         throw new StorageError(
           409,
           "asset-exists",
-          `"${path}" exists in the library with other content, use another name`,
+          `"${path}" exists in the directory of icons with other content, use another name`,
         );
       }
       if (!known) {
@@ -368,17 +378,8 @@ export function createProjectService(storage: DollhouseStorage, now: () => Date 
       return { path, size: data.length, contentType };
     },
 
-    /** copy of a file of the library in a project, which is complete on its own by that */
-    useLibrary: (key: string, path: string) =>
-      locked(key, async () => {
-        const file = await library().readLibrary(path);
-        if (!file) {
-          throw new StorageError(404, "no-asset", `"${path}" is not in the library`);
-        }
-        return putAsset(key, path, file.data);
-      }),
-
-    library,
+    listLibrary: () => library().listLibrary(),
+    readLibrary: readIcon,
 
     /** one which the house uses stays: wallpaper, floor, picture, icon */
     deleteAsset: (key: string, path: string) =>

@@ -67,6 +67,7 @@ export default defineConfig({
     url,
     env: {
       DOLLHOUSE_PROJECTS_DIR: process.env["DOLLHOUSE_E2E_PROJECTS"],
+      DOLLHOUSE_ICONS_DIR: join(process.env["DOLLHOUSE_E2E_PROJECTS"], ".icons"),
       DOLLHOUSE_HOST: "127.0.0.1",
       DOLLHOUSE_PORT: port,
     },

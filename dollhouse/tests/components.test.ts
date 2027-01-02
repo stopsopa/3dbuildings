@@ -1251,14 +1251,12 @@ describe("editor", () => {
       assert.strictEqual(add.disabled, true);
       type(text as never, svg);
       add.click();
-      const chosen = () => el.querySelector<HTMLInputElement>('[data-testid="icon-picture:icons.our-logo"]')?.checked;
+      const chosen = () =>
+        el.querySelector<HTMLInputElement>('[data-testid="icon-picture:library.our-logo.svg"]')?.checked;
       await until(() => fake.frame() >= 0 && chosen(), "upload");
       const shared = createClient(server.settings);
-      assert.deepStrictEqual(
-        (await shared.listLibrary()).map(({ path }) => path).filter((path) => path.includes("our-logo")),
-        ["icons/our-logo.svg"],
-      );
-      assert.ok((await shared.readManifest(key)).assets["icons.our-logo"], "its own copy");
+      assert.ok((await shared.listLibrary()).some(({ path }) => path === "our-logo.svg"));
+      assert.deepStrictEqual((await shared.readManifest(key)).assets, {}, "only a link, no copy");
       // white on the colour, or as it was painted
       const inHouse = () => el.querySelector("[data-testid=icons] .dh-icon-badge");
       fake.frame();
@@ -1268,7 +1266,7 @@ describe("editor", () => {
       assert.strictEqual(inHouse()?.firstElementChild?.localName, "img");
       byTestId("icon-picture:star", el).click();
       fake.frame();
-      assert.ok(byTestId("icon-picture:icons.our-logo", el));
+      assert.ok(byTestId("icon-picture:library.our-logo.svg", el));
       const event = byTestId<HTMLInputElement>("icon-event", el);
       event.value = "not a name";
       event.dispatchEvent(new Event("change"));

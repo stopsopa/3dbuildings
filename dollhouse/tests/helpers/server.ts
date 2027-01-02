@@ -28,7 +28,8 @@ export type TestServer = {
 
 export async function startServer(options: { readOnly?: boolean } = {}): Promise<TestServer> {
   const { directory, remove } = await withTempDir();
-  const storage = new FsStorage(directory);
+  // not a project: names which begin with a dot are none
+  const storage = new FsStorage(directory, { iconsDir: join(directory, ".icons") });
   const app = express();
   app.get("/static/themes/index.json", (_req, res) => {
     const files = { albedo: "a.webp", normal: "n.webp", roughness: "r.webp" };

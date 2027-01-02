@@ -3,7 +3,8 @@
  *
  *   <dir>/<key>/dollhouse.json design.json config.json events.ts assets/...
  *   <dir>/.trash/<key>-<time>/     deleted projects, kept 30 days
- *   <dir>/.library/icons/...       icons for all projects. A project which uses one has its own copy
+ *
+ * Icons for all projects are in a directory of their own (DOLLHOUSE_ICONS_DIR), houses only name them.
  *
  * Every file is replaced atomically (temporary file + rename). Revision = hash of the content.
  *
@@ -12,7 +13,7 @@
  *   <key>/.dollhouse/trash/<time>/<path>                                   deleted assets
  */
 import { createHash, randomUUID } from "node:crypto";
-import { accessSync, constants, mkdirSync } from "node:fs";
+import { accessSync, constants, mkdirSync, readdirSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
@@ -38,7 +39,6 @@ const FILES: Record<DocumentName, string> = {
 const WORKING = ".dollhouse";
 const HISTORY_ID = /^(design|config)\/(\d+)_[0-9a-f]{16}(?:_([\w-]+))?$/;
 const TRASH = ".trash";
-const LIBRARY = ".library";
 const TRASH_DAYS = 30;
 
 export function contentRevision(body: string | Uint8Array): string {
@@ -60,22 +60,42 @@ async function orNull<T>(work: Promise<T>): Promise<T | null> {
   }
 }
 
+/** full path of a directory which can be written, it is made when it is missing */
+function usable(directory: string, variable: string): string {
+  const root = resolve(directory);
+  try {
+    mkdirSync(root, { recursive: true });
+    accessSync(root, constants.R_OK | constants.W_OK);
+  } catch (cause) {
+    throw new Error(`FsStorage: ${variable} >${root}< cannot be created or written`, { cause });
+  }
+  return root;
+}
+
+const isIcon = (name: string): boolean => /^[a-zA-Z0-9_-][a-zA-Z0-9._-]*\.(?:svg|png|jpg|webp)$/.test(name);
+
+export type FsStorageOptions = {
+  now?: () => number;
+  /** icons for all projects. Missing = every project keeps its own */
+  iconsDir?: string | undefined;
+};
+
 export class FsStorage implements DollhouseStorage {
   readonly root: string;
   readonly #now: () => number;
+  listLibrary?: NonNullable<DollhouseStorage["listLibrary"]>;
+  readLibrary?: NonNullable<DollhouseStorage["readLibrary"]>;
+  writeLibrary?: NonNullable<DollhouseStorage["writeLibrary"]>;
 
   /** fails at start, not at the first request, when the directory cannot be used */
-  constructor(directory: string | undefined, now: () => number = Date.now) {
+  constructor(directory: string | undefined, { now = Date.now, iconsDir }: FsStorageOptions = {}) {
     this.#now = now;
     if (!directory) {
       throw new Error("FsStorage: DOLLHOUSE_PROJECTS_DIR is not set");
     }
-    this.root = resolve(directory);
-    try {
-      mkdirSync(this.root, { recursive: true });
-      accessSync(this.root, constants.R_OK | constants.W_OK);
-    } catch (cause) {
-      throw new Error(`FsStorage: DOLLHOUSE_PROJECTS_DIR >${this.root}< cannot be created or written`, { cause });
+    this.root = usable(directory, "DOLLHOUSE_PROJECTS_DIR");
+    if (iconsDir) {
+      this.#shareIcons(iconsDir);
     }
   }
 
@@ -161,19 +181,29 @@ export class FsStorage implements DollhouseStorage {
     await orNull(rename(this.#path(key, "assets", path), kept));
   }
 
-  listLibrary(): Promise<AssetInfo[]> {
-    return this.#filesIn(join(this.root, LIBRARY));
-  }
-
-  async readLibrary(path: string): Promise<StoredAsset | null> {
-    const contentType = assetType(path);
-    const data = await orNull(readFile(join(this.root, LIBRARY, path)));
-    return data ? { data, contentType } : null;
-  }
-
-  async writeLibrary(path: string, data: Uint8Array, _contentType: string): Promise<void> {
-    assetType(path);
-    await this.#replace(join(this.root, LIBRARY, path), data);
+  /** icons for all projects: a directory of its own, which may have been filled by hand */
+  #shareIcons(directory: string): void {
+    const root = usable(directory, "DOLLHOUSE_ICONS_DIR");
+    const names = readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isFile());
+    const wrong = names
+      .map(({ name }) => name)
+      .filter((name) => /\.(?:svg|png|jpe?g|webp)$/i.test(name) && !isIcon(name));
+    if (wrong.length > 0) {
+      console.warn(
+        `icons with these names cannot be used, only letters, digits and . _ - are allowed: ${wrong.join(", ")}`,
+      );
+    }
+    this.listLibrary = async () => (await this.#filesIn(root)).filter(({ path }) => isIcon(path));
+    this.readLibrary = async (path) => {
+      const data = isIcon(path) ? await orNull(readFile(join(root, path))) : null;
+      return data ? { data, contentType: assetType(path) } : null;
+    };
+    this.writeLibrary = async (path, data) => {
+      if (!isIcon(path)) {
+        throw new StorageError(422, "bad-asset-path", `icon "${path}" needs a plain file name`);
+      }
+      await this.#replace(join(root, path), data);
+    };
   }
 
   async listHistory(key: string): Promise<HistoryEntry[]> {

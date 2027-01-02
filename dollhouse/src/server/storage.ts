@@ -27,7 +27,7 @@ export interface DollhouseStorage {
   writeAsset(key: string, path: string, data: Uint8Array, contentType: string): Promise<void>;
   /** recoverable: kept aside, not destroyed */
   deleteAsset(key: string, path: string): Promise<void>;
-  /** optional: files for all projects. A project gets a copy of what it uses, so it never depends on them */
+  /** optional: icons for all projects, file names without directories. A house only names one, it gets no copy */
   listLibrary?(): Promise<AssetInfo[]>;
   readLibrary?(path: string): Promise<StoredAsset | null>;
   writeLibrary?(path: string, data: Uint8Array, contentType: string): Promise<void>;

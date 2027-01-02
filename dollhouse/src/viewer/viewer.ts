@@ -17,6 +17,7 @@ import type { SceneDescription } from "../core/build.ts";
 import type { EventsModule } from "../core/events-module.ts";
 import { eventsOf } from "../core/events-module.ts";
 import { SITE } from "../core/site/place.ts";
+import { libraryFileOf } from "../core/manifest.ts";
 import { CAMERA } from "../core/icons/cameras.ts";
 import type { PlacedIcon } from "../core/icons/icons.ts";
 import type { Part, Vec3 } from "../core/parts.ts";
@@ -35,7 +36,7 @@ import { emptyDesign } from "../core/schema/index.ts";
 import type { Config, ConfigLayer, Design, Point, ResolvedConfig } from "../core/schema/types.ts";
 import { validateConfig, validateConfigLayer, validateDesign } from "../core/schema/validate.ts";
 import type { DollhouseSettings } from "../settings/settings.ts";
-import { validateSettings } from "../settings/settings.ts";
+import { hasEndpoint, validateSettings } from "../settings/settings.ts";
 import type { Theme, ThemeIndex } from "../theme-api/theme.ts";
 import type { Camera, View } from "./camera.ts";
 import type { Look } from "./dress/look.ts";
@@ -193,6 +194,13 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   let detail: Detail = { row: 0, hidden: 0, simplified: 0 };
   /** pictures uploaded into the project, by key */
   const pictures = new Map<string, string>();
+  /** of the project, or an icon for all projects, which stays on the server where it is */
+  const pictureAddress = (key: string): string | null => {
+    const shared = libraryFileOf(key);
+    return shared !== null && hasEndpoint(settings, "readLibrary")
+      ? createClient(settings).libraryUrl(shared)
+      : (pictures.get(key) ?? null);
+  };
   const flights = createFlights();
   const slam = createSlam();
   const smoke = createSmoke();
@@ -1012,7 +1020,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     // a pin may belong to a floor, or to the garden as a whole
     holders = new Set([...parts.flatMap(({ entityId, level }) => [entityId, level]), SITE]);
     iconsChanged += 1;
-    overlay.setIcons(scene.icons, (key) => pictures.get(key) ?? null);
+    overlay.setIcons(scene.icons, pictureAddress);
     yard = yardOf(scene);
     play.set(parts, yard);
     backend?.setParts(parts, scene.bounds);
@@ -1367,7 +1375,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     }
     backend = (options.createBackend ?? createThreeBackend)(canvas, {
       changed: requestDraw,
-      addressOf: (key) => pictures.get(key) ?? null,
+      addressOf: pictureAddress,
       problem: (code, message) => base.emit("warning", { code, message }),
     });
     el.prepend(canvas, overlay.element);
@@ -1544,7 +1552,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     /** internal, for the editor and the tuner: pictures of the project, by key */
     setPictures(next: ReadonlyMap<string, string>): void {
       next.forEach((address, key) => pictures.set(key, address));
-      overlay.setIcons(scene.icons, (key) => pictures.get(key) ?? null);
+      overlay.setIcons(scene.icons, pictureAddress);
     },
     /** internal: live preview of the editor, which has built the scene already. Camera stays where it is */
     setScene(

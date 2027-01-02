@@ -40,7 +40,7 @@ export function openIconDialog(
   ui: Ui,
   takenBy: (name: string) => string | null,
   /** false = it was not saved, the window stays open */
-  save: (path: string, file: Blob) => Promise<boolean>,
+  save: (fileName: string, file: Blob) => Promise<boolean>,
 ): void {
   /** a photo. An SVG is always in the text box */
   let photo: File | null = null;
@@ -117,8 +117,7 @@ export function openIconDialog(
       }
       const file = photo ?? new Blob([cleaned() as string], { type: "image/svg+xml" });
       add.button.disabled = true;
-      const path = `icons/${iconName(name.input.value)}.${ENDINGS[file.type]}`;
-      if (await save(path, file)) {
+      if (await save(`${iconName(name.input.value)}.${ENDINGS[file.type]}`, file)) {
         window_.close();
       } else {
         check();
@@ -154,11 +153,7 @@ export function openIconDialog(
     "icon-new",
     "Add an icon",
     [
-      h(
-        "p",
-        {},
-        "It goes to the library of all projects. As soon as a house uses it, a copy is kept in the directory of that house.",
-      ),
+      h("p", {}, "It is saved in the directory of icons on the server and can be used in every house."),
       name.element,
       savedAs,
       textBox,

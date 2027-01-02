@@ -25,11 +25,10 @@ export const ENDPOINTS = {
   readAsset: { method: "GET", path: "/projects/{key}/assets/{path}", visitor: true },
   writeAsset: { method: "PUT", path: "/projects/{key}/assets/{path}" },
   deleteAsset: { method: "DELETE", path: "/projects/{key}/assets/{path}" },
-  /** optional: icons for all projects, and taking one into a project */
+  /** optional: icons for all projects. Houses only name them, so visitors get them from here */
   listLibrary: { method: "GET", path: "/library" },
-  readLibrary: { method: "GET", path: "/library/{path}" },
+  readLibrary: { method: "GET", path: "/library/{path}", visitor: true },
   writeLibrary: { method: "PUT", path: "/library/{path}" },
-  useLibrary: { method: "POST", path: "/projects/{key}/library/{path}" },
   listHistory: { method: "GET", path: "/projects/{key}/history" },
   readHistory: { method: "GET", path: "/projects/{key}/history/{id}" },
   createCheckpoint: { method: "POST", path: "/projects/{key}/history" },

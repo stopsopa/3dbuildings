@@ -173,10 +173,6 @@ export function createClient(settings: DollhouseSettings, signal?: AbortSignal) 
     async writeLibrary(path: string, file: Blob): Promise<void> {
       await request("writeLibrary", { path }, file);
     },
-    /** puts a copy of one into a project */
-    async useLibrary(key: string, path: string): Promise<void> {
-      await request("useLibrary", { key, path });
-    },
     writeConfig: (key: string, config: Config, revision?: string) => save("writeConfig", key, config, revision),
   };
 }

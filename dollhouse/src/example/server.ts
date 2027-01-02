@@ -25,7 +25,8 @@ import { API_BASE, projectsPage, SETTINGS_URL, STATIC_BASE, toolPage, TOUR, tour
 
 const EXAMPLE_DIR = fileURLToPath(new URL("../../dist/example/", import.meta.url));
 
-export type ExampleEnv = { projectsDir: string; host: string; port: number };
+/** iconsDir: directory with icons for all houses, missing = every house keeps its own */
+export type ExampleEnv = { projectsDir: string; iconsDir: string | undefined; host: string; port: number };
 
 /** names every wrong variable at once */
 export function readEnv(env: NodeJS.ProcessEnv): ExampleEnv {
@@ -41,7 +42,8 @@ export function readEnv(env: NodeJS.ProcessEnv): ExampleEnv {
   if (problems.length > 0) {
     throw new Error(`example app cannot start:\n${problems.map((problem) => `  - ${problem}`).join("\n")}`);
   }
-  return { projectsDir, host: env["DOLLHOUSE_HOST"] || "127.0.0.1", port: Number(port) };
+  const iconsDir = env["DOLLHOUSE_ICONS_DIR"] || undefined;
+  return { projectsDir, iconsDir, host: env["DOLLHOUSE_HOST"] || "127.0.0.1", port: Number(port) };
 }
 
 async function pageFiles(): Promise<PageFiles> {
@@ -52,10 +54,11 @@ async function pageFiles(): Promise<PageFiles> {
 
 export async function startExampleApp({
   projectsDir,
+  iconsDir,
   host,
   port,
 }: ExampleEnv): Promise<{ url: string; server: Server }> {
-  const storage = new FsStorage(projectsDir);
+  const storage = new FsStorage(projectsDir, { iconsDir });
   const service = createProjectService(storage);
   await seedWhenEmpty(service);
 

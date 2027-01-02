@@ -70,15 +70,14 @@ export function storageContract(
         return;
       }
       assert.deepStrictEqual(await storage.listLibrary(), []);
-      assert.strictEqual(await storage.readLibrary("icons/a.svg"), null);
+      assert.strictEqual(await storage.readLibrary("a.svg"), null);
       const data = Uint8Array.from([1, 2, 3]);
-      await storage.writeLibrary("icons/a.svg", data, "image/svg+xml");
-      assert.deepStrictEqual(await storage.listLibrary(), [
-        { path: "icons/a.svg", size: 3, contentType: "image/svg+xml" },
-      ]);
-      assert.deepStrictEqual([...((await storage.readLibrary("icons/a.svg"))?.data ?? [])], [...data]);
+      await storage.writeLibrary("a.svg", data, "image/svg+xml");
+      assert.deepStrictEqual(await storage.listLibrary(), [{ path: "a.svg", size: 3, contentType: "image/svg+xml" }]);
+      assert.deepStrictEqual([...((await storage.readLibrary("a.svg"))?.data ?? [])], [...data]);
       assert.deepStrictEqual(await storage.listKeys(), []);
-      await assert.rejects(async () => storage.readLibrary?.("../house/design.json"), StorageError);
+      assert.strictEqual(await storage.readLibrary("../house/design.json"), null);
+      await assert.rejects(async () => storage.writeLibrary?.("../a.svg", data, "image/svg+xml"), StorageError);
     });
 
     check("keys and paths which try to leave the project are refused", async (storage) => {

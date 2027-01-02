@@ -18,6 +18,7 @@ Everything runs from the root of the repository and reads `.env` there:
 | variable                 | required | meaning                                     |
 | ------------------------ | -------- | ------------------------------------------- |
 | `DOLLHOUSE_PROJECTS_DIR` | yes      | directory with one subdirectory per project |
+| `DOLLHOUSE_ICONS_DIR`    | no       | icons for all houses, see below             |
 | `DOLLHOUSE_HOST`         | no       | bind address, `127.0.0.1`                   |
 | `DOLLHOUSE_PORT`         | no       | port, `4438`                                |
 
@@ -31,8 +32,12 @@ What is saved, in `DOLLHOUSE_PROJECTS_DIR` (here `dollhouse/projects`):
 | `<key>/dollhouse.json`                 | name, versions and the list of files                          |
 | `<key>/assets/`                        | uploads and the picture of the house                          |
 | `<key>/.dollhouse/history/`            | earlier versions                                              |
-| `.library/`                            | icons for all projects                                        |
 | `.trash/`                              | deleted projects                                              |
+
+Icons for all houses are the files of `DOLLHOUSE_ICONS_DIR` (here `dollhouse/icons`, tracked by git): svg, png, jpg or
+webp, in no subdirectories, names of letters, digits and `. _ -`. Put files there by hand or add them in the editor. A house
+only names one (`"picture": "library.bug.svg"`), so it shows a file which is changed there, and loses one which is deleted.
+Hosts give the directory to the storage: `new FsStorage(projects, { iconsDir })`. Without it every house keeps its own icons.
 
 Git tracks the `.json` and `.ts` files of the examples and of the tour (`example-*`, `tour-*`), so every save is seen there.
 Own houses, uploads and history are ignored, see `dollhouse/.gitignore`.

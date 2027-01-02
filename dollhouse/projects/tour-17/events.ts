@@ -1,4 +1,4 @@
-// dollhouse events 2, design-revision: 769953ac63ebccef
+// dollhouse events 2, design-revision: 8653a39437897eab
 // GENERATED from design.json on every save, do not edit
 export const DOLLHOUSE_EVENTS = ["bathroom.open","bedroom.open","contact.open","garden.open","kitchen.open","living.open","parking.open"] as const;
 export type DollhouseEventName = (typeof DOLLHOUSE_EVENTS)[number];

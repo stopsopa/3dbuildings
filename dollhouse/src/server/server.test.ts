@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { readdir, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { get } from "node:http";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -20,7 +20,7 @@ import { dollhouseMiddleware } from "./middleware.ts";
 storageContract("FsStorage", async (run) => {
   const { directory, remove } = await withTempDir();
   try {
-    await run(new FsStorage(directory));
+    await run(new FsStorage(directory, { iconsDir: join(directory, ".icons") }));
   } finally {
     await remove();
   }
@@ -248,23 +248,31 @@ describe("client - middleware - storage", () => {
     assert.deepStrictEqual(Object.keys((await client.readManifest(key)).assets), ["icons.a"]);
   });
 
-  it("library: cleaned, one name = one picture, a project gets its own copy", async () => {
+  it("icons for all projects: files of one directory, also put there by hand, cleaned, one name = one picture", async () => {
     const client = createClient(server.settings);
     const svg = (content: string) => new Blob([content], { type: "image/svg+xml" });
-    await client.writeLibrary("icons/shared.svg", svg("<svg><script>alert(1)</script><g/></svg>"));
-    await client.writeLibrary("icons/shared.svg", svg("<svg><g/></svg>"));
+    const textOf = async (file: string) => (await fetch(client.libraryUrl(file))).text();
     const clean = '<svg xmlns="http://www.w3.org/2000/svg"><g/></svg>';
-    assert.strictEqual(await (await fetch(client.libraryUrl("icons/shared.svg"))).text(), clean);
-    await assert.rejects(client.writeLibrary("icons/shared.svg", svg("<svg/>")), failsWith(409, "asset-exists"));
-    await assert.rejects(client.writeLibrary("icons/bad.svg", svg("<html>")), failsWith(422, "bad-svg"));
-    await client.createProject("borrows", "Borrows");
-    await client.useLibrary("borrows", "icons/shared.svg");
-    await client.useLibrary("borrows", "icons/shared.svg");
-    assert.deepStrictEqual(Object.keys((await client.readManifest("borrows")).assets), ["icons.shared"]);
-    assert.strictEqual(await (await send("/projects/borrows/assets/icons/shared.svg")).text(), clean);
-    await assert.rejects(client.useLibrary("borrows", "icons/nobody.svg"), failsWith(404, "no-asset"));
+    const icons = join(server.directory, ".icons");
+    await writeFile(join(icons, "by-hand.svg"), "<svg><script>alert(1)</script><g/></svg>");
+    await writeFile(join(icons, "broken.svg"), "<html>");
+    await writeFile(join(icons, "notes.txt"), "not an icon");
+    assert.strictEqual(await textOf("by-hand.svg"), clean);
+    assert.strictEqual((await fetch(client.libraryUrl("broken.svg"))).status, 404);
+    await client.writeLibrary("shared.svg", svg("<svg><script>alert(1)</script><g/></svg>"));
+    await client.writeLibrary("shared.svg", svg("<svg><g/></svg>"));
+    assert.strictEqual(await readFile(join(icons, "shared.svg"), "utf8"), clean);
+    assert.strictEqual(await textOf("shared.svg"), clean);
+    assert.deepStrictEqual(
+      (await client.listLibrary()).map(({ path }) => path),
+      ["broken.svg", "by-hand.svg", "shared.svg"],
+    );
+    await assert.rejects(client.writeLibrary("shared.svg", svg("<svg/>")), failsWith(409, "asset-exists"));
+    await assert.rejects(client.writeLibrary("by-hand.svg", svg("<svg/>")), failsWith(409, "asset-exists"));
+    await assert.rejects(client.writeLibrary("bad.svg", svg("<html>")), failsWith(422, "bad-svg"));
+    await assert.rejects(client.writeLibrary("deep/er.svg", svg("<svg/>")), failsWith(422, "bad-asset-path"));
     assert.ok((await client.listProjects()).every(({ key }) => !key.startsWith(".")));
-    await client.deleteProject("borrows");
+    assert.strictEqual(new FsStorage(server.directory).listLibrary, undefined);
   });
 
   it("export and import: the same house, assets included", async () => {

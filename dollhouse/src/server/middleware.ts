@@ -140,17 +140,14 @@ export function dollhouseMiddleware(options: MiddlewareOptions): Router {
       sendFile(res, path, await options.storage.readAsset(key, path));
     },
     listLibrary: async ({ res }) => {
-      res.json(await service.library().listLibrary());
+      res.json(await service.listLibrary());
     },
     readLibrary: async ({ req, res }) => {
       const path = splat(req, "path");
-      sendFile(res, path, await service.library().readLibrary(path));
+      sendFile(res, path, await service.readLibrary(path));
     },
     writeLibrary: async ({ req, res, binary }) => {
       res.status(201).json(await service.saveLibrary(splat(req, "path"), binary));
-    },
-    useLibrary: async ({ req, res, key }) => {
-      res.status(201).json(await service.useLibrary(key, splat(req, "path")));
     },
     writeAsset: async ({ req, res, key, binary }) => {
       res.status(201).json(await service.saveAsset(key, splat(req, "path"), binary));

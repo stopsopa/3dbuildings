@@ -114,8 +114,10 @@ Way of a change: editor command (pure function, design in, design out) -> undo -
    warning to the host.
 6. **Old houses always open.** A new format version needs a step in `migrate.ts` and a fixture in
    `tests/fixtures/versions`. An optional field needs neither. Removed config fields are still accepted.
-7. **Uploads are not trusted**: SVG is cleaned (`sanitize-svg.ts`) and shown only as a picture, never as markup.
-8. **Speed of the build matters**: the house is built again with every move of the hand, one frame (16 ms) at most. Things
+7. **Icons for all houses are files of one directory** (`DOLLHOUSE_ICONS_DIR`), a design links one as `library.<file>`.
+   No copies in projects: the user decided so, after copies were built first.
+8. **Uploads are not trusted**: SVG is cleaned (`sanitize-svg.ts`) and shown only as a picture, never as markup.
+9. **Speed of the build matters**: the house is built again with every move of the hand, one frame (16 ms) at most. Things
    which did not change are remembered (`remember`, `elementOf`, `buildFurniture`). Keys must hold everything which
    changes the result, the style included.
 
@@ -164,12 +166,14 @@ drawing, editor, tuner or server changed.
 - Every control has a `data-testid`, tests find things only by it.
 - Node tests and headless e2e may be run without asking. **Headed browsers are only for the user.**
 - GitHub Actions runs `verify`, then e2e on ARM (approved pictures come from ARM). Its machines are about 1.7 times slower:
-  a speed test which passes here with little to spare fails there. Make the code faster, not the limit higher.
+  speed is measured with `laptopMs` (`tests/helpers/speed.ts`), which allows for that. When such a test fails the code
+  really got slower: make it faster, not the limit higher.
 
 ### Traps which cost time
 
 - e2e: measure an element only after the page has reacted to the last change, otherwise the old place is clicked. Use
   `expect.poll`, not a longer sleep.
+- e2e: new entities get random ids (`furniture-k3f9q2`). Find one by its whole id, never by how it begins.
 - Models arrive later than the house: wait for them before counting parts.
 - `tour-07` and "full loop" have failed once each on a busy machine and passed when run again. A second failure is real.
 - happy-dom has no layout and does not keep complex css values: test those in e2e.
