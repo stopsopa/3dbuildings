@@ -49,6 +49,8 @@ export const KEYBINDINGS = {
   "conflict-overwrite": "shift+enter",
   "tour-previous": "alt+left",
   "tour-next": "alt+right",
+  "project-previous": "alt+comma",
+  "project-next": "alt+period",
   "tab-editor": "alt+1",
   "tab-tuner": "alt+2",
   "tab-viewer": "alt+3",

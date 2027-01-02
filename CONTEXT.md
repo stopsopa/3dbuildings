@@ -48,14 +48,16 @@ starting with **As built** say what really exists, they win over the older text 
 Work goes stage by stage (PLAN.md, "Build order"). After each stage the user reviews its tour page and says "continue".
 
 - 0-8 done: base, rooms, openings, levels, roofs, garden, interior, icons and events, tuner
-- 9 done, waits for review on `/tour/17`: styles (`generic`, `blocks`)
-- 10 user approves the whole tour, then formats and contracts are frozen
+- 9 done: styles (`generic`, `blocks`)
+- 10 now: the user walks the tour and sends the answer made on `/tour/21`; corrections, then formats and contracts are
+  frozen
 - 11 counting gate, STOP: the user decides what is multiplied. Before it: one generic variant of each thing, no second
   door, no product theme
 - 12+ variants chosen there
 - last: hardening, real phones, README for hosts
 
-Tour pages 18-21 (catalogue, performance, publish, summary) do not exist yet.
+All 21 tour pages exist. "Optimise for publish" (packs, endpoint `publishProject`) is planned and not built: page 20 shows
+what a visitor loads now, the user decides whether packs are worth it.
 
 ## 4. Commands
 
@@ -136,7 +138,7 @@ viewer -> help text -> tour page -> tests. Not one of them later.
 - **Field of the config**: `schemas.ts`, type in `types.ts`, default in `config-layers.ts`, field in the tuner with help.
 - **Tool of the editor**: `model/tools.ts`, its keys in `model/hints.ts` (the footer shows them live), `keybindings.ts`.
 - **Endpoint**: `settings/endpoints.ts`, middleware, client, the table in PLAN.md.
-- **Tour page**: `pages.ts`, `tour-ticks.ts`, an own house `tour-NN` in `scripts/examples.ts`, an e2e test.
+- **Tour page**: `pages.ts`, `tour-ticks.ts` or `contents.ts`, an own house `tour-NN` in `scripts/examples.ts`, an e2e test.
 
 Tests compare these registries with each other, so a forgotten place fails with a message which says where.
 

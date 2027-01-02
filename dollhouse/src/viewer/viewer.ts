@@ -645,7 +645,12 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   function showStepper(): void {
     const steps = peelSteps(scene.levels);
     stepper.element.hidden = config.interior.peel.control === "none" || steps.length < 2;
-    stepper.show(steps[peel]?.label ?? "", peel < steps.length - 1, peel > 0);
+    stepper.show(
+      steps[peel]?.label ?? "",
+      steps.map(({ label }) => label),
+      peel < steps.length - 1,
+      peel > 0,
+    );
   }
 
   /** furniture is seen on the open floor, and through windows when the presentation and the device allow it */

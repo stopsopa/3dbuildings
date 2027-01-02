@@ -1,7 +1,7 @@
 # dollhouse
 
 Interactive 3D house as web components: viewer for public pages, editor and tuner for an admin panel, express middleware
-for storage. Plan and decisions: [PLAN.md](PLAN.md). State: stage 5 (garden).
+for storage. Plan and decisions: [PLAN.md](PLAN.md). Where the work stands: [CONTEXT.md](../CONTEXT.md).
 
 ```sh
 asdf install        # node and pnpm from .tool-versions

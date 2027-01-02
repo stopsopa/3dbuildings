@@ -53,26 +53,31 @@ export function projectsPage(files: PageFiles): string {
       <strong>dollhouse ${DOLLHOUSE_VERSION}</strong>
       <span class="grow"></span>
       <span id="restore"></span>
-      <a href="/tour/02" data-testid="link-tour">Guided tour</a>
+      <a href="/tour/01" data-testid="link-tour">Guided tour</a>
     </header>
     <main><dollhouse-projects id="tool"${LINKS.projects} settings="${SETTINGS_URL}"></dollhouse-projects></main>`,
   );
 }
 
-function bar(project: string | null): string {
+/** keys of the projects before and after the one which is open, in the order of the list */
+export type Neighbours = { previous?: string | undefined; next?: string | undefined };
+
+function bar(project: string | null, { previous, next }: Neighbours): string {
+  const step = (name: string, key: string | undefined) => (key ? ` data-${name}="${escape(key)}"` : "");
   return `    <header class="bar gcp-css" data-testid="bar">
       <a href="/" data-testid="link-projects">All projects</a>
       <dollhouse-projects id="switcher" mode="switcher" settings="${SETTINGS_URL}"${
         project ? ` project-key="${escape(project)}"` : ""
       }></dollhouse-projects>
+      <nav id="project-steps" aria-label="Projects"${step("previous", previous)}${step("next", next)}></nav>
       <nav id="tabs" aria-label="Tools"></nav>
       <span class="grow"></span>
       <output id="save-status" data-testid="save-status"></output>
-      <a href="/tour/02" data-testid="link-tour">Guided tour</a>
+      <a href="/tour/01" data-testid="link-tour">Guided tour</a>
     </header>`;
 }
 
-export function toolPage(files: PageFiles, tool: Tool, project: string | null): string {
+export function toolPage(files: PageFiles, tool: Tool, project: string | null, neighbours: Neighbours = {}): string {
   const key = project ? ` project-key="${escape(project)}"` : "";
   const component = `<dollhouse-${tool} id="tool"${key}${LINKS[tool]} settings="${SETTINGS_URL}"></dollhouse-${tool}>`;
   const body =
@@ -86,14 +91,14 @@ export function toolPage(files: PageFiles, tool: Tool, project: string | null): 
     </main>`
       : `    <main>${component}</main>`;
   const title = `${project ?? "Choose a project"} - ${tool}`;
-  return page(files, title, tool, `projects ${tool}`, `${bar(project)}\n${body}`);
+  return page(files, title, tool, `projects ${tool}`, `${bar(project, neighbours)}\n${body}`);
 }
 
 /**
  * code shown to the user: read-only ace editor. The component turns the escaped closing tag back.
  * data-main-ace: it starts as soon as its code arrives and wants an address, which is never loaded (see src/ui/ace.ts)
  */
-function snippet(testId: string, lang: "html" | "json", code: string): string {
+function snippet(testId: string, lang: "html" | "text", code: string): string {
   return `<ace-editor lang="${lang}" readonly data-main-ace="bundled" data-testid="${testId}"><script type="ace">
 ${code.replaceAll("</script", "&lt;/script")}
 </script></ace-editor>`;
@@ -121,7 +126,37 @@ const EMBED = `<script type="module" src="${STATIC_BASE}/dollhouse.js" data-load
 <dollhouse-viewer project-key="${VIEWER_PROJECT}" settings="${SETTINGS_URL}"></dollhouse-viewer>`;
 
 /** pages exist as far as the product does, more come with every stage. Numbers are the ones of the plan */
+/** what the server of a host has to do */
+const INSTALL = `import { dollhouseMiddleware, dollhouseStatic, FsStorage } from "dollhouse/middleware";
+
+const storage = new FsStorage("./houses", { iconsDir: "./icons" });
+
+app.use("/static/dollhouse", dollhouseStatic());                                   // code, styles, models
+app.use("/api/dollhouse", dollhouseMiddleware({ storage, readOnly: true }));       // for visitors
+app.use("/admin/api/dollhouse", requireAdmin, dollhouseMiddleware({ storage }));   // for the editor and the tuner`;
+const EMBED_TWO = `<script type="module" src="${STATIC_BASE}/dollhouse.js" data-load="viewer"></script>
+
+<dollhouse-viewer project-key="example-cottage" settings="${SETTINGS_URL}"></dollhouse-viewer>
+<dollhouse-viewer project-key="example-semi-detached" settings="${SETTINGS_URL}"></dollhouse-viewer>
+
+<!-- a mistake: there is no such house -->
+<dollhouse-viewer project-key="no-such-house" settings="${SETTINGS_URL}"></dollhouse-viewer>`;
+
+/** filled by src/example/contents.ts */
+const contents = (kind: "links" | "verdict") => `<div class="contents gcp-css" data-contents="${kind}"></div>`;
+
 export const TOUR: Record<string, TourPage> = {
+  "01": {
+    heading: "Welcome",
+    note: "This tour shows everything the component can do, one thing on each page, always on a real house. When you have seen it all and agree, its formats are frozen and more styles and elements can be made.",
+    tips: [["open", "Open any page of the list, or press Next."]],
+    judge:
+      "On every page: is it clear, is it pleasant, is anything missing or too much? On the last page you can write it down.",
+    limits:
+      "What you change is saved, each page has a house of its own. Reset example brings it back. Ticks are forgotten when you leave a page.",
+    load: "viewer",
+    example: contents("links"),
+  },
   "02": {
     heading: "Viewer basics",
     note: "What a visitor of a public page gets: a house which can be turned and zoomed.",
@@ -139,6 +174,27 @@ export const TOUR: Record<string, TourPage> = {
     example: `<div class="frame" data-testid="viewer-frame">${component("viewer", VIEWER_PROJECT)}</div>
         <h2>The code which put it here</h2>
         ${snippet("embed-code", "html", EMBED)}`,
+  },
+  "03": {
+    heading: "Embedding",
+    note: "How a house gets onto your page: three lines on the server, one script and one tag in the page. Several houses may be on one page. The third one below is a mistake on purpose.",
+    tips: [
+      ["first", "Turn the first house."],
+      ["second", "Turn the second one: each lives on its own."],
+      ["broken", "Click the third box: it says what is wrong, and the others do not mind."],
+    ],
+    judge: "Would a programmer who sees only this page manage to do it? Does the mistake say enough?",
+    limits: "Protecting the admin side (requireAdmin) is up to your server.",
+    load: "viewer",
+    example: `<div class="three">
+          <div data-ticks="first">${component("viewer", "example-cottage")}</div>
+          <div data-ticks="second">${component("viewer", "example-semi-detached", "tool-2")}</div>
+          <div data-ticks="broken">${component("viewer", "no-such-house", "tool-3")}</div>
+        </div>
+        <h2>The page</h2>
+        ${snippet("embed-two", "html", EMBED_TWO)}
+        <h2>The server (express)</h2>
+        ${snippet("embed-server", "text", INSTALL)}`,
   },
   "04": {
     heading: "Projects",
@@ -461,7 +517,68 @@ export const TOUR: Record<string, TourPage> = {
     example: `<div class="fill">${component("tuner", "tour-17")}</div>`,
     project: "tour-17",
   },
+  "18": {
+    heading: "Catalogue",
+    note: "One house in which every element there is stands at least once: every door, window, roof, fence, vehicle, toy and piece of furniture. One of each kind for now.",
+    tips: [
+      ["plans", "Go through the plans on the left: floors, Roof, Garden."],
+      ["change", "Click anything and change something in its form on the right."],
+    ],
+    judge:
+      "Shape, size and colours of each element: would you put it into a real house? Are its settings the ones you need, and is none of them superfluous?",
+    limits:
+      "More doors, windows and furniture are made after the counting gate. The house is a collection, not a home.",
+    load: "editor",
+    example: `<div class="fill">${component("editor", "tour-18")}</div>`,
+    project: "tour-18",
+  },
+  "19": {
+    heading: "Performance",
+    note: "The viewer finds out by itself how much a device can draw. A weak one gets a less sharp picture, and of a very big house fewer small things, never a stuttering one. Here you can pretend to have a weak or a strong one.",
+    tips: [
+      ["weak", "Choose Weak phone and turn the house: edges and shadows are less sharp, glass is simpler."],
+      ["strong", "Choose Strong computer and compare."],
+      ["auto", "Go back to By itself, turn the house for a few seconds and watch what it decides."],
+    ],
+    judge: "Is the house still good on a weak phone?",
+    limits:
+      "This only pretends: how fast a real phone is will be measured on real phones at the end. Even the crowded house of page 18 fits a weak phone, so nothing is left out here.",
+    load: "viewer",
+    example: `<div class="measured">${component("viewer", "tour-18")}<div id="performance" class="said gcp-css"></div></div>`,
+    project: "tour-18",
+  },
+  "20": {
+    heading: "Publish",
+    note: "What a visitor of your page has to load until the house is there. Everything except the house itself is kept by the browser, so the next house of your site costs much less.",
+    tips: [
+      ["count", "Read the numbers on the right."],
+      ["another", "Press Show another house: only what is new is loaded."],
+    ],
+    judge: "Is that little enough for your page? The numbers are without compression, which your server adds.",
+    limits:
+      "Packing everything into two or three files is planned but not built. These numbers say whether it is worth it.",
+    load: "viewer",
+    example: `<div class="measured">${component("viewer", "example-family-house")}<div id="loaded" class="said gcp-css"></div></div>`,
+  },
+  "21": {
+    heading: "Summary",
+    note: "All pages once more. Say for each whether it is fine. When everything is, the formats are frozen: houses saved from then on can always be opened.",
+    tips: [
+      ["verdict", "Mark pages as fine, or write what should be different."],
+      ["copy", "Press Copy my answer and send it in the chat."],
+    ],
+    judge: "Is there anything you expected and have not seen on any page?",
+    limits: "Nothing of this is saved. Open pages from here in new tabs, so that your marks stay.",
+    load: "viewer",
+    example: contents("verdict"),
+  },
 };
+
+/** number and name of every page, for the lists on the first and on the last one */
+export const tourPages = (): { id: string; heading: string }[] =>
+  Object.entries(TOUR)
+    .map(([id, { heading }]) => ({ id, heading }))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
 
 export function tourPage(files: PageFiles, id: string): string | null {
   const tour = TOUR[id];
@@ -499,6 +616,7 @@ export function tourPage(files: PageFiles, id: string): string | null {
       <section class="example">
         ${tour.example}
       </section>
-    </main>`,
+    </main>
+    <script type="application/json" id="tour-pages">${JSON.stringify(tourPages()).replaceAll("<", "\\u003c")}</script>`,
   );
 }

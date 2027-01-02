@@ -4,7 +4,7 @@
  *
  *   /                      project list
  *   /editor /tuner /viewer ?project=<key>
- *   /tour/02               guided tour
+ *   /tour/01               guided tour
  *   /api/dollhouse         dollhouseMiddleware + FsStorage
  *   /static/dollhouse      dist/public
  */
@@ -100,14 +100,17 @@ export async function startExampleApp({
         res.redirect("/");
         return;
       }
-      res.send(toolPage(await pageFiles(), tool, project));
+      const keys = (await service.listProjects()).map(({ key }) => key);
+      const at = project === null ? -1 : keys.indexOf(project);
+      const neighbours = at < 0 ? {} : { previous: keys[at - 1], next: keys[at + 1] };
+      res.send(toolPage(await pageFiles(), tool, project, neighbours));
     });
   }
-  app.get("/tour", (_req, res) => res.redirect("/tour/02"));
+  app.get("/tour", (_req, res) => res.redirect("/tour/01"));
   app.get("/tour/:id", async (req, res) => {
     const html = tourPage(await pageFiles(), req.params.id);
     if (html === null) {
-      res.redirect("/tour/02");
+      res.redirect("/tour/01");
       return;
     }
     const project = TOUR[req.params.id]?.project;

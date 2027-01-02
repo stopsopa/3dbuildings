@@ -18,6 +18,7 @@ import type { AssetIndex } from "../src/client/client.ts";
 import { buildScene } from "../src/core/build.ts";
 import { modelsOf } from "../src/core/site/models.ts";
 import { emptyDesign } from "../src/core/schema/index.ts";
+import { answerOf } from "../src/example/contents.ts";
 import { restoreDefaults, saveDefaults } from "../src/example/examples.ts";
 import { FsStorage } from "../src/server/fs-storage.ts";
 import { createProjectService } from "../src/server/project-service.ts";
@@ -243,15 +244,37 @@ describe("example app pages", () => {
   });
 
   it("tour: pages follow each other, items to try are named, unknown page is none", () => {
-    assert.match(tourPage(files, "04") ?? "", /data-previous="02" data-next="05"/);
-    assert.doesNotMatch(tourPage(files, "02") ?? "", /data-previous/);
+    assert.match(tourPage(files, "04") ?? "", /data-previous="03" data-next="05"/);
+    assert.doesNotMatch(tourPage(files, "01") ?? "", /data-previous/);
+    assert.doesNotMatch(tourPage(files, "21") ?? "", /data-next/);
+    assert.strictEqual(Object.keys(TOUR).length, 21);
     assert.strictEqual(tourPage(files, "99"), null);
-    const ticked = read("src/example/page.ts") + read("src/example/tour-ticks.ts");
+    const ticked = ["page.ts", "tour-ticks.ts", "contents.ts"].map((file) => read(`src/example/${file}`)).join();
+    const marked = read("src/example/pages.ts");
     for (const { tips } of Object.values(TOUR)) {
       for (const [id] of tips) {
-        assert.ok(ticked.includes(`"${id}"`), `nothing ticks "${id}"`);
+        assert.ok(ticked.includes(`"${id}"`) || marked.includes(`data-ticks="${id}"`), `nothing ticks "${id}"`);
       }
     }
+  });
+
+  it("tour: the answer names what is fine, what has to change and what was not looked at", () => {
+    const page = (id: string, fine: boolean | null, note = "") => ({ id, heading: `Page ${id}`, fine, note });
+    const text = answerOf([
+      page("02", true),
+      page("03", false, "too small"),
+      page("04", null),
+      page("05", true, "nice"),
+    ]);
+    assert.strictEqual(
+      text,
+      "Fine: tour-02, tour-05\nTo change:\n- tour-03 (Page 03): too small\n- tour-05, a remark: nice\nNot looked at: tour-04",
+    );
+    assert.match(answerOf([page("02", true)]), /- nothing/);
+    assert.match(
+      answerOf([page("02", null, "what is this")]),
+      /tour-02 \(Page 02\): what is this\nNot looked at: none/,
+    );
   });
 
   it("every tour house is among the defaults", () => {

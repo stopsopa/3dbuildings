@@ -204,3 +204,107 @@ main {
     }
   }
 }
+
+/* page 03: two houses and a mistake beside each other */
+.three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  height: 46vh;
+
+  & > div {
+    min-height: 0;
+    border: 1px solid #dadce0;
+    background: linear-gradient(#dfe9f3, #ffffff);
+  }
+}
+
+/* pages 19 and 20: a house and numbers about it */
+.measured {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
+  height: 80vh;
+  border: 1px solid #dadce0;
+
+  dollhouse-viewer {
+    min-height: 0;
+    background: linear-gradient(#dfe9f3, #ffffff);
+  }
+
+  .said {
+    overflow: auto;
+    padding: 12px 16px;
+    border-left: 1px solid #dadce0;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 12px;
+    margin: 16px 0;
+  }
+
+  dt {
+    color: #5f6368;
+  }
+
+  dd {
+    margin: 0;
+  }
+
+  td,
+  th {
+    padding: 3px 12px 3px 0;
+    text-align: left;
+  }
+}
+
+/* pages 01 and 21 */
+.contents {
+  padding: 8px 16px;
+
+  .pages {
+    columns: 2;
+    font-size: 16px;
+    line-height: 2.2;
+  }
+
+  .verdicts {
+    width: 100%;
+    margin-bottom: 16px;
+    border-collapse: collapse;
+
+    td {
+      padding: 6px 12px 6px 0;
+      border-bottom: 1px solid #eceff1;
+      white-space: nowrap;
+    }
+
+    td:last-child {
+      width: 60%;
+      padding-right: 0;
+    }
+
+    input[type="text"] {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid #99999b;
+      border-radius: 4px;
+      font: inherit;
+    }
+  }
+
+  textarea {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: 16px;
+    padding: 8px;
+    font: inherit;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+}

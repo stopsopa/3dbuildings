@@ -1077,7 +1077,8 @@ async function write(directory: string, houses: House[]): Promise<void> {
 }
 
 const defaults = fileURLToPath(new URL("../defaults/", import.meta.url));
-const all = [...EXAMPLES, ...TOUR];
+// everything there is in one house, the same one tests use
+const all = [...EXAMPLES, ...TOUR, { ...SHOWCASE, key: "tour-18", name: "Tour: Catalogue" }];
 const asked = process.argv.slice(2);
 const unknown = asked.filter((key) => key !== "all" && !all.some((house) => house.key === key));
 if (unknown.length > 0) {

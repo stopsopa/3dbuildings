@@ -15,6 +15,7 @@ import { useKeys } from "../ui/keys.ts";
 import type { View } from "../viewer/camera.ts";
 import { PAGE_HELP } from "./help.ts";
 import type { ToolName } from "./navigation.ts";
+import { askVerdicts, listPages, showLoaded, showQuality } from "./contents.ts";
 import { leave, toolUrl, TOOLS } from "./navigation.ts";
 import { tickChange, tickConfig } from "./tour-ticks.ts";
 
@@ -105,6 +106,16 @@ function setUpTool(current: ToolName): void {
   });
   document.querySelector("#tabs")?.append(...tabs);
 
+  const steps = document.querySelector<HTMLElement>("#project-steps");
+  const step = (testId: string, label: string, key: string | undefined) =>
+    ui.link({ testId, label, secondary: true, href: key === undefined ? null : toolUrl(current, key) });
+  if (project) {
+    steps?.append(
+      step("project-previous", "Previous", steps.dataset["previous"]),
+      step("project-next", "Next", steps.dataset["next"]),
+    );
+  }
+
   openSelected(current);
   const status = document.querySelector("#save-status") as HTMLElement;
   tool.addEventListener("dollhouse:dirty", () => {
@@ -175,6 +186,8 @@ const PRESSED: Record<string, string> = {
   "tuner-view-usual": "inherited",
   "event-add": "list",
   "event-icon": "list",
+  level: "plans",
+  layer: "plans",
 };
 
 function watchEvents(): void {
@@ -183,6 +196,7 @@ function watchEvents(): void {
     const { action, design, config } = (event as CustomEvent<{ action: string; design?: Design; config?: Config }>)
       .detail;
     if (design) {
+      tick("change");
       tickChange(action, design).forEach(tick);
     }
     if (config) {
@@ -248,7 +262,35 @@ function watchVisitor(visitor: ViewerElement): void {
   });
 }
 
+/** lists and measurements of single pages */
+function fillTour(): void {
+  const find = (selector: string) => document.querySelector<HTMLElement>(selector);
+  const [links, verdict] = [find("[data-contents=links]"), find("[data-contents=verdict]")];
+  const [performance, loaded] = [find("#performance"), find("#loaded")];
+  if (links) {
+    listPages(links, tick);
+  }
+  if (verdict) {
+    askVerdicts(verdict, ui, tick);
+  }
+  for (const box of document.querySelectorAll<HTMLElement>("[data-ticks]")) {
+    box.addEventListener("pointerdown", () => tick(box.dataset["ticks"] as string), { capture: true });
+  }
+  if (performance || loaded) {
+    void customElements.whenDefined("dollhouse-viewer").then(() => {
+      const viewer = tool as unknown as Parameters<typeof showQuality>[2];
+      if (performance) {
+        showQuality(performance, ui, viewer, tick);
+      }
+      if (loaded) {
+        showLoaded(loaded, ui, viewer, ["example-cottage", "example-semi-detached"], tick);
+      }
+    });
+  }
+}
+
 function setUpTour(): void {
+  fillTour();
   const nav = document.querySelector<HTMLElement>("#tour-nav") as HTMLElement;
   const { previous, next, project: own } = nav.dataset;
   const step = (testId: string, label: string, page: string | undefined) =>
@@ -276,7 +318,7 @@ function setUpTour(): void {
   if (visitor) {
     void customElements.whenDefined("dollhouse-viewer").then(() => watchVisitor(visitor));
   }
-  if (tool.localName === "dollhouse-viewer") {
+  if (tool?.localName === "dollhouse-viewer") {
     void watchViewer();
   }
 }

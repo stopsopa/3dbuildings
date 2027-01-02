@@ -142,17 +142,28 @@ const CSS = `
     bottom: 12px;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: stretch;
     gap: 4px;
     padding: 6px;
+    max-width: 180px;
     border-radius: 8px;
     background: rgb(255 255 255 / 0.85);
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
 
     &[hidden] { display: none; }
 
+    /* all names in one place, the longest one makes the width */
+    .dh-peel-names {
+      display: grid;
+      min-width: 40px;
+      padding: 0 6px;
+      text-align: center;
+
+      & > * { grid-area: 1 / 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      & > span { visibility: hidden; }
+    }
+
     button {
-      width: 40px;
       height: 32px;
       border: 0;
       border-radius: 6px;

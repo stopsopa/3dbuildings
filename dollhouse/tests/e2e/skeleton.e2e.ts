@@ -163,8 +163,8 @@ test("tour-04: Open leads to the editor, Open in tuner from a tour page to the t
   await page.goto("/tour/04");
   await expect(page.getByTestId("tour-next")).toHaveAttribute("href", "/tour/05");
   await page.getByTestId("tour-previous").click();
-  await expect(page).toHaveURL("/tour/02");
-  await expect(page.getByTestId("tour-previous")).toHaveAttribute("aria-disabled", "true");
+  await expect(page).toHaveURL("/tour/03");
+  await expect(page.getByTestId("tour-previous")).toHaveAttribute("href", "/tour/02");
   await page.getByTestId("tour-next").click();
   await expect(page).toHaveURL("/tour/04");
   await page.getByTestId("project-open:example-cottage").click();
@@ -176,6 +176,20 @@ test("tour-04: Open leads to the editor, Open in tuner from a tour page to the t
   await expect(first.getByTestId("viewer-canvas")).toHaveAttribute("aria-label", /3D view/);
   await first.getByTestId("editor-open-tuner").click();
   await expect(page).toHaveURL("/tuner?project=tour-12");
+});
+
+test("bar: previous and next project in the same tool, nothing at the ends", async ({ page }, info) => {
+  await page.goto("/editor?project=example-empty-plot");
+  await expect(page.getByTestId("plan")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("bar.png") });
+  await page.getByTestId("project-next").click();
+  await expect(page).toHaveURL("/editor?project=example-family-house");
+  await page.goto("/tuner?project=example-empty-plot");
+  await page.getByTestId("project-previous").click();
+  await expect(page).toHaveURL("/tuner?project=example-cottage");
+  await expect(page.getByTestId("project-previous")).toHaveAttribute("aria-disabled", "true");
+  await page.goto("/viewer?project=example-cottage");
+  await expect(page.getByTestId("project-next")).toHaveAttribute("href", "/viewer?project=example-empty-plot");
 });
 
 test("tour-02: things to try tick themselves", async ({ page }) => {
@@ -421,10 +435,14 @@ test("tour-07: stairs, railing, taking a floor off", async ({ page }, info) => {
 
   const viewer = page.getByTestId("viewer-frame");
   await viewer.scrollIntoViewIfNeeded();
+  // the longest name makes the width, whatever is shown
+  const width = (await boxOf(viewer.getByTestId("peel"))).width;
   await viewer.getByTestId("peel-off").click();
   await expect(viewer.getByTestId("peel-label")).toHaveText("First floor");
+  expect((await boxOf(viewer.getByTestId("peel"))).width).toBe(width);
   await viewer.getByTestId("peel-off").click();
   await expect(viewer.getByTestId("peel-label")).toHaveText("Ground floor");
+  expect((await boxOf(viewer.getByTestId("peel"))).width).toBe(width);
   await done("peel");
   await page.waitForLoadState("networkidle");
   await page.waitForTimeout(1200);
@@ -843,6 +861,81 @@ test("tour-17: another style, other drawings, own light stays", async ({ page },
   await done("behind");
 });
 
+test("tour-01, tour-03: list of pages, two houses and a mistake on one page", async ({ page }, info) => {
+  await page.goto("/tour");
+  await expect(page).toHaveURL("/tour/01");
+  await expect(page.locator(".pages li")).toHaveCount(21);
+  await expect(page.getByTestId("tour-previous")).toHaveAttribute("aria-disabled", "true");
+  await page.screenshot({ path: info.outputPath("welcome.png") });
+  await page.getByTestId("page:03").click();
+  await expect(page).toHaveURL("/tour/03");
+  await expect(page.getByTestId("viewer-canvas")).toHaveCount(2, { timeout: 30_000 });
+  for (const name of ["first", "second", "broken"]) {
+    await page.locator(`[data-ticks="${name}"]`).click();
+    await expect(page.getByTestId(`try-${name}`)).toHaveClass("done");
+  }
+  await expect(page.locator('[data-ticks="broken"]')).toContainText(/no-such-house/);
+  await page.waitForLoadState("networkidle");
+  await page.screenshot({ path: info.outputPath("embedding.png") });
+});
+
+test("tour-18: every element in one house, plans and a change", async ({ page }, info) => {
+  test.slow();
+  await page.goto("/tour/18");
+  await expectHouse(page);
+  const done = (name: string) => expect(page.getByTestId(`try-${name}`)).toHaveClass("done");
+  await page.getByTestId("layer:garden").click();
+  await done("plans");
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: info.outputPath("garden.png") });
+  await page.locator('[data-testid^="plan-prop:"]').first().click({ force: true });
+  await page.keyboard.press("ArrowRight");
+  await done("change");
+});
+
+test("tour-19, tour-20: weak and strong device, what is loaded for the first and the next house", async ({
+  page,
+}, info) => {
+  test.slow();
+  await page.goto("/tour/19");
+  await expectHouse(page);
+  const done = (name: string) => expect(page.getByTestId(`try-${name}`)).toHaveClass("done");
+  const facts = page.getByTestId("quality-facts");
+  await page.getByTestId("quality-device:high").check();
+  await done("strong");
+  await expect(facts).toContainText("everything");
+  await page.screenshot({ path: info.outputPath("strong.png") });
+  await page.getByTestId("quality-device:low").check();
+  await done("weak");
+  await expect(facts).toContainText("less sharp");
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: info.outputPath("weak.png") });
+
+  await page.goto("/tour/20");
+  const totals = page.getByTestId("loaded").locator("table tr:last-child th:nth-child(2)");
+  await expect(totals).toHaveCount(1, { timeout: 40_000 });
+  await done("count");
+  await page.getByTestId("loaded-another").click();
+  await expect(totals).toHaveCount(2, { timeout: 40_000 });
+  await done("another");
+  const [next, first] = (await totals.allTextContents()).map((text) => Number.parseInt(text, 10)) as [number, number];
+  expect(first).toBeGreaterThan(10);
+  expect(next).toBeLessThan(first / 2);
+  await page.screenshot({ path: info.outputPath("loaded.png") });
+});
+
+test("tour-21: verdict of every page as text for the chat", async ({ page }, info) => {
+  await page.goto("/tour/21");
+  await page.getByTestId("verdict-fine:02").check();
+  await page.getByTestId("verdict-note:05").fill("walls too thick");
+  await page.getByTestId("verdict-copy").click();
+  await expect(page.getByTestId("verdict-text")).toHaveValue(/Fine: tour-02\nTo change:\n- tour-05 .*walls too thick/);
+  for (const name of ["verdict", "copy"]) {
+    await expect(page.getByTestId(`try-${name}`)).toHaveClass("done");
+  }
+  await page.screenshot({ path: info.outputPath("summary.png"), fullPage: true });
+});
+
 /** pictures for the list of styles, see scripts/thumbnails.ts */
 test("styles: one picture of each", async ({ page }, info) => {
   test.slow();
@@ -974,8 +1067,11 @@ test("tour-09: lawn, path, fence, tree, painted car, neighbour", async ({ page }
   // one more point on the line, and away with it again
   const points = plan.locator(".dh-corner");
   await expect(points).toHaveCount(3);
-  await page.mouse.dblclick(house.x + 67, lowest + 20, { delay: 120 });
-  await expect(points).toHaveCount(4);
+  // on a busy machine the two clicks may be too far apart to be one double click
+  await expect(async () => {
+    await page.mouse.dblclick(house.x + 67, lowest + 20, { delay: 120 });
+    await expect(points).toHaveCount(4, { timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
   await page.getByTestId("line-add").click();
   await expect(points).toHaveCount(5);
   await page.mouse.move(5, 5);
