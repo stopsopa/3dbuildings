@@ -10,9 +10,26 @@ import type { Slope } from "./geometry/convex.ts";
 import { heightAt } from "./geometry/convex.ts";
 import type { Point } from "./schema/types.ts";
 import type { Turn } from "./turn.ts";
-import { MAX_CLASH, snap } from "./tolerances.ts";
+import { MAX_CLASH, SAME_ANGLE, snap } from "./tolerances.ts";
 
 export type Vec3 = [number, number, number];
+
+/**
+ * How a hollow thing meets others: boxes from its foot, half = half of their sizes, tilt = turned around their middle.
+ * middle: of its weight. Metres and kilograms
+ */
+export type Hull = {
+  boxes: { at: Vec3; half: Vec3; tilt?: { axis: Vec3; degrees: number } }[];
+  size: Vec3;
+  middle: Vec3;
+  mass: number;
+};
+/** the same of a loose thing, from its middle. rolls: along its x. leaves: a few of them, flat. bag: soft */
+export type Stuff =
+  | { kind: "rolls"; radius: number; long: number; mass: number }
+  | { kind: "flat"; half: Vec3; mass: number }
+  | { kind: "leaves"; radius: number; mass: number }
+  | { kind: "bag"; radius: number; mass: number };
 
 export type Part = {
   entityId: string;
@@ -40,17 +57,18 @@ export type Part = {
   /**
    * A visitor of the viewer can play with it. rolls: a ball, at = its middle. falls: stands on two wheels and can be
    * pushed over sideways, axis = its front, blocked = a wall is on that side (1 = right).
-   * tips: a bin, falls to any of its four sides, axis = its left. bends: a tree,
+   * bends: a tree,
    * needles: they come off it, not leaves.
-   * lid: of a bin (of = label of the part which falls), opened with a click. spills: it lies in a bin, and on the ground
-   * when the bin was pushed over. at, turn: as it is in the bin. to, lies: as it ends on the ground
+   * Bins are a world of their own (see viewer/tumble.ts). tumbles: its body, made of boxes, size and middle of its weight
+   * from its foot. lid: hangs on the bin "of" by an edge along its own x, box: from that edge. spills: lies in the bin
    * hose: type and params of the element which builds it again along any line
    */
   play?:
     | { kind: "rolls"; at: Vec3; radius: number }
-    | { kind: "falls"; at: Vec3; axis: Vec3; blocked?: 1 | -1; tips?: true }
-    | { kind: "lid"; of: string; at: Vec3; axis: Vec3; degrees: number }
-    | { kind: "spills"; of: string; order: number; at: Vec3; turn: Turn; to: Vec3; lies: Turn; rolls?: true }
+    | { kind: "falls"; at: Vec3; axis: Vec3; blocked?: 1 | -1 }
+    | { kind: "tumbles"; at: Vec3; turn: Turn; hull: Hull }
+    | { kind: "lid"; of: string; at: Vec3; turn: Turn; box: { at: Vec3; half: Vec3; mass: number } }
+    | { kind: "spills"; of: string; at: Vec3; turn: Turn; body: Stuff }
     | { kind: "bends"; at: Vec3; height: number; needles?: true }
     | {
         kind: "hose";
@@ -1030,6 +1048,54 @@ export function ball(slot: SlotName, middle: Vec3, radius: number, colors: reado
     }
     addGroup(shape, slot, shape.indices.length - start, colors[Math.floor((column / SECTORS) * colors.length)]);
   }
+  return shape;
+}
+
+/** skin over rings with the same number of corners, from the lowest up, smooth and closed at both ends */
+export function draped(slot: SlotName, rings: readonly (readonly Vec3[])[], color?: string): Shape {
+  const shape = emptyShape();
+  const count = rings[0]?.length ?? 0;
+  const middle = (ring: readonly Vec3[]): Vec3 =>
+    [0, 1, 2].map((axis) => ring.reduce((sum, place) => sum + (place[axis] as number), 0) / count) as Vec3;
+  const places = [middle(rings[0] ?? []), ...rings.flat(), middle(rings.at(-1) ?? [])];
+  const at = (ring: number, corner: number) => 1 + ring * count + (corner % count);
+  for (let corner = 0; corner < count; corner += 1) {
+    shape.indices.push(0, at(0, corner + 1), at(0, corner));
+    for (let ring = 0; ring < rings.length - 1; ring += 1) {
+      const [a, b, c, d] = [at(ring, corner), at(ring, corner + 1), at(ring + 1, corner + 1), at(ring + 1, corner)];
+      shape.indices.push(a, b, c, a, c, d);
+    }
+    shape.indices.push(places.length - 1, at(rings.length - 1, corner), at(rings.length - 1, corner + 1));
+  }
+  const sums = places.map((): Vec3 => [0, 0, 0]);
+  for (let index = 0; index < shape.indices.length; index += 3) {
+    const own = shape.indices.slice(index, index + 3);
+    const [a, b, c] = own.map((corner) => places[corner]) as [Vec3, Vec3, Vec3];
+    const [u, v] = [b, c].map((place) => place.map((value, axis) => value - (a[axis] as number))) as [Vec3, Vec3];
+    const normal: Vec3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    own.forEach((corner) => normal.forEach((value, axis) => ((sums[corner] as Vec3)[axis as 0] += value)));
+  }
+  shape.positions.push(...places.flat());
+  shape.normals.push(...sums.flatMap((sum) => unit(sum)));
+  shape.uvs.push(...places.flatMap(([x, y, z]) => [x + z, y]));
+  // in a deep crease a side may look away from the mean of its corner: there it has a corner of its own
+  for (let index = 0; index < shape.indices.length; index += 3) {
+    const own = shape.indices.slice(index, index + 3);
+    const [a, b, c] = own.map((corner) => shape.positions.slice(corner * 3, corner * 3 + 3)) as [Vec3, Vec3, Vec3];
+    const [u, v] = [b, c].map((place) => place.map((value, axis) => value - (a[axis] as number))) as [Vec3, Vec3];
+    const normal = unit([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]);
+    own.forEach((corner, step) => {
+      const mean = shape.normals.slice(corner * 3, corner * 3 + 3);
+      if (mean.reduce((sum, value, axis) => sum + value * (normal[axis] as number), 0) <= SAME_ANGLE) {
+        const [x, y, z] = [a, b, c][step] as Vec3;
+        shape.indices[index + step] = shape.positions.length / 3;
+        shape.positions.push(x, y, z);
+        shape.normals.push(...normal);
+        shape.uvs.push(x + z, y);
+      }
+    });
+  }
+  addGroup(shape, slot, shape.indices.length, color);
   return shape;
 }
 

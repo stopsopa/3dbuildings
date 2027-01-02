@@ -1,10 +1,9 @@
 /*
- * Bin on two wheels. Front is -z, its lid turns around the edge at the back. Pushed over it falls on its front, and what
- * is in it comes out: leaves out of the brown one, two bags out of the grey one, and out of the blue one bottles, jars
- * and folded cardboard.
+ * Bin on two wheels. Front is -z, its lid hangs on the edge at the back. It can be pushed around and over, and what is in
+ * it is loose: leaves in the brown one, two bags in the grey one, and in the blue one bottles, jars and folded cardboard.
  */
-import type { Content, Leaf, Shape, Vec3 } from "../../../plugin-api/index.ts";
-import { blob, box, defineProp, plate, reshaped, tube, turnedBody } from "../../../plugin-api/index.ts";
+import type { Content, Hull, Shape, Vec3 } from "../../../plugin-api/index.ts";
+import { box, defineProp, draped, plate, reshaped, tube } from "../../../plugin-api/index.ts";
 
 const COLORS: Record<string, string> = { blue: "#2f6db3", brown: "#6e4b32", grey: "#3d4144" };
 const SIZE = { width: 0.6, depth: 0.78, height: 1.08 };
@@ -12,6 +11,8 @@ const SIZE = { width: 0.6, depth: 0.78, height: 1.08 };
 const BODY = { x: 0.27, front: -0.36, back: 0.27, low: 0.06, high: 1, thick: 0.018 };
 const WHEEL = { radius: 0.1, z: 0.26, from: 0.215, to: 0.265 };
 const LID = { x: 0.295, front: -0.385, back: 0.285, lip: 0.04, thick: 0.03 };
+/** height of its floor inside: what is in it is near the opening, and comes out */
+const FLOOR = 0.28;
 /** how much narrower it is at the bottom */
 const TAPER = 0.16;
 
@@ -25,13 +26,14 @@ const tapered = ([x, y, z]: Vec3): Vec3 => {
 
 const LEAF_COLORS = ["#9a5a2c", "#b9772f", "#7c4a26", "#c89a3c", "#8a7a35", "#a8452a"];
 
-/** a few leaves side by side, one piece as they fly */
-function handful(random: () => number, height: number): Shape[] {
-  const LEAVES = 5;
+const LEAF = { radius: 0.045, apart: 0.095 };
+/** a few leaves, one piece as they fly. They lie on the ground when it does */
+function handful(random: () => number): Shape[] {
+  const LEAVES = 3;
   return Array.from({ length: LEAVES }, (_, index) => {
     const turn = random() * Math.PI * 2;
     const around = (index / LEAVES) * Math.PI * 2 + random() * 0.8;
-    const far = index === 0 ? 0 : 0.06 + random() * 0.08;
+    const far = 0.02 + random() * 0.045;
     const [x, z] = [Math.cos(around) * far, Math.sin(around) * far];
     const long = 0.045 + random() * 0.02;
     const outline = (
@@ -48,62 +50,73 @@ function handful(random: () => number, height: number): Shape[] {
       z + (Math.sin(turn) * along + Math.cos(turn) * aside) * long,
     ]);
     // each a little higher than the last one: two in one plane would flicker
-    const up = height + index * 0.005;
+    const up = -LEAF.radius + 0.002 + index * 0.006 + random() * 0.003;
     return plate("foliage.secondary", outline, up, up + 0.004, LEAF_COLORS[Math.floor(random() * LEAF_COLORS.length)]);
   });
 }
 
 const leaves = (random: () => number): Content[] =>
-  Array.from({ length: 26 }, (_, index): Content => {
-    const around = index * 2.4;
-    const far = 0.13 * Math.sqrt(((index * 7) % 26) / 26);
-    const out = 0.12 + 0.62 * Math.sqrt(random());
-    const spread = random() * Math.PI * 2;
-    const tilt = random() * Math.PI * 2;
+  Array.from({ length: 64 }, (_, index): Content => {
+    const [column, row, layer] = [index % 4, Math.floor(index / 4) % 4, Math.floor(index / 16)];
     return {
-      shapes: handful(random, 0),
+      shapes: handful(random),
       packed: {
-        at: [Math.cos(around) * far * 0.6, 0.68 + index * 0.008, -0.045 + Math.sin(around) * far],
-        turn: { axis: [Math.cos(tilt), 0, Math.sin(tilt)], degrees: 8 + random() * 14 },
+        at: [(column - 1.5) * LEAF.apart, FLOOR + 0.047 + layer * LEAF.apart, (row - 1.5) * LEAF.apart],
+        turn: { axis: [0, 1, 0], degrees: random() * 360 },
       },
-      lands: {
-        at: [Math.cos(spread) * out, 0.003 + (index % 5) * 0.001, -1.75 + Math.sin(spread) * out * 0.75],
-        turnDeg: random() * 360,
-      },
+      body: { kind: "leaves", radius: LEAF.radius, mass: 0.04 },
     };
   });
 
+/** a full bag of thin plastic: it sags, it is creased, and above the knot it opens like a flower */
 function bag(random: () => number): Shape[] {
-  const color = "#5b4232";
-  const neck = 0.165;
-  return [
-    blob("plastic", [0, 0, 0], [0.19, 0.17, 0.18], 0.13, random, color),
-    turnedBody(
-      "plastic",
-      [
-        { at: [0, neck - 0.05, 0], radius: 0.07 },
-        { at: [0, neck + 0.01, 0], radius: 0.022 },
-        { at: [0.005, neck + 0.03, 0], radius: 0.024 },
-        { at: [0.012, neck + 0.075, 0.005], radius: 0.05 },
-      ],
-      8,
-      color,
-    ),
-  ];
+  const AROUND = 26;
+  const R = BAG_RADIUS;
+  const waves = Array.from({ length: 5 }, () => random() * Math.PI * 2) as [number, number, number, number, number];
+  const lean = [(random() - 0.5) * 0.05, (random() - 0.5) * 0.05] as const;
+  // height, radius, how deep its creases are
+  const profile = [
+    [-0.93, 0.34, 0.02],
+    [-0.9, 0.62, 0.03],
+    [-0.74, 0.86, 0.035],
+    [-0.45, 0.985, 0.03],
+    [-0.1, 1, 0.03],
+    [0.25, 0.93, 0.05],
+    [0.52, 0.76, 0.1],
+    [0.72, 0.52, 0.2],
+    [0.86, 0.28, 0.3],
+    [0.95, 0.13, 0.22],
+    [1, 0.15, 0.15],
+    [1.07, 0.13, 0.25],
+    [1.2, 0.42, 0.42],
+    [1.33, 0.36, 0.55],
+  ] as const;
+  const rings = profile.map(([high, wide, deep]) => {
+    const up = Math.max(0, high) ** 2;
+    return Array.from({ length: AROUND }, (_, corner): Vec3 => {
+      const turn = (corner / AROUND) * Math.PI * 2;
+      const lumps =
+        0.045 * Math.sin(2 * turn + waves[0] + high * 2.2) + 0.035 * Math.sin(3 * turn + waves[1] - high * 3.1);
+      const creases = Math.sin(7 * turn + waves[2] + high * 1.4) * 0.6 + Math.sin(11 * turn + waves[3]) * 0.4;
+      const radius = R * wide * (0.94 + lumps * (high < 0.8 ? 1 : 0) + deep * creases);
+      const rise = high > 1.1 ? 0.06 * Math.sin(5 * turn + waves[4]) : 0;
+      return [
+        Math.cos(turn) * radius + lean[0] * up,
+        R * (high * 0.98 + rise),
+        -Math.sin(turn) * radius + lean[1] * up,
+      ];
+    });
+  });
+  return [draped("plastic", rings, "#4a372c")];
 }
+const BAG_RADIUS = 0.158;
 
-const bags = (random: () => number): Content[] => [
-  {
+const bags = (random: () => number): Content[] =>
+  [FLOOR + BAG_RADIUS, FLOOR + BAG_RADIUS * 3.02].map((y, index) => ({
     shapes: bag(random),
-    packed: { at: [0, 0.72, -0.05] },
-    lands: { at: [-0.24, 0.155, -1.72], turnDeg: 30 },
-  },
-  {
-    shapes: bag(random),
-    packed: { at: [0.01, 0.38, -0.02], turn: { axis: [0, 1, 0], degrees: 90 } },
-    lands: { at: [0.27, 0.155, -2.06], turnDeg: -70 },
-  },
-];
+    packed: { at: [index * 0.01, y, -0.02] as Vec3, turn: { axis: [0, 1, 0] as Vec3, degrees: index * 100 } },
+    body: { kind: "bag" as const, radius: BAG_RADIUS, mass: 2.4 },
+  }));
 
 /** along x, as it lies: it can roll */
 const bottle = (color: string, cap: string): Shape[] => [
@@ -156,52 +169,86 @@ const cardboard = (width: number, depth: number, color: string): Shape[] => [
 
 const recycling = (): Content[] => {
   const standing = { axis: [0, 0, 1] as Vec3, degrees: 90 };
+  const across = (degrees: number) => ({ axis: [0, 1, 0] as Vec3, degrees });
   const boxes = (
     [
-      [0.44, 0.4, "#b98e5f", -0.19, [-0.42, 0.009, -1.78], 24],
-      [0.4, 0.44, "#a97f52", -0.165, [0.38, 0.009, -2.02], -38],
-      [0.36, 0.36, "#c49b6c", -0.14, [-0.16, 0.026, -2.1], 70],
+      [0.4, 0.4, "#b98e5f", -0.168],
+      [0.36, 0.4, "#a97f52", -0.142],
+      [0.33, 0.36, "#c49b6c", -0.116],
     ] as const
-  ).map(([width, depth, color, x, at, turnDeg], index): Content => ({
+  ).map(([width, depth, color, x]): Content => ({
     shapes: cardboard(width, depth, color),
-    packed: { at: [x, 0.66 - index * 0.02, -0.05], turn: standing },
-    lands: { at: [...at], turnDeg },
+    packed: { at: [x, FLOOR + 0.003 + width / 2, 0], turn: standing },
+    body: { kind: "flat", half: [width / 2, 0.011, depth / 2], mass: 0.3 },
   }));
   const bottles = (
     [
-      ["#a9cfe0", "#2f6db3", [0.07, 0.86, -0.17], 8, [-0.55, 0.045, -2.28], 12],
-      ["#8fbf8c", "#e9e7e0", [0.06, 0.85, -0.05], -6, [0.1, 0.045, -2.48], -16],
-      ["#d9e6ea", "#c8372d", [0.07, 0.86, 0.07], 4, [0.62, 0.045, -2.42], 24],
-      ["#a9cfe0", "#e9e7e0", [0.06, 0.75, -0.11], 172, [0.14, 0.045, -1.66], 8],
-      ["#8fbf8c", "#3a8a4a", [0.06, 0.75, 0.02], 184, [0.74, 0.045, -1.78], -10],
+      ["#a9cfe0", "#2f6db3", [-0.05, 0.328, 0], 88],
+      ["#8fbf8c", "#e9e7e0", [0.045, 0.328, 0.01], -92],
+      ["#d9e6ea", "#c8372d", [0.138, 0.328, -0.01], 90],
+      ["#a9cfe0", "#e9e7e0", [0, 0.42, 0.02], 93],
+      ["#8fbf8c", "#3a8a4a", [0.1, 0.42, -0.02], -88],
     ] as const
-  ).map(([color, cap, at, degrees, to, turnDeg]): Content => ({
+  ).map(([color, cap, at, degrees]): Content => ({
     shapes: bottle(color, cap),
-    packed: { at: [...at], turn: { axis: [0, 1, 0], degrees } },
-    lands: { at: [...to], turnDeg },
-    rolls: true,
+    packed: { at: [...at], turn: across(degrees) },
+    body: { kind: "rolls", radius: 0.045, long: 0.325, mass: 0.15 },
   }));
   const jars = (
     [
-      [[0.0, 0.64, -0.14], [-0.78, 0.046, -1.95], 20],
-      [[0.08, 0.64, 0.02], [0.44, 0.046, -2.72], -30],
+      [[0.05, 0.515, -0.09], 90],
+      [[0.06, 0.515, 0.09], -85],
     ] as const
-  ).map(([at, to, turnDeg]): Content => ({
+  ).map(([at, degrees]): Content => ({
     shapes: jar(),
-    packed: { at: [...at] },
-    lands: { at: [...to], turnDeg },
-    rolls: true,
+    packed: { at: [...at], turn: across(degrees) },
+    body: { kind: "rolls", radius: 0.046, long: 0.135, mass: 0.35 },
   }));
   return [...bottles, ...boxes, ...jars];
 };
 
+/** the same bin as boxes, for the physics. Its walls are thicker inside, so that nothing is pushed through them */
+function hull(): Hull {
+  const THICK = 0.022;
+  const [half, middle] = [(BODY.high - BODY.low) / 2, (BODY.high + BODY.low) / 2];
+  const wide = 1 - TAPER * (1 - middle);
+  const long = BODY.back - BODY.front;
+  const lean = (width: number) => (Math.atan(width * TAPER) * 180) / Math.PI;
+  const front = BODY.back - long * wide + THICK;
+  return {
+    boxes: [
+      {
+        at: [0, (BODY.low + FLOOR) / 2, (BODY.back + front) / 2],
+        half: [BODY.x * 0.84, (FLOOR - BODY.low) / 2, (BODY.back - front) / 2],
+      },
+      { at: [0, middle, front], half: [BODY.x * wide, half, THICK], tilt: { axis: [1, 0, 0], degrees: -lean(long) } },
+      { at: [0, middle, BODY.back - THICK], half: [BODY.x * wide, half, THICK] },
+      ...[-1, 1].map((side) => ({
+        at: [side * (BODY.x * wide - THICK), middle, (BODY.back + front) / 2] as Vec3,
+        half: [THICK, half, (BODY.back - front) / 2] as Vec3,
+        tilt: { axis: [0, 0, 1] as Vec3, degrees: -side * lean(BODY.x) },
+      })),
+      ...[-1, 1].map((side) => ({
+        at: [side * 0.24, 0.09, WHEEL.z] as Vec3,
+        half: [0.026, 0.09, 0.09] as Vec3,
+      })),
+      { at: [0, 0.03, -0.2], half: [0.2, 0.03, 0.05] },
+      { at: [0, BODY.high - 0.06, 0.34], half: [0.25, 0.016, 0.04] },
+    ],
+    size: [SIZE.width, BODY.high, 0.74],
+    middle: [0, 0.47, -0.02],
+    mass: 9,
+  };
+}
+
 export default defineProp({
   id: "prop.bin",
   kind: "prop",
-  plays: "tips",
+  plays: "tumbles",
   version: 1,
   defaults: { color: "blue" },
   size: () => SIZE,
+  hull,
   build({ color }): Shape[] {
     const paint = COLORS[color];
     const { x, front, back, low, high, thick } = BODY;
@@ -210,6 +257,7 @@ export default defineProp({
       ...reshaped(
         [
           wall([-x, low, front], [x, low + 0.02, back]),
+          wall([-x + thick, low + 0.02, front + thick], [x - thick, FLOOR, back - thick]),
           wall([-x, low + 0.02, front], [-x + thick, high, back]),
           wall([x - thick, low + 0.02, front], [x, high, back]),
           wall([-x + thick, low + 0.02, front], [x - thick, high, front + thick]),
@@ -271,7 +319,7 @@ export default defineProp({
       ]),
     ];
   },
-  lid({ color }): Leaf {
+  lid({ color }) {
     const paint = COLORS[color];
     const { x, front, back, lip, thick } = LID;
     const top = BODY.high + thick;
@@ -288,8 +336,7 @@ export default defineProp({
         piece([x - 0.009, BODY.high - lip + 0.015, front + 0.009], [x, BODY.high, back]),
       ],
       at: [0, BODY.high, back],
-      axis: "x",
-      degrees: 105,
+      box: { at: [0, 0.03, (front - back) / 2], half: [x, 0.028, (back - front) / 2], mass: 0.35 },
     };
   },
   contents: ({ color }, random): Content[] =>

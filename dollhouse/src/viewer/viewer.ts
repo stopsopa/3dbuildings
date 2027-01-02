@@ -62,7 +62,7 @@ import type { Hit } from "./pick.ts";
 import { isBlocked, isOnCamera, onHeight, pickPart, rayThrough } from "./pick.ts";
 import { createLeaves, crownOf } from "./leaves.ts";
 import type { Found } from "./play.ts";
-import { bentPoint, createPlay } from "./play.ts";
+import { bentPoint, createPlay, isPushed } from "./play.ts";
 import { createSpin } from "./spin.ts";
 import type { Direction, SunLight } from "./sun.ts";
 import { sunLight, turnBetween } from "./sun.ts";
@@ -953,7 +953,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     const states = play.states();
     backend?.setToys(
       new Map(
-        [...states].map(([label, { pose, bend, line }]): [string, DrawnToy] => {
+        [...states].map(([label, { pose, bend, line, shape }]): [string, DrawnToy] => {
           const toy = line && shown.find((part) => part.label === label)?.play;
           const runtime = toy?.kind === "hose" ? findRuntime(toy.type) : undefined;
           return [
@@ -961,6 +961,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
             {
               ...(pose ? { pose } : {}),
               ...(bend ? { bend } : {}),
+              ...(shape ? { shape } : {}),
               ...(line && toy?.kind === "hose" && runtime?.kind === "hose"
                 ? { shape: joined(runtime.build(toy.params, line, toy.wall)) }
                 : {}),
@@ -1296,7 +1297,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
         if (size.width > 0 && pointers.size === 0) {
           const spot = spotAt(at);
           const found = toyAt(at, spot);
-          const grab = found && found.kind !== "falls" && found.kind !== "lid" ? "grab" : found ? "pointer" : null;
+          const grab = found && !isPushed(found) ? "grab" : found ? "pointer" : null;
           canvas.style.cursor = options.tool?.hover(spot) ?? grab ?? (canOpen(spot) || canRock(spot) ? "pointer" : "");
         }
       });
@@ -1347,7 +1348,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
           }
           return;
         }
-        if (toy && toy.kind !== "falls") {
+        if (toy && !isPushed(toy)) {
           if (!pressed) {
             if (!play.isHeld()) {
               play.hold(toy);

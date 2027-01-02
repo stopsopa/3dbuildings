@@ -51,7 +51,7 @@ export function yardOf({ site, walls, levels, allBounds }: SceneDescription): Ya
       const at = { x: prop.x - Math.sin(turn) * pole, z: prop.z + Math.cos(turn) * pole };
       return [{ ring: square(at, TRUNK / 2), top: height + size.height }];
     }
-    if (runtime?.plays === "tips") {
+    if (runtime?.plays === "tumbles") {
       return [{ id: prop.id, ring: outline, top: height + size.height }];
     }
     // one can go through a swing, and balls and bicycles are toys themselves

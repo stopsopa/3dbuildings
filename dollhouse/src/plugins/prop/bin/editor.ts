@@ -6,7 +6,7 @@ import runtime from "./runtime.ts";
 export default defineEditor(runtime, {
   label: "Bin",
   about:
-    "Bin on wheels. On the page its lid is opened with a click, and the bin is pushed over with a click on its side.",
+    "Bin on wheels. On the page it can be pushed from any side until it falls, and what is in it comes out. Its lid can be thrown open.",
   params: v.strictObject({ color: v.picklist(["blue", "brown", "grey"]) }),
   help: {
     color: {

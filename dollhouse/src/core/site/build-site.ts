@@ -179,27 +179,19 @@ function buildProp(placed: PlacedProp): Part[] {
       ? [
           {
             ...assemble({ ...info, label: `${prop.id}/lid` }, lid.shapes, place),
-            play: {
-              ...{ kind: "lid" as const, of: prop.id, at: place.point(lid.at), degrees: lid.degrees },
-              axis: place.direction(lid.axis === "x" ? [1, 0, 0] : [0, 1, 0]),
-            },
+            play: { kind: "lid" as const, of: prop.id, at: place.point(lid.at), turn, box: lid.box },
           },
         ]
       : []),
     ...(runtime?.contents?.(params, randomFrom(prop.id)) ?? []).map((content, order): Part => {
       const packed = both(turn, packedTurn(content));
       const at = place.point(content.packed.at);
-      const { lands } = content;
       return {
         ...assemble({ ...info, label: `${prop.id}/thing-${order + 1}` }, content.shapes, {
           point: (local) => plus(at, turned(packed, local)),
           direction: (local) => turned(packed, local),
         }),
-        play: {
-          ...{ kind: "spills", of: prop.id, order, at, turn: packed, to: place.point(lands.at) },
-          lies: both(turn, turnOnPlan(lands.turnDeg)),
-          ...(content.rolls ? { rolls: true } : {}),
-        },
+        play: { kind: "spills", of: prop.id, at, turn: packed, body: content.body },
       };
     }),
     ...(runtime?.hanging?.(params) ?? []).map(({ shapes, at, axis, degrees }, index): Part => {
@@ -243,10 +235,9 @@ function playOf({ prop, size, height }: PlacedProp, params: Params): Pick<Part, 
       return {
         play: { kind: "bends", at, height: size.height, ...(runtime.sheds === "needles" ? { needles: true } : {}) },
       };
-    case "tips": {
-      // best on its front: behind it is a wall, most of the time
-      const axis = placing({ at, turnDeg: prop.rotationDeg, scale: [1, 1, 1] }).direction([-1, 0, 0]);
-      return { play: { kind: "falls", at, axis, tips: true } };
+    case "tumbles": {
+      const hull = runtime.hull?.(params);
+      return hull ? { play: { kind: "tumbles", at, turn: turnOnPlan(prop.rotationDeg), hull } } : {};
     }
     case "falls": {
       const { lean } = params;

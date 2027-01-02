@@ -280,11 +280,15 @@ describe("yard", () => {
   });
 });
 
-describe("bin", () => {
-  const binOf = (color: string, yard: Yard = FLAT) => {
-    const props = [{ id: "toy", type: "prop.bin", x: 0, z: 0, rotationDeg: 0, pluginVersion: 1, params: { color } }];
+describe("bins, with real physics", () => {
+  const yardWith = (obstacles: Yard["obstacles"] = []): Yard => ({ obstacles, groundAt: () => 0 });
+  const thing = (id: string, type: string, x: number, z: number, params: Params = {}) => ({
+    ...{ id, type, x, z, rotationDeg: 0, pluginVersion: 1, params },
+  });
+  const world = (props: ReturnType<typeof thing>[], yard: Yard = yardWith()) => {
     const scene = buildScene({ ...family, site: { northDeg: 0, ground: [], fences: [], props } });
-    const parts = scene.parts.filter(({ entityId }) => entityId === "toy");
+    const own = new Set(props.map(({ id }) => id));
+    const parts = scene.parts.filter(({ entityId }) => own.has(entityId));
     const play = createPlay();
     play.set(parts, yard);
     let now = 0;
@@ -297,131 +301,157 @@ describe("bin", () => {
     /** lowest and highest corner of a piece where it is now, and its middle */
     const placed = (label: string) => {
       const part = parts.find((one) => one.label === label) as Part;
-      const pose = play.states().get(label)?.pose ?? { about: [0, 0, 0], at: [0, 0, 0], turn: [0, 0, 0, 1] as const };
-      const corners = Array.from({ length: part.positions.length / 3 }, (_, index) => {
-        const own = part.positions.slice(index * 3, index * 3 + 3).map((v, axis) => v - (pose.about[axis] as number));
+      const state = play.states().get(label);
+      const pose = state?.pose ?? { about: [0, 0, 0], at: [0, 0, 0], turn: [0, 0, 0, 1] as const };
+      const positions = state?.shape?.positions ?? part.positions;
+      const corners = Array.from({ length: positions.length / 3 }, (_, index) => {
+        const own = positions.slice(index * 3, index * 3 + 3).map((v, axis) => v - (pose.about[axis] as number));
         return turned([...pose.turn], own as Vec3).map((v, axis) => v + (pose.at[axis] as number)) as Vec3;
       });
       const heights = corners.map(([, y]) => y);
       const middle = [0, 1, 2].map((axis) => corners.reduce((sum, c) => sum + (c[axis] as number), 0) / corners.length);
       return { low: Math.min(...heights), high: Math.max(...heights), middle: middle as Vec3 };
     };
-    const things = parts.map(({ label }) => label).filter((label) => label.includes("/thing-"));
-    return { play, run, placed, things };
+    const things = (bin: string) =>
+      parts.map(({ label }) => label).filter((label) => label.startsWith(`${bin}/thing-`));
+    /** pushed at a height, in a direction */
+    const push = (bin: string, way: Vec3, height = 0.9) => {
+      const from = placed(bin).middle;
+      const found = play.find(
+        { from: [from[0] - way[0] * 5, height, from[2] - way[2] * 5], towards: way },
+        0,
+        Infinity,
+      );
+      assert.ok(found, `nothing of ${bin} is hit`);
+      play.poke(found, way);
+    };
+    return { play, run, placed, things, push };
   };
+  const bin = (color: string, x = 0, z = 0, id = "bin") => thing(id, "prop.bin", x, z, { color });
 
-  it("holds what belongs to its colour", () => {
-    assert.strictEqual(binOf("grey").things.length, 2);
-    assert.strictEqual(binOf("blue").things.length, 5 + 3 + 2);
-    assert.ok(binOf("brown").things.length > 20);
+  it("holds what belongs to its colour, and costs nothing until it is touched", () => {
+    const counts = ["grey", "blue", "brown"].map((color) => world([bin(color)]).things("bin").length);
+    assert.deepStrictEqual(counts, [2, 10, 64]);
+    const { play } = world([bin("blue")]);
+    assert.deepStrictEqual([play.moving(), play.states().size], [false, 0]);
   });
 
-  it("its lid opens with a click, and closes with the next one. The bin stands", () => {
-    const { play, run, placed } = binOf("blue");
-    const closed = placed("toy/lid").high;
-    const above = play.find(over(0, -0.2), 0, Infinity);
-    assert.strictEqual(above?.kind, "lid");
-    play.poke(above, AWAY);
-    run(2500);
-    assert.ok(placed("toy/lid").high > closed + 0.5);
-    assert.ok(Math.abs(placed("toy").low) < 0.01);
-    assert.strictEqual(play.moving(), false);
-    play.poke(above, AWAY);
-    run(3000);
-    assert.ok(Math.abs(placed("toy/lid").high - closed) < 0.001);
-  });
-
-  for (const color of ["blue", "brown", "grey"]) {
-    it(`${color}: pushed over everything in it comes to lie in front of it, and goes back when it stands again`, () => {
-      const { play, run, placed, things } = binOf(color);
-      const rest = things.map((label) => placed(label).middle);
-      play.poke(found("falls"), AWAY);
-      run(6000);
+  for (const [name, way] of Object.entries({
+    forwards: [0, 0, -1],
+    backwards: [0, 0, 1],
+    left: [-1, 0, 0],
+    right: [1, 0, 0],
+    askew: [0.6, 0, 0.8],
+  } satisfies Record<string, Vec3>)) {
+    it(`pushed ${name} it falls that way, comes to rest and lies on the ground`, () => {
+      const { play, run, placed, push } = world([bin("blue")]);
+      push("bin", way);
+      run(16_000);
+      const { low, high, middle } = placed("bin");
       assert.strictEqual(play.moving(), false);
-      assert.ok(placed("toy").high < 0.85 && Math.abs(placed("toy").low) < 0.02, "the bin lies");
-      for (const label of things) {
-        const { low, middle } = placed(label);
-        assert.ok(low > -0.03 && low < 0.04, `${label}: ${low}`);
-        assert.ok(middle[2] < -1, `${label} is still in it: ${middle[2]}`);
-      }
-      play.poke(found("falls"), AWAY);
-      run(8000);
-      assert.strictEqual(play.moving(), false);
-      assert.ok(Math.abs(placed("toy").low) < 0.01 && placed("toy").high > 0.9);
-      things.forEach((label, index) => {
-        const now = placed(label).middle;
-        assert.ok(Math.hypot(...now.map((v, axis) => v - (rest[index]?.[axis] as number))) < 0.001, label);
-      });
+      assert.ok(high < 0.85, `it stands: ${high}`);
+      assert.ok(low > -0.04 && low < 0.05, `low ${low}`);
+      assert.ok(middle[0] * way[0] + middle[2] * way[2] > 0.25, middle.join());
     });
   }
 
-  const fence = (z: number): Yard["obstacles"][number] => ({
-    ring: [
-      { x: -5, z: z - 0.05 },
-      { x: -5, z: z + 0.05 },
-      { x: 5, z: z + 0.05 },
-      { x: 5, z: z - 0.05 },
-    ],
-    top: 0.9,
-  });
+  for (const color of ["grey", "blue", "brown"]) {
+    it(`${color}: what is in it stays in it until it falls, some of it comes out, and never goes back`, () => {
+      const { run, placed, things, push } = world([bin(color)]);
+      push("bin", [0, 0, -1]);
+      run(16_000);
+      const out = () => things("bin").filter((label) => placed(label).middle[2] < placed("bin").middle[2] - 0.45);
+      const first = out().length;
+      assert.ok(first > 0, "nothing came out");
+      for (const label of things("bin")) {
+        const { low, high } = placed(label);
+        assert.ok(low > -0.06 && high < 1, `${label} ${low} ${high}`);
+      }
+      push("bin", [1, 0, 0], 0.3);
+      run(16_000);
+      assert.ok(placed("bin").high < 0.95 && out().length > 0);
+    });
+  }
 
-  it("a fence right in front of it: it hits it, comes back and falls to the other side with all that is in it", () => {
-    const { play, run, placed, things } = binOf("grey", { ...FLAT, obstacles: [fence(-0.6)] });
-    play.poke(found("falls"), AWAY);
-    let [nearest, farthest] = [0, 0];
-    for (let time = 0; time < 6000; time += 32) {
-      run(32);
-      const { middle } = placed("toy");
-      [nearest, farthest] = [Math.min(nearest, middle[2]), Math.max(farthest, middle[2])];
-    }
-    assert.ok(nearest < placed("toy").middle[2] - 0.3 && farthest > 0.4);
-    assert.ok(placed("toy").high < 0.85 && Math.abs(placed("toy").low) < 0.02, "it lies");
-    for (const label of things) {
-      const { middle, low } = placed(label);
-      assert.ok(middle[2] > 1.4 && low > -0.03, `${label} ${middle.join()}`);
-    }
-    play.poke(found("falls"), AWAY);
-    run(8000);
-    assert.ok(placed("toy").high > 0.9 && !play.moving());
-  });
-
-  it("between two fences it falls on its side, closed in on all sides it only rocks", () => {
-    const both = [fence(-0.6), fence(0.6)];
-    const aside = binOf("blue", { ...FLAT, obstacles: both });
-    aside.play.poke(found("falls"), AWAY);
-    aside.run(6000);
-    assert.ok(Math.abs(aside.placed("toy").middle[0]) > 0.4 && aside.placed("toy").high < 0.75);
-    const posts = [-0.5, 0.5].map((x) => ({
+  it("does not go through a fence, a wall or another bin", () => {
+    const fence = {
       ring: [
-        { x: x - 0.05, z: -0.5 },
-        { x: x - 0.05, z: 0.5 },
-        { x: x + 0.05, z: 0.5 },
-        { x: x + 0.05, z: -0.5 },
+        { x: -4, z: -0.62 },
+        { x: -4, z: -0.52 },
+        { x: 4, z: -0.52 },
+        { x: 4, z: -0.62 },
       ],
-      top: 1,
-    }));
-    const closed = binOf("blue", { ...FLAT, obstacles: [...both, ...posts] });
-    const before = closed.placed("toy").middle;
-    closed.play.poke(found("falls"), AWAY);
-    closed.run(100);
-    assert.ok(closed.play.moving());
-    closed.run(4000);
-    assert.ok(!closed.play.moving());
-    assert.ok(Math.hypot(...closed.placed("toy").middle.map((v, axis) => v - (before[axis] as number))) < 1e-6);
+      top: 0.9,
+    };
+    const { run, placed, push, things } = world([bin("grey"), bin("blue", 0.75, 0, "next")], yardWith([fence]));
+    for (const way of [
+      [0, 0, -1],
+      [1, 0, 0],
+      [0, 0, -1],
+    ] as Vec3[]) {
+      push("bin", way, 0.6);
+      run(5000);
+      const own = placed("bin").middle;
+      assert.ok(own[2] > -0.62 || placed("bin").low > 0.3, own.join());
+    }
+    const [a, b] = [placed("bin").middle, placed("next").middle];
+    assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 0.35);
+    assert.ok(things("bin").every((label) => placed(label).low > -0.06));
   });
 
-  it("nothing goes through a wall in front of it", () => {
-    const wall = [
-      { x: -5, z: -1.9 },
-      { x: -5, z: -1.7 },
-      { x: 5, z: -1.7 },
-      { x: 5, z: -1.9 },
-    ];
-    const { play, run, placed, things } = binOf("blue", { ...FLAT, obstacles: [{ ring: wall, top: 3 }] });
-    play.poke(found("falls"), AWAY);
+  it("its lid is thrown open and shut again, the bin stays where it is", () => {
+    const { play, run, placed } = world([bin("blue")]);
+    const closed = placed("bin/lid");
+    const lid = () => {
+      const [x, , z] = placed("bin/lid").middle;
+      const found = play.find(over(x, z), 0, Infinity);
+      assert.strictEqual(found?.kind, "lid");
+      return found;
+    };
+    play.poke(lid(), AWAY);
+    run(8000);
+    assert.ok(placed("bin/lid").middle[2] > closed.middle[2] + 0.35, placed("bin/lid").middle.join());
+    assert.ok(placed("bin").high > 0.95 && Math.abs(placed("bin").low) < 0.03);
+    // it hangs behind the bin now
+    const [x, y, z] = placed("bin/lid").middle;
+    const behind = play.find({ from: [x, y, z + 5], towards: [0, 0, -1] }, 0, Infinity);
+    assert.strictEqual(behind?.kind, "lid");
+    play.poke(behind, [0, 0, -1]);
+    run(8000);
+    assert.ok(Math.abs(placed("bin/lid").middle[1] - closed.middle[1]) < 0.06, placed("bin/lid").middle.join());
+  });
+
+  it("a bag is soft: it sinks in where it lies", () => {
+    const { run, placed, things, push } = world([bin("grey")]);
+    const [first] = things("bin") as [string];
+    const before = placed(first);
+    push("bin", [0, 0, -1]);
+    run(16_000);
+    const after = placed(first);
+    assert.ok(Math.abs(after.high - after.low - (before.high - before.low)) > 0.01);
+  });
+
+  it("a ball which hits a standing bin moves it", () => {
+    const { play, run, placed } = world(
+      [bin("grey"), thing("ball", "prop.ball", -1.2, 0)],
+      yardWith([
+        {
+          id: "bin",
+          ring: [
+            { x: -0.3, z: -0.39 },
+            { x: -0.3, z: 0.39 },
+            { x: 0.3, z: 0.39 },
+            { x: 0.3, z: -0.39 },
+          ],
+          top: 1.08,
+        },
+      ]),
+    );
+    play.poke({ label: "ball", kind: "rolls", far: 1, index: 0, at: [-1.2, 0.15, 0] }, [1, 0, 0]);
     run(6000);
-    for (const label of things) {
-      assert.ok(placed(label).middle[2] > -1.72, label);
-    }
+    assert.ok(
+      Math.hypot(...placed("bin").middle.map((v, axis) => (axis === 1 ? 0 : v))) > 0.001 || placed("bin").high < 0.9,
+    );
+    assert.ok((play.states().get("ball")?.pose?.at[0] as number) < 0);
   });
 });

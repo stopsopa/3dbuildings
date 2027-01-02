@@ -1754,7 +1754,7 @@ for (const [name, url] of [
   });
 }
 
-test("bins are opened and pushed over, a hoop hangs on the wall, two more trees", async ({ page }, info) => {
+test("bins are opened and pushed around, a hoop hangs on the wall, two more trees", async ({ page }, info) => {
   test.slow();
   const key = "bins";
   const headers = { "X-Dollhouse": "1", "Content-Type": "application/json" };
@@ -1811,32 +1811,27 @@ test("bins are opened and pushed over, a hoop hangs on the wall, two more trees"
   };
   const shot = async (name: string) => canvas.screenshot({ path: info.outputPath(`${name}.png`) });
   const poked = page.getByTestId("event-log").locator("li", { hasText: "dollhouse:poked" });
+  await expectPicture(canvas, "bins.png", info);
   const closed = await shot("closed");
   for (const x of [0, 2.5, 5]) {
     await click(x, 1.05, 11.6);
   }
   await expect(poked).toHaveCount(3);
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(3000);
   const open = await shot("open");
   expect(open.equals(closed)).toBe(false);
+  // pushed away from who looks, and pushed again where they lie: the mess only grows
   for (const x of [0, 2.5, 5]) {
-    await click(x, 0.5, 11.9);
+    await click(x, 0.6, 11.9);
   }
   await expect(poked).toHaveCount(6);
-  await page.waitForTimeout(350);
+  await page.waitForTimeout(450);
   await shot("falling");
-  await page.waitForTimeout(4000);
-  const spilled = await shot("spilled");
-  expect(spilled.equals(open)).toBe(false);
-  // pushed again they stand, with everything back in them
-  for (const x of [0, 2.5, 5]) {
-    await click(x, 0.45, 12.5);
-  }
-  await expect(poked).toHaveCount(9);
-  await page.waitForTimeout(900);
-  await shot("tidying");
   await page.waitForTimeout(5000);
-  await expectPicture(canvas, "bins.png", info);
+  const fallen = await shot("fallen");
+  expect(fallen.equals(open)).toBe(false);
+  await page.waitForTimeout(600);
+  await shot("later");
 });
 
 test("pipes: led over the walls with clicks, around a corner, joined, split, bent", async ({ page }, info) => {

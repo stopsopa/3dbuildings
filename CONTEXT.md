@@ -97,6 +97,7 @@ The same commands are in the `xx` menu (`xx.ts`).
 | `plugin-api/`, `plugins/` | contract of elements, and the elements: `<kind>/<name>/{runtime,editor,plugin.test}.ts`           |
 | `theme-api/`, `themes/`  | contract of styles with the list of surfaces (`slots.ts`), and the styles                         |
 | `viewer/`                | `viewer.ts` decides, `render-backend.ts` is the thin line, `three-backend.ts` draws               |
+| `viewer/tumble.ts`       | bins with real physics (cannon-es), everything else one can play with is in `viewer/play.ts`       |
 | `core/drains.ts`         | waste pipes on the walls: net of dots and runs, editor side in `editor/model/drain-commands.ts`    |
 | `viewer/birds/`          | pigeons and crows: `flight.ts` from actions to every moment, `pigeon.ts` the body, `birds.ts` who comes when |
 | `editor/`                | `editor.ts` screen, `inspector.ts` forms, `plan/` drawing, `model/` all logic without DOM         |

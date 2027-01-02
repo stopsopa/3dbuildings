@@ -395,7 +395,7 @@ export const TOUR: Record<string, TourPage> = {
       ],
       [
         "poke",
-        "Put down a swing and click its seat in the picture of the house: it swings for a while. In the viewer there is more to play with: balls, hose, bicycle, trees, doors of cars, bins (click the lid, then the side).",
+        "Put down a swing and click its seat in the picture of the house: it swings for a while. In the viewer there is more to play with: balls, hose, bicycle, trees, doors of cars, bins (click the lid, or push them from any side until they fall).",
       ],
       ["hose", "Take Garden hose, click a wall, then lead it over the lawn and press Enter."],
       [

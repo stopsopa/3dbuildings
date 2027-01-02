@@ -7,14 +7,27 @@
  *
  * Builders are synchronous and pure, know nothing about three.js, and name slots, never colours or textures.
  */
-import type { Shape, Vec3 } from "../core/parts.ts";
+import type { Hull, Shape, Stuff, Vec3 } from "../core/parts.ts";
 import type { Turn } from "../core/turn.ts";
 import { turnAround } from "../core/turn.ts";
 import type { SlotName } from "../theme-api/slots.ts";
 export type { SlotName } from "../theme-api/slots.ts";
 
-export { ball, blob, box, leaned, photo, plate, profile, reshaped, softBox, tube, turnedBody } from "../core/parts.ts";
-export type { Shape, Vec3 } from "../core/parts.ts";
+export {
+  ball,
+  blob,
+  box,
+  draped,
+  leaned,
+  photo,
+  plate,
+  profile,
+  reshaped,
+  softBox,
+  tube,
+  turnedBody,
+} from "../core/parts.ts";
+export type { Hull, Shape, Stuff, Vec3 } from "../core/parts.ts";
 
 export { PASTEL, WOOD } from "../core/interior/palette.ts";
 
@@ -58,16 +71,11 @@ export type Leaf = {
   slides?: Vec3;
 };
 
-/**
- * Thing in a bin. Its shapes are made around 0, turned as it lies on the ground.
- * packed: where its middle is in the bin, and how it is turned there. lands: where its middle comes to lie, seen from the
- * bin (front is -z), and how it is turned on the ground. rolls: around its own x, like a bottle
- */
+/** Loose thing in a bin. Its shapes are made around its middle, packed: where that is in the bin, and how it is turned */
 export type Content = {
   shapes: Shape[];
   packed: { at: Vec3; turn?: { axis: Vec3; degrees: number } };
-  lands: { at: Vec3; turnDeg: number };
-  rolls?: true;
+  body: Stuff;
 };
 /** of what lies in a bin */
 export const packedTurn = ({ packed: { turn } }: Content): Turn =>
@@ -145,11 +153,14 @@ export type PropRuntime<P extends Params = Params> = Base<P> & {
   stretched?: true;
   /** surfaces of the model in colours chosen by the user */
   paint?: (params: P) => Partial<Record<SlotName, string>>;
-  /** what a visitor can do with it: kick it (a ball, as wide as high), push it over, tip it out, bend it (a tree) */
-  plays?: "rolls" | "falls" | "bends" | "tips";
-  /** "tips": a bin. lid: opened with a click. Pushed it falls on its front, or to another side when something
-   * is in the way, and what it holds comes out there */
-  lid?: (params: P) => Leaf;
+  /** what a visitor can do with it: kick it (a ball, as wide as high), push it over, push it around, bend it (a tree) */
+  plays?: "rolls" | "falls" | "bends" | "tumbles";
+  /**
+   * "tumbles": a bin, a hollow body with its own weight. lid: hangs on it by an edge along x, box: from that edge.
+   * What is in it is loose: pushed over it comes out as it happens
+   */
+  hull?: (params: P) => Hull;
+  lid?: (params: P) => { shapes: Shape[]; at: Vec3; box: { at: Vec3; half: Vec3; mass: number } };
   contents?: (params: P, random: () => number) => Content[];
   /** what comes off a shaken tree. Missing = leaves */
   sheds?: "needles";

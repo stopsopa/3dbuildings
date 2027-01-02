@@ -1,16 +1,17 @@
 /*
  * Things in the garden a visitor can play with: balls are kicked and thrown, a hose is tossed around, a bicycle falls
- * over, trees are bent and straighten again, bins are opened and pushed over until what is in them lies on the ground.
- * Pure: a small simulation in equal steps, fed with the time by the viewer.
+ * over, trees are bent and straighten again. Bins and what is in them have a world of their own, see tumble.ts. Pure: a small simulation in equal steps, fed with the time by the viewer.
  * Nothing of it is saved, the house is the same when the page is opened again.
  *
  * What is at rest costs nothing: the simulation runs only while something moves or is held.
  */
 import { isInside, nearestOnSegment } from "../core/geometry/plane.ts";
-import type { Part, Vec3 } from "../core/parts.ts";
+import type { Part, Shape, Vec3 } from "../core/parts.ts";
 import type { Point } from "../core/schema/types.ts";
 import type { Turn } from "../core/turn.ts";
-import { betweenTurns, both, cross, plus, times, turnAround, turned, undone } from "../core/turn.ts";
+import { both, cross, plus, times, turnAround, turned, undone } from "../core/turn.ts";
+import type { Struck } from "./tumble.ts";
+import { createTumble } from "./tumble.ts";
 import type { Ray } from "./pick.ts";
 import { onHeight } from "./pick.ts";
 
@@ -18,7 +19,8 @@ import { onHeight } from "./pick.ts";
 export type Pose = { about: Vec3; at: Vec3; turn: Turn };
 /** x, z: metres the top of it is aside */
 export type Bend = { foot: Vec3; height: number; x: number; z: number };
-export type ToyState = { pose?: Pose; bend?: Bend; line?: Vec3[] };
+/** shape: it is soft and looks like this now */
+export type ToyState = { shape?: Shape; pose?: Pose; bend?: Bend; line?: Vec3[] };
 
 /** id: of a thing which can be pushed over itself. Lying it is in the way elsewhere */
 export type Obstacle = { id?: string; ring: readonly Point[]; top: number };
@@ -43,6 +45,8 @@ const ABYSS = -14;
 
 const KICK = { away: 4.6, up: 2.6 };
 const BOUNCE = 0.6;
+/** kilograms, as a bin feels it. Heavier than a real one, otherwise nothing would be seen */
+const BALL_MASS = 1.4;
 const HOSE = { radius: 0.016, rounds: 14, lift: 0.5, tap: 2 };
 const TREE = { most: 0.42, calming: 1.5, push: 0.32 };
 const STAND_UP_S = 0.65;
@@ -51,15 +55,7 @@ const STAND_UP_S = 0.65;
  * Something is in the way of what falls: it hits it, and goes back from it. Degrees in a second, and how far it goes at
  * least, so that one sees it was pushed
  */
-const BUMP = { there: 150, back: 105, least: 1.2, rattle: 260 };
-/** metres: lying on its back its lid is open on the ground, and what comes out lies behind it */
-const BEYOND_LID = 0.6;
-const LID = { spring: 90, calming: 11, thrown: 100, ajar: 12 };
-/** what is in a bin stays there until it leans this much, degrees. They come in waves, not all at once */
-const SPILLS = { from: 42, later: 3, waves: 12, up: 0.5, hop: 0.05, hopS: 0.18, slideS: 0.3, rollS: 1.1 };
-/** back into the bin: seconds it takes, seconds between two of them, metres over the edge */
-const TIDY = { seconds: 0.45, later: 0.05, over: 0.35 };
-
+const BUMP = { there: 150, back: 105, least: 1.2 };
 const minus = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 type Box = Obstacle & { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -117,8 +113,6 @@ type Falling = Sides & {
   kind: "falls";
   foot: Vec3;
   blocked: number;
-  /** a bin: first over its front and back, then over its sides. Others have only two ways to fall */
-  tips: [Sides, Sides] | null;
   /** it goes until it hits something, and back. then: where it falls after that */
   bounce: { way: 1 | -1; limit: number; isBack: boolean; then: Fall | null } | null;
   angle: number;
@@ -126,42 +120,6 @@ type Falling = Sides & {
   /** where it will lie. 0 = it stands */
   goal: number;
   rising: { from: number; time: number } | null;
-  awake: boolean;
-};
-/** of a bin: turned on top of what the bin does */
-type Lid = {
-  kind: "lid";
-  of: string;
-  hinge: Vec3;
-  axis: Vec3;
-  right: Vec3;
-  box: { min: Vec3; max: Vec3 };
-  most: number;
-  isOpen: boolean;
-  angle: number;
-  speed: number;
-  awake: boolean;
-};
-type Spill = {
-  kind: "spills";
-  of: string;
-  order: number;
-  home: Vec3;
-  /** how it lies in the bin, and on the ground. Its mesh was made as it is in the bin */
-  packed: Turn;
-  to: Vec3;
-  lies: Turn;
-  /** lies, turned to where the bin fell */
-  ends: Turn;
-  rolls: boolean;
-  /** held: in the bin. Otherwise on its way out or back, or already there */
-  state: "held" | "out" | "back";
-  time: number;
-  start: { at: Vec3; turn: Turn };
-  end: Vec3;
-  at: Vec3;
-  /** of the thing as it lies on the ground without being turned */
-  turn: Turn;
   awake: boolean;
 };
 type Hose = {
@@ -186,31 +144,16 @@ type Tree = {
   held: { from: Point; height: number; to: Point } | null;
   awake: boolean;
 };
-type Toy = (Ball | Falling | Lid | Spill | Hose | Tree) & { rest: string };
+type Toy = (Ball | Falling | Hose | Tree) & { rest: string };
 
 const LEANS = 110;
-const binOf = ({ play, label }: Part): string => (play?.kind === "lid" || play?.kind === "spills" ? play.of : label);
-
 /** of a falling thing, in the world */
 function poseOf(toy: Falling): Pose {
   const radians = (toy.angle * Math.PI) / 180;
   const lift = toy.angle === 0 ? 0 : heightOf(toy, toy.angle) - leaning(toy);
-  // its edge stays where it is, the rest goes around it
-  const pivot = toy.tips ? (toy.angle > 0 ? toy.box.max[0] : toy.box.min[0]) : 0;
-  const on = pivot * (1 - Math.cos(radians));
-  return {
-    about: toy.foot,
-    at: plus(plus(toy.foot, [0, lift, 0]), times(toy.right, on)),
-    turn: turnAround(toy.axis, radians),
-  };
+  return { about: toy.foot, at: plus(toy.foot, [0, lift, 0]), turn: turnAround(toy.axis, radians) };
 }
 const placeIn = ({ about, at, turn }: Pose, place: Vec3): Vec3 => plus(at, turned(turn, minus(place, about)));
-/** of something hung on it with a hinge */
-const hungOn = (pose: Pose, { hinge, axis, angle }: Lid): Pose => ({
-  about: hinge,
-  at: placeIn(pose, hinge),
-  turn: both(pose.turn, turnAround(axis, (angle * Math.PI) / 180)),
-});
 
 /** how something behaves when it falls around this line */
 function sidesOf(part: Part, foot: Vec3, axis: Vec3): Sides {
@@ -279,40 +222,11 @@ function makeToy(part: Part): Toy | null {
         awake: false,
       };
     case "falls": {
-      const { at: foot, axis, tips } = play;
+      const { at: foot, axis } = play;
       const sides = sidesOf(part, foot, axis);
       return {
         ...{ rest, kind: "falls", foot, ...sides, blocked: play.blocked ?? 0 },
-        tips: tips ? [sides, sidesOf(part, foot, sides.right)] : null,
         ...{ bounce: null, angle: 0, speed: 0, goal: 0, rising: null, awake: false },
-      };
-    }
-    case "lid": {
-      const right = cross(play.axis, [0, 1, 0]);
-      const { min, max } = boxAround(part, play.at, right, play.axis);
-      return {
-        ...{ rest, kind: "lid", of: play.of, hinge: play.at, axis: play.axis, right, box: { min, max } },
-        ...{ most: play.degrees, isOpen: false, angle: 0, speed: 0, awake: false },
-      };
-    }
-    case "spills": {
-      const { of, at, turn, to, lies, order, rolls = false } = play;
-      return {
-        ...{
-          rest,
-          kind: "spills",
-          of,
-          order,
-          home: at,
-          packed: turn,
-          to,
-          lies,
-          ends: lies,
-          rolls,
-          state: "held",
-          time: 0,
-        },
-        ...{ start: { at, turn }, end: to, at, turn, awake: false },
       };
     }
     case "hose": {
@@ -331,7 +245,7 @@ function makeToy(part: Part): Toy | null {
         awake: false,
       };
     }
-    default:
+    case "bends":
       return {
         rest,
         kind: "bends",
@@ -343,10 +257,19 @@ function makeToy(part: Part): Toy | null {
         held: null,
         awake: false,
       };
+    default:
+      // bins: see tumble.ts
+      return null;
   }
 }
 
+const isStruck = (kind: Found["kind"]): kind is Struck["kind"] =>
+  kind === "tumbles" || kind === "lid" || kind === "spills";
+/** a click pushes it, it cannot be held */
+export const isPushed = ({ kind }: Pick<Found, "kind">): boolean => kind === "falls" || isStruck(kind);
+
 export function createPlay() {
+  const tumble = createTumble();
   const toys = new Map<string, Toy>();
   /** was touched once: from then on it is drawn on its own */
   const touched = new Set<string>();
@@ -398,6 +321,10 @@ export function createPlay() {
           const into = ball.speed[0] * out.x + ball.speed[2] * out.z;
           if (into < 0) {
             const back = -(1 + BOUNCE) * into;
+            if (box.id !== undefined) {
+              const push = back * BALL_MASS;
+              tumble.hit(box.id, [point.x, ball.at[1], point.z], [-out.x * push, 0, -out.z * push]);
+            }
             ball.speed = [ball.speed[0] + out.x * back, ball.speed[1], ball.speed[2] + out.z * back];
           }
         }
@@ -453,7 +380,7 @@ export function createPlay() {
       toy.angle = toy.rising.from * (1 - share * share * (3 - 2 * share));
       if (share === 1) {
         Object.assign(toy, { rising: null, angle: 0, awake: false });
-        placeLying();
+        placeBins();
       }
       return;
     }
@@ -463,12 +390,6 @@ export function createPlay() {
       if (!isBack && toy.angle * way >= limit) {
         toy.angle = limit * way;
         toy.bounce.isBack = true;
-        for (const other of toys.values()) {
-          // its lid jumps when it hits something
-          if (other.kind === "lid" && bodyOf(other.of) === toy) {
-            other.speed += BUMP.rattle;
-          }
-        }
       } else if (isBack && toy.angle * way <= 0) {
         Object.assign(toy, { angle: 0, bounce: null, awake: false });
         if (then) {
@@ -494,16 +415,13 @@ export function createPlay() {
   function wayTo(toy: Falling, { sides, way }: Fall): number | null {
     const tried: Falling = { ...toy, ...sides };
     const { min, max } = sides.box;
-    const [lead, other] = way > 0 ? [max[0], min[0]] : [min[0], max[0]];
+    const lead = way > 0 ? max[0] : min[0];
     const shares = (count: number) => Array.from({ length: count + 1 }, (_, index) => index / count);
     const on = (from: number, to: number, share: number) => from + (to - from) * share;
-    // the side which goes ahead, and the top of a bin, which is deep
+    // the side which goes ahead
     const places = shares(8).flatMap((across) => {
       const aside = on(min[2] + 0.01, max[2] - 0.01, across);
-      return [
-        ...shares(8).map((up): Vec3 => [lead, on(0.05, max[1], up), aside]),
-        ...(toy.tips ? shares(4).map((back): Vec3 => [on(lead, other, back), max[1], aside]) : []),
-      ];
+      return [...shares(8).map((up): Vec3 => [lead, on(0.05, max[1], up), aside])];
     });
     const reach = max[1] + Math.abs(lead) + 0.1;
     const own = [...toys].find(([, one]) => one === toy)?.[0];
@@ -528,32 +446,18 @@ export function createPlay() {
     const { angle, heights } = lyingAt(toy, way);
     const climb = Math.max(...heights.slice(0, angle)) - (heights[0] as number);
     const pull = GRAVITY / (toy.box.max[1] ** 2 * 0.45);
-    for (const other of toys.values()) {
-      if (other.kind === "lid" && bodyOf(other.of) === toy) {
-        other.isOpen = false;
-      }
-    }
     toy.goal = angle * way;
     toy.rising = null;
     toy.awake = true;
     toy.speed = way * ((Math.sqrt(2 * pull * Math.max(0, climb)) * 180) / Math.PI + 28);
-    placeLying();
+    placeBins();
   }
 
   /** pushed: to the best side where nothing is. What is in the way of the first one is hit before that */
   function push(toy: Falling, away: Vec3): void {
     const pushed: 1 | -1 = dot(away, toy.right) < 0 ? -1 : 1;
     let falls: Fall[] = [];
-    if (toy.tips) {
-      const [length, width] = toy.tips;
-      const aside: 1 | -1 = dot(away, width.right) < 0 ? -1 : 1;
-      falls = [
-        { sides: length, way: 1 },
-        { sides: length, way: -1 },
-        { sides: width, way: aside },
-        { sides: width, way: aside === 1 ? -1 : 1 },
-      ];
-    } else if (toy.blocked === 0) {
+    if (toy.blocked === 0) {
       falls = [
         { sides: toy, way: pushed },
         { sides: toy, way: pushed === 1 ? -1 : 1 },
@@ -573,146 +477,12 @@ export function createPlay() {
     toy.bounce = { way: first.way, limit: Math.max(BUMP.least, limits[0] ?? 0), isBack: false, then: free };
   }
 
-  /** bins which lie are in the way where they lie, not where they stood */
-  function placeLying(): void {
+  /** bins are in the way where they are now, not where they stood */
+  function placeBins(): void {
     boxes = fixed.map((box) => {
-      const toy = box.id === undefined ? null : bodyOf(box.id);
-      if (!toy || toy.goal === 0) {
-        return box;
-      }
-      const { min, max } = toy.box;
-      const pose = poseOf({ ...toy, angle: toy.goal });
-      const placed = [min[0], max[0]].flatMap((right) =>
-        [min[1], max[1]].map((up) => placeIn(pose, plus(toy.foot, plus(times(toy.right, right), [0, up, 0])))),
-      );
-      const offs = placed.map((place) => dot(minus(place, toy.foot), toy.right));
-      const corner = (right: number, along: number): Point => {
-        const [x, , z] = plus(toy.foot, plus(times(toy.right, right), times(toy.axis, along)));
-        return { x, z };
-      };
-      const [from, to] = [Math.min(...offs), Math.max(...offs)];
-      const ring = [corner(from, min[2]), corner(to, min[2]), corner(to, max[2]), corner(from, max[2])];
-      return boxed({ id: box.id as string, ring, top: Math.max(...placed.map(([, y]) => y)) });
+      const now = box.id === undefined ? null : tumble.outlineOf(box.id);
+      return now ? boxed({ id: box.id as string, ...now }) : box;
     });
-  }
-
-  const bodyOf = (label: string): Falling | null => {
-    const toy = toys.get(label);
-    return toy?.kind === "falls" ? toy : null;
-  };
-  const thingsOf = (label: string): Spill[] =>
-    [...toys.values()].filter((toy): toy is Spill & { rest: string } => toy.kind === "spills" && toy.of === label);
-
-  function stepLid(lid: Lid): void {
-    const body = bodyOf(lid.of);
-    if (!body) {
-      return;
-    }
-    const things = thingsOf(lid.of);
-    const isLying = body.goal !== 0;
-    const isTidied = things.some(({ state }) => state !== "held");
-    const spills = things.some(({ state, time }) => state === "held" || time < 0.45);
-    // standing it is as somebody left it, and open as long as something is on its way in
-    // on its front it hangs over the opening, on its back it lies open on the ground, on its side it stands open
-    const ajar =
-      !isLying || !body.tips || (body.axis === body.tips[0].axis && body.goal > 0) ? LID.ajar : LID.thrown - 12;
-    const goal = isLying ? (spills ? LID.thrown : ajar) : isTidied ? LID.thrown : lid.isOpen ? lid.most : 0;
-    lid.speed += ((goal - lid.angle) * LID.spring - lid.speed * LID.calming) * STEP_S;
-    lid.angle += lid.speed * STEP_S;
-    if (lid.angle < 0) {
-      // it falls on the edge of the bin
-      lid.angle = 0;
-      lid.speed *= -0.2;
-    }
-    if (!body.awake && !things.some(({ awake }) => awake) && Math.abs(goal - lid.angle) + Math.abs(lid.speed) < 0.4) {
-      Object.assign(lid, { angle: goal, speed: 0, awake: false });
-    }
-  }
-
-  /** where it comes to lie: what was planned, but not in or behind a wall */
-  function landing(toy: Spill, { foot }: Falling, turn: Turn, beyond: number): Vec3 {
-    const planned = turned(turn, minus(toy.to, foot));
-    const way = times(planned, 1 + beyond / (Math.hypot(planned[0], planned[2]) || 1));
-    const far = Math.hypot(way[0], way[2]);
-    const ground = (x: number, z: number) => yard.groundAt(x, z);
-    const others = boxes.filter(({ id }) => id !== toy.of);
-    let end: Vec3 = [foot[0], toy.to[1], foot[2]];
-    for (let gone = 0; gone <= far; gone += 0.04) {
-      const [x, z] = [foot[0] + (way[0] / far) * gone, foot[2] + (way[2] / far) * gone];
-      const height = ground(x, z);
-      if (height === null || others.some((box) => near(box, x, height, z, 0.12) && pushedOut(box, x, z, 0.12))) {
-        break;
-      }
-      end = [x, height + toy.to[1] - foot[1], z];
-    }
-    return end;
-  }
-
-  function stepSpill(toy: Spill): void {
-    const body = bodyOf(toy.of);
-    if (!body) {
-      return;
-    }
-    const pose = poseOf(body);
-    const inBin = { at: placeIn(pose, toy.home), turn: both(pose.turn, toy.packed) };
-    if (toy.state === "held") {
-      Object.assign(toy, inBin);
-      const comesOut =
-        body.goal !== 0 && Math.abs(body.angle) > SPILLS.from + (toy.order % SPILLS.waves) * SPILLS.later;
-      if (comesOut) {
-        // planned in front of it: turned to where it fell
-        const front = body.tips?.[0].right ?? body.right;
-        const fell = times(body.right, Math.sign(body.goal));
-        const turn = turnAround([0, 1, 0], Math.atan2(front[2], front[0]) - Math.atan2(fell[2], fell[0]));
-        const beyond = dot(front, fell) < -0.5 ? BEYOND_LID : 0;
-        const end = landing(toy, body, turn, beyond);
-        Object.assign(toy, { state: "out", time: 0, start: inBin, end, ends: both(turn, toy.lies) });
-      }
-      toy.awake = body.awake || comesOut;
-      return;
-    }
-    toy.time += STEP_S;
-    const { start, end, time } = toy;
-    if (toy.state === "out") {
-      const falls =
-        (SPILLS.up + Math.sqrt(SPILLS.up ** 2 + 2 * GRAVITY * Math.max(0.01, start.at[1] - end[1]))) / GRAVITY;
-      const slide = toy.rolls ? SPILLS.rollS : SPILLS.slideS;
-      const late = Math.min(slide, Math.max(0, time - falls));
-      const share = (Math.min(time, falls) + late - late ** 2 / (2 * slide)) / (falls + slide / 2);
-      const hop = time > falls && time < falls + SPILLS.hopS ? Math.sin(((time - falls) / SPILLS.hopS) * Math.PI) : 0;
-      const height =
-        time < falls ? start.at[1] + SPILLS.up * time - (GRAVITY * time ** 2) / 2 : end[1] + hop * SPILLS.hop;
-      toy.at = [start.at[0] + (end[0] - start.at[0]) * share, height, start.at[2] + (end[2] - start.at[2]) * share];
-      const settled = Math.min(1, time / (falls + 0.08));
-      const turn = betweenTurns(start.turn, toy.ends, settled * settled * (3 - 2 * settled));
-      // around its own length, whole turns: at the end it lies as planned
-      toy.turn = toy.rolls ? both(turn, turnAround([1, 0, 0], Math.PI * 4 * (1 - share))) : turn;
-      if (time >= falls + slide) {
-        Object.assign(toy, { at: end, turn: toy.ends, awake: false });
-      }
-      return;
-    }
-    // it waits until the bin stands
-    if (body.angle !== 0 || body.rising) {
-      toy.time = -toy.order * TIDY.later;
-      return;
-    }
-    const share = Math.min(1, Math.max(0, time / TIDY.seconds));
-    const even = share * share * (3 - 2 * share);
-    const top = body.foot[1] + body.box.max[1] + TIDY.over;
-    const from = start.at;
-    toy.at = [0, 1, 2].map(
-      (axis) => (from[axis] as number) + ((toy.home[axis] as number) - (from[axis] as number)) * even,
-    ) as Vec3;
-    // over the edge: up first, and then down
-    toy.at[1] =
-      share < 0.55
-        ? from[1] + (top - from[1]) * Math.sin((share / 0.55) * (Math.PI / 2))
-        : toy.home[1] + (top - toy.home[1]) * Math.cos(((share - 0.55) / 0.45) * (Math.PI / 2));
-    toy.turn = betweenTurns(start.turn, toy.packed, even);
-    if (share === 1) {
-      Object.assign(toy, { state: "held", at: toy.home, turn: toy.packed, awake: false });
-    }
   }
 
   function stepHose(hose: Hose): void {
@@ -817,7 +587,11 @@ export function createPlay() {
 
   function step(): void {
     const balls: (Ball & { rest: string })[] = [];
-    for (const toy of toys.values()) {
+    if (tumble.moving()) {
+      tumble.step();
+      placeBins();
+    }
+    for (const [label, toy] of toys) {
       if (toy.kind === "rolls") {
         balls.push(toy);
       }
@@ -827,15 +601,10 @@ export function createPlay() {
       switch (toy.kind) {
         case "rolls":
           stepBall(toy);
+          tumble.ball(label, toy.at, toy.speed, toy.radius);
           break;
         case "falls":
           stepFalling(toy);
-          break;
-        case "lid":
-          stepLid(toy);
-          break;
-        case "spills":
-          stepSpill(toy);
           break;
         case "hose":
           stepHose(toy);
@@ -847,7 +616,7 @@ export function createPlay() {
     bump(balls);
   }
 
-  const moving = (): boolean => [...toys.values()].some(({ awake }) => awake);
+  const moving = (): boolean => tumble.moving() || [...toys.values()].some(({ awake }) => awake);
 
   return {
     /** what has not changed stays where the visitor left it */
@@ -857,15 +626,14 @@ export function createPlay() {
       boxes = fixed;
       const known = new Map(toys);
       toys.clear();
-      // a bin with all that belongs to it: when one of them is new, all of them begin again
-      const changed = new Set(
-        parts
-          .filter(({ play, label }) => play && known.get(label)?.rest !== JSON.stringify(play))
-          .map((part) => binOf(part)),
-      );
+      tumble.set(parts, next);
       for (const part of parts) {
+        if (tumble.has(part)) {
+          continue;
+        }
         const before = known.get(part.label);
-        const toy = before && part.play && !changed.has(binOf(part)) ? before : part.ghost ? null : makeToy(part);
+        const toy =
+          before && part.play && before.rest === JSON.stringify(part.play) ? before : part.ghost ? null : makeToy(part);
         if (toy) {
           toys.set(part.label, toy);
           if (toy !== before) {
@@ -883,7 +651,7 @@ export function createPlay() {
           }
         }
       }
-      placeLying();
+      placeBins();
     },
 
     /** tolerance: metres beside it which still count, one metre away from the eye. limit: something else is there */
@@ -893,7 +661,7 @@ export function createPlay() {
       const offer = (found: Found) => {
         best = found.far < (best?.far ?? Infinity) ? found : best;
       };
-      const offerBox = (label: string, kind: Found["kind"], toy: Falling | Lid, pose: Pose) => {
+      const offerBox = (label: string, kind: Found["kind"], toy: Falling, pose: Pose) => {
         const back = undone(pose.turn);
         const local = (place: Vec3): Vec3 => {
           const own = turned(back, place);
@@ -938,60 +706,45 @@ export function createPlay() {
         } else if (kind === "falls") {
           const pose = poseOf(toy);
           offerBox(label, kind, toy, pose);
-        } else if (kind === "lid") {
-          const body = bodyOf(toy.of);
-          if (body) {
-            offerBox(label, kind, toy, hungOn(poseOf(body), toy));
-          }
         }
+      }
+      const struck = tumble.find({ from, towards }, Math.min(limit, (best as Found | null)?.far ?? Infinity));
+      if (struck) {
+        offer(struck);
       }
       return best;
     },
 
     /** a click. towards: away from who looks at it */
     poke(found: Found, towards: Vec3): void {
-      const { index } = found;
-      const first = toys.get(found.label);
-      // a lid on the ground: the whole bin is meant
-      const label = first?.kind === "lid" && bodyOf(first.of)?.goal !== 0 ? first.of : found.label;
+      const { label, index } = found;
+      const flat = Math.hypot(towards[0], towards[2]) || 1;
+      const away: Vec3 = [towards[0] / flat, 0, towards[2] / flat];
+      if (isStruck(found.kind)) {
+        tumble.poke(found, away);
+        return;
+      }
       const toy = toys.get(label);
-      if (!toy || toy.kind === "spills") {
+      if (!toy) {
         return;
       }
       wake(label, toy);
-      if (toy.kind === "falls") {
-        for (const [name, other] of toys) {
-          if ((other.kind === "lid" || other.kind === "spills") && other.of === label) {
-            wake(name, other);
-          }
-        }
-      }
-      const flat = Math.hypot(towards[0], towards[2]) || 1;
-      const away: Vec3 = [towards[0] / flat, 0, towards[2] / flat];
       switch (toy.kind) {
         case "rolls":
           toy.speed = plus(times(away, KICK.away), [0, KICK.up, 0]);
           return;
         case "falls": {
           // on its way: it has to come to rest first
-          if (toy.bounce || (toy.tips && toy.rising)) {
+          if (toy.bounce) {
             return;
           }
           if (toy.goal !== 0) {
-            for (const thing of thingsOf(label)) {
-              if (thing.state !== "held") {
-                Object.assign(thing, { state: "back", time: 0, start: { at: thing.at, turn: thing.turn } });
-              }
-            }
             Object.assign(toy, { goal: 0, speed: 0, rising: { from: toy.angle, time: 0 } });
             return;
           }
           push(toy, away);
           return;
         }
-        case "lid":
-          toy.isOpen = !toy.isOpen;
-          return;
         case "hose":
           toy.still = 0;
           for (let at = Math.max(toy.tap, index - 9); at < Math.min(toy.points.length, index + 10); at += 1) {
@@ -1009,7 +762,7 @@ export function createPlay() {
 
     hold({ label, index, at }: Found): void {
       const toy = toys.get(label);
-      if (!toy || toy.kind === "falls" || toy.kind === "lid" || toy.kind === "spills") {
+      if (!toy || toy.kind === "falls") {
         return;
       }
       holding = label;
@@ -1102,8 +855,9 @@ export function createPlay() {
 
     /** of everything which was ever touched */
     states(): Map<string, ToyState> {
-      return new Map(
-        [...touched].flatMap((label): [string, ToyState][] => {
+      return new Map<string, ToyState>([
+        ...tumble.states(),
+        ...[...touched].flatMap((label): [string, ToyState][] => {
           const toy = toys.get(label);
           switch (toy?.kind) {
             case "rolls":
@@ -1111,12 +865,6 @@ export function createPlay() {
             case "falls": {
               return [[label, { pose: poseOf(toy) }]];
             }
-            case "lid": {
-              const body = bodyOf(toy.of);
-              return body ? [[label, { pose: hungOn(poseOf(body), toy) }]] : [];
-            }
-            case "spills":
-              return [[label, { pose: { about: toy.home, at: toy.at, turn: both(toy.turn, undone(toy.packed)) } }]];
             case "hose":
               return [[label, { line: toy.points }]];
             case "bends":
@@ -1125,7 +873,7 @@ export function createPlay() {
               return [];
           }
         }),
-      );
+      ]);
     },
   };
 }
