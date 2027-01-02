@@ -39,7 +39,10 @@ export function tickChange(action: string, design: Design): string[] {
     ...(placed("window.") ? ["window"] : []),
     ...(shared("opening.") ? ["passage"] : []),
     ...(openings.some(({ placed: { joined } }) => joined.left || joined.right) ? ["joined"] : []),
-    ...(design.openings.some(({ params }) => params["ownColor"] === true || Number(params["panels"] ?? 3) !== 3)
+    ...(openings.some(
+      ({ placed: { opening } }) =>
+        opening.type.startsWith("door.") && opening.type !== "door.panel" && opening.frame !== "frame.upvc-white",
+    )
       ? ["params"]
       : []),
     ...(design.rooms.some((room) => Object.values(room.walls).some(({ texture }) => texture !== undefined))

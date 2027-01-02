@@ -192,7 +192,8 @@ export function createPlanView(
         if (slides) {
           const middle = (low + high) / 2;
           const [from, to] = [at(middle, half), at(middle + slides[0], half)];
-          symbol.push(line(from, to), svg("circle", { cx: to.x, cy: to.z, r: px(3) }));
+          const back = along(to, directionOf(from, to), -px(6));
+          symbol.push(line(from, to), line(along(back, out, px(4)), to), line(along(back, out, -px(4)), to));
         } else if (axis === "x") {
           // up under the ceiling: seen from above it lies there
           const reach = placed.opening.height * (degrees > 0 ? -1 : 1);

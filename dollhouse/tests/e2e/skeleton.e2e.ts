@@ -85,7 +85,8 @@ test("full loop: copy an example, edit, view, tune, switch, delete", async ({ pa
   await json.click();
   await page.keyboard.press("End");
   await page.keyboard.type(" ");
-  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-state", "waiting");
+  // waiting for a second, or "Saved at ..." on a slow machine: the change was noticed
+  await expect(page.getByTestId("editor-status")).not.toHaveText("Saved");
 
   // leaving at once must not lose it
   await page.getByTestId("tab-viewer").click();
@@ -357,7 +358,8 @@ test("tour-06: door, windows, passage, brick", async ({ page }, info) => {
   await page.keyboard.press("d");
   await clickAt(await wall("room-1", "bottom", 0.5));
   await done("door");
-  await page.getByTestId("param-ownColor").check();
+  await page.getByTestId("opening-kind:door.sliding").check();
+  await page.getByTestId("opening-frame:frame.aluminium-anthracite").check();
   await done("params");
 
   await page.keyboard.press("w");
@@ -1439,6 +1441,12 @@ test("plain example: every icon opens the modal of its event, nothing else is lo
   const { url, server } = await serveExample(0);
   const missing: string[] = [];
   page.on("response", (response) => void (response.status() >= 400 && missing.push(response.url())));
+  // the house is changed by hand as its owner likes: one which turns by itself has no icon standing still
+  await page.route(`${url}example/config.json*`, async (route) => {
+    const response = await route.fetch();
+    const config = (await response.json()) as object;
+    await route.fulfill({ response, json: { ...config, motion: { autoRotate: { enabled: false } } } });
+  });
   try {
     await page.goto(url);
     await expectHouse(page);
@@ -1545,7 +1553,7 @@ test("kinds of doors and windows: all in one wall, closed and open, chosen in th
   await page
     .locator("dollhouse-viewer")
     .evaluate((el: HTMLElement & { setView(view: object): void }) =>
-      el.setView({ azimuthDeg: 180, elevationDeg: 12, distance: 0.62, targetOffset: [0, 0, 0] }),
+      el.setView({ azimuthDeg: 180, elevationDeg: 12, distance: 0.85, targetOffset: [0, 0, 0] }),
     );
   await page.waitForLoadState("networkidle");
   await page.waitForTimeout(800);
@@ -1554,7 +1562,7 @@ test("kinds of doors and windows: all in one wall, closed and open, chosen in th
   const log = page.getByTestId("event-log").locator("li", { hasText: '"open":true' });
   const opened = new Set<string>();
   for (let x = 0.03; x < 0.97; x += 0.012) {
-    await page.mouse.move(box.x + x * box.width, box.y + box.height * 0.5);
+    await page.mouse.move(box.x + x * box.width, box.y + box.height * 0.53);
     await page.waitForTimeout(40);
     if ((await canvas.evaluate((element) => element.style.cursor)) === "pointer") {
       const before = opened.size;
@@ -1574,12 +1582,14 @@ test("kinds of doors and windows: all in one wall, closed and open, chosen in th
   await page.mouse.move(5, 5);
   await page.waitForTimeout(1200);
   await canvas.screenshot({ path: info.outputPath("open.png") });
+  // the long list of events did not stretch the picture
+  expect(await boxOf(canvas)).toEqual(box);
   // everything except of the fixed window and the bay
   expect([...opened].sort()).toEqual(["o-1", "o-2", "o-3", "o-4", "o-5", "o-6", "o-8"]);
 
   await page.goto(`/editor?project=${key}`);
   await expectHouse(page);
-  await page.getByTestId("plan-opening:o-1").click();
+  await page.getByTestId("plan-opening:o-1").locator("polygon").click();
   await page.screenshot({ path: info.outputPath("plan.png") });
   await page.getByTestId("opening-kind:door.glazed").check();
   await expect(page.getByTestId("param-columns")).toHaveValue("2");
@@ -1603,7 +1613,7 @@ for (const [name, url] of [
   test(`page for looking: ${name}`, async ({ page }, info) => {
     await page.goto(url);
     if (name === "projects" || name === "tour-04") {
-      const pictures = page.locator(".dh-picture");
+      const pictures = page.locator("img.dh-picture");
       await expect(page.getByTestId("project:example-cottage")).toBeVisible();
       const loaded = (list: Element[]) => list.every((picture) => (picture as HTMLImageElement).naturalWidth > 0);
       await expect.poll(() => pictures.evaluateAll(loaded)).toBe(true);

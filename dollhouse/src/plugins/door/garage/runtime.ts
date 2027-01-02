@@ -4,8 +4,8 @@ import { box, defineOpening } from "../../../plugin-api/index.ts";
 
 const LEAF = 0.04;
 /** boards stand out of the leaf by this, the gaps between them are seen as lines */
-const BOARD = 0.012;
-const GAP = 0.018;
+const BOARD = 0.02;
+const GAP = 0.03;
 const SIDE = 0.05;
 const OPEN = 86;
 

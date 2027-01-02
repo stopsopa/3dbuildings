@@ -966,6 +966,8 @@ Whole-chain tests (run for **every discovered plugin**, so a new plugin is cover
 
 Initial builtin set: openings without leaf (passage), doors (panel, glazed, french, sliding, garage), windows (fixed, casement, sash, bay segment), roof coverings (tile, slate, metal, flat membrane, glass), frames (uPVC white, aluminium anthracite, timber), props (tree ×3, bush, pool, swing, fuel tank, shed, car, van), ground (grass, concrete, block paving, gravel), fences (timber panel, picket, hedge, wall), interior set (see "Interior").
 
+**As built (stage 12, doors, windows, frames):** all kinds of the list exist. Optional additions to the contract, the format stays 7: a leaf may slide (`Leaf.slides`, seen as `Part.swing.by`), a frame may have its own surface (`FrameRuntime.slot`: `frame.secondary`, `frame.timber`), the garage door has `garage.leaf`. The editor changes the kind and the frame of a selected opening with lists; the middle stays, a wider kind stops at the next opening and 5 cm before the corner. The plan draws each door from its own leaves.
+
 ### Catalogue production (full set, in the right order)
 
 The planned set is data, not prose: **`dollhouse/catalogue.plan.json`** lists every planned element and theme (kind, id, name, reference or not, notes) — the single list `xx catalogue` reports against, the only ids `new-plugin` / `new-theme` accept, and the source the tables in this plan follow.

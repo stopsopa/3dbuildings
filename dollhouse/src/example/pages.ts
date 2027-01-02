@@ -310,13 +310,16 @@ export const TOUR: Record<string, TourPage> = {
       ["window", "Put in a window (W), then drag it along the wall: the middle attracts."],
       ["joined", "Put a second window right beside the first: they click together and share one post."],
       ["passage", "Put a passage (Shift+D) into the wall between two rooms."],
-      ["params", "Select the door and give it its own colour, or more panels."],
+      [
+        "params",
+        "Select the door and choose another Kind, for example Sliding door, then another Frame. Open it in the picture of the house.",
+      ],
       ["open", "In the picture of the house click the door, then a window: they open. Click again to close them."],
       ["texture", "Click an outside wall and change its look to Second: brick."],
     ],
     judge:
       "Is placing quick enough? Do doors and windows look right, from outside and inside? Does the glass come alive when you turn the house?",
-    limits: "One door, one window and one style so far, more are made after the counting gate.",
+    limits: "Roof windows come in one kind. A wall which is too short for a garage door makes the door narrower.",
     load: "editor",
     example: `<div class="fill">${component("editor", "tour-06")}</div>`,
     project: "tour-06",
@@ -581,15 +584,14 @@ export const TOUR: Record<string, TourPage> = {
   },
   "18": {
     heading: "Catalogue",
-    note: "One house in which every element there is stands at least once: every door, window, roof, fence, vehicle, toy and piece of furniture. One of each kind for now.",
+    note: "One house in which every element there is stands at least once: every door, window, roof, fence, vehicle, toy and piece of furniture. Doors, windows and frames come in all their kinds, the rest in one.",
     tips: [
       ["plans", "Go through the plans on the left: floors, Roof, Garden."],
       ["change", "Click anything and change something in its form on the right."],
     ],
     judge:
       "Shape, size and colours of each element: would you put it into a real house? Are its settings the ones you need, and is none of them superfluous?",
-    limits:
-      "More doors, windows and furniture are made after the counting gate. The house is a collection, not a home.",
+    limits: "More furniture is being made. The house is a collection, not a home.",
     load: "editor",
     example: `<div class="fill">${component("editor", "tour-18")}</div>`,
     project: "tour-18",

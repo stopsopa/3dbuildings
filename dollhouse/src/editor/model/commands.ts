@@ -6,6 +6,7 @@
  */
 import * as v from "valibot";
 
+import { placeOpenings, straightPart } from "../../core/geometry/openings.ts";
 import {
   cross,
   crossesItself,
@@ -18,6 +19,7 @@ import {
   signedOutline,
   subtract,
 } from "../../core/geometry/plane.ts";
+import { planWalls } from "../../core/geometry/walls.ts";
 import type { IdGenerator } from "../../core/ids.ts";
 import { DEFAULT_SLAB } from "../../core/schema/schemas.ts";
 import type {
@@ -32,7 +34,7 @@ import type {
   WallHost,
   WallSettings,
 } from "../../core/schema/types.ts";
-import { GRID, MIN_AREA, MIN_EDGE, samePoint, snap } from "../../core/tolerances.ts";
+import { GRID, MIN_AREA, MIN_EDGE, MIN_PIER, samePoint, snap } from "../../core/tolerances.ts";
 import { findEditor } from "../../plugins/editor-registry.ts";
 import { findRuntime } from "../../plugins/registry.ts";
 import { keepRoofsOn } from "./roof-commands.ts";
@@ -515,6 +517,34 @@ export function updateOpening(design: Design, openingId: string, patch: Partial<
   );
 }
 
+/** how far an opening may grow along its wall: to the next opening (also one of the room behind) or the corner */
+function freeWall(design: Design, opening: Opening): { low: number; high: number } {
+  const { host } = opening;
+  const room = design.rooms.find(({ id }) => "roomId" in host && id === host.roomId);
+  const level = design.levels.find(({ id }) => id === room?.level);
+  const rooms = design.rooms.filter((one) => one.level === level?.id);
+  const walls = level ? planWalls(design, level, rooms).walls : [];
+  for (const [wall, list] of placeOpenings(design, walls, new Set(rooms.map(({ id }) => id))).placed) {
+    const own = list.find((one) => one.opening === opening);
+    if (own) {
+      const straight = straightPart(wall);
+      const others = list.filter((one) => one !== own);
+      const before =
+        own.start -
+        Math.max(straight.start + MIN_PIER, ...others.map(({ end }) => end).filter((end) => end <= own.start + GRID));
+      const after =
+        Math.min(
+          straight.end - MIN_PIER,
+          ...others.map(({ start }) => start).filter((start) => start >= own.end - GRID),
+        ) - own.end;
+      const [left, right] = own.reversed ? [after, before] : [before, after];
+      return { low: opening.offset - left, high: opening.offset + opening.width + right };
+    }
+  }
+  // not in a wall now (in a roof, or left out): nothing to measure
+  return { low: -Infinity, high: Infinity };
+}
+
 /**
  * Another kind of door or window in the same place. What both kinds know is kept (hinges, colour, sill), so are sizes the
  * new kind can have. One which still had its first size gets the first size of the new kind, as far as there is room
@@ -531,24 +561,9 @@ export function changeOpeningType(design: Design, openingId: string, type: strin
     const now = opening[name];
     return now === before?.[name].start ? start : Math.min(max, Math.max(min, now));
   };
-  let width = sizeOf("width");
-  let offset = opening.offset + (opening.width - width) / 2;
-  const host = "edgeId" in opening.host ? opening.host : null;
-  const room = design.rooms.find(({ id }) => id === host?.roomId);
-  const index = room?.footprint.findIndex(({ id }) => id === host?.edgeId) ?? -1;
-  const [from, to] = [room?.footprint[index], room?.footprint[(index + 1) % (room?.footprint.length ?? 1)]];
-  if (host && from && to) {
-    // between its neighbours on this wall
-    const others = design.openings.filter(
-      ({ id, host: other }) =>
-        id !== openingId && "edgeId" in other && other.roomId === host.roomId && other.edgeId === host.edgeId,
-    );
-    const middle = opening.offset + opening.width / 2;
-    const low = Math.max(0, ...others.map((one) => one.offset + one.width).filter((end) => end <= middle));
-    const high = Math.min(distance(from, to), ...others.map((one) => one.offset).filter((start) => start >= middle));
-    width = Math.max(next.width.min, Math.min(width, high - low));
-    offset = Math.min(high - width, Math.max(low, middle - width / 2));
-  }
+  const { low, high } = freeWall(design, opening);
+  const width = Math.max(next.width.min, Math.min(sizeOf("width"), high - low));
+  const offset = Math.min(high - width, Math.max(low, opening.offset + (opening.width - width) / 2));
   const schema = findEditor(type)?.params;
   const kept = Object.fromEntries(
     Object.entries(runtime.defaults).map(([name, value]) => {

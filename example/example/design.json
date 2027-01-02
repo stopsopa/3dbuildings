@@ -39,12 +39,12 @@
         },
         {
           "id": "v-3",
-          "x": 6,
+          "x": 5.9,
           "z": 5
         },
         {
           "id": "v-4",
-          "x": 6,
+          "x": 5.9,
           "z": 0
         }
       ],
@@ -75,12 +75,12 @@
       "footprint": [
         {
           "id": "v-5",
-          "x": 6,
+          "x": 5.9,
           "z": 0
         },
         {
           "id": "v-6",
-          "x": 6,
+          "x": 5.9,
           "z": 5
         },
         {
@@ -162,12 +162,12 @@
         },
         {
           "id": "v-15",
-          "x": 6,
+          "x": 5.9,
           "z": 9
         },
         {
           "id": "v-16",
-          "x": 6,
+          "x": 5.9,
           "z": 5
         }
       ],
@@ -766,6 +766,8 @@
       "frame": "frame.upvc-white",
       "pluginVersion": 1,
       "params": {
+        "hinges": "right",
+        "opens": "inside",
         "panels": 4
       }
     },
@@ -775,14 +777,18 @@
         "roomId": "room-4",
         "edgeId": "v-14"
       },
-      "offset": 0.9,
-      "sill": 0.9,
-      "width": 1.2,
-      "height": 1.2,
-      "type": "window.casement",
-      "frame": "frame.upvc-white",
+      "offset": 0.2,
+      "sill": 0.7,
+      "width": 2.5,
+      "height": 1.4,
+      "type": "window.bay-segment",
+      "frame": "frame.aluminium-anthracite",
       "pluginVersion": 1,
-      "params": {}
+      "params": {
+        "columns": 1,
+        "out": 0.26,
+        "rows": 1
+      }
     },
     {
       "id": "opening-11",
@@ -1439,8 +1445,8 @@
           },
           {
             "id": "v-jx49bv9dyf",
-            "x": 1.5,
-            "z": 12
+            "x": 1.7,
+            "z": 11.4
           },
           {
             "id": "v-73",
@@ -1490,9 +1496,9 @@
       {
         "id": "prop-1",
         "type": "prop.car",
-        "x": 9.5,
-        "z": 9.4,
-        "rotationDeg": 220,
+        "x": 9.8,
+        "z": 10.1,
+        "rotationDeg": 205,
         "pluginVersion": 1,
         "params": {
           "color": "#47892f",
@@ -1545,8 +1551,8 @@
       {
         "id": "prop-6",
         "type": "prop.bicycle",
-        "x": 4.6,
-        "z": 9.467,
+        "x": 8.2,
+        "z": 5.467,
         "rotationDeg": 270,
         "pluginVersion": 1,
         "params": {

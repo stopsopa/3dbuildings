@@ -1,20 +1,21 @@
 {
   "schemaVersion": 0,
   "view": {
-    "azimuthDeg": 161.2279,
-    "elevationDeg": 26.8721,
+    "azimuthDeg": 143.5437,
+    "elevationDeg": 28.1554,
     "distance": 1.1271,
     "targetOffset": [
-      -0.1166,
-      -0.5075,
-      0.1811
+      -0.0768,
+      -0.5417,
+      0.1745
     ],
-    "fovDeg": 39
+    "fovDeg": 80
   },
   "motion": {
     "autoRotate": {
       "enabled": true,
-      "delaySec": 3
+      "delaySec": 0,
+      "speedDegPerSec": 4
     }
   },
   "theme": {
@@ -22,15 +23,24 @@
   },
   "lighting": {
     "sun": {
-      "azimuthDeg": 252,
-      "elevationDeg": 15,
+      "azimuthDeg": 266.6556,
+      "elevationDeg": 36,
+      "relativeTo": "world",
+      "intensity": 6.6,
       "autoRotate": {
         "enabled": true,
-        "delaySec": 3,
-        "speedDegPerSec": 6.5,
+        "delaySec": 0,
+        "speedDegPerSec": 7,
         "direction": "ccw"
       }
-    }
+    },
+    "ambient": {
+      "intensity": 0.45
+    },
+    "shadows": {
+      "enabled": true
+    },
+    "sky": "#dfe9f3"
   },
   "tunedFor": {
     "size": [
@@ -39,6 +49,6 @@
       10.1
     ],
     "levels": 2,
-    "at": "2027-01-02T07:09:23.182Z"
+    "at": "2027-01-02T10:28:37.509Z"
   }
 }

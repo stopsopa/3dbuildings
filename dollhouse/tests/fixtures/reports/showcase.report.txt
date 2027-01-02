@@ -1,4 +1,4 @@
-TOTAL levels 3 | rooms 10 | parts 232 | triangles 71158 | draw groups 52 | area 4689.15 m2 | volume 288.29 m3
+TOTAL levels 3 | rooms 10 | parts 232 | triangles 71158 | draw groups 52 | area 4688.97 m2 | volume 288.33 m3
 wall room-1/v-1+room-7/v-29 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.22 0.00 0.00 .. 0.23 2.70 6.00 | area 33.98 m2 | volume 5.04 m3 | triangles 112 | watertight yes | #e7bf88d5
 wall room-1/v-3+room-2/v-7 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 2.95 0.00 3.45 .. 3.05 2.70 6.00 | area 14.65 m2 | volume 0.67 m3 | triangles 12 | watertight yes | #35140cba
 wall room-1/v-4+room-2/v-10 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 2.95 0.00 3.45 .. 7.00 2.70 3.55 | area 22.89 m2 | volume 1.07 m3 | triangles 16 | watertight yes | #fec92182
@@ -43,7 +43,7 @@ opening opening-10/leaf-2 | slots frame.primary glass | level level-1 neighbour 
 opening opening-11 | slots frame.primary sill | level level-1 | box -2.04 0.00 5.21 .. -1.12 2.10 5.58 | area 1.49 m2 | volume 0.02 m3 | triangles 48 | watertight yes | #fb4f9562
 opening opening-11/leaf-1 | slots door.leaf.primary glass metal | level level-1 | box -1.98 0.02 5.21 .. -1.18 2.04 5.58 | area 4.37 m2 | volume 0.05 m3 | triangles 264 | watertight yes | #a8a6a354
 opening opening-12 | slots frame.primary | level level-1 | box 1.20 0.00 8.05 .. 3.70 2.10 8.09 | area 1.20 m2 | volume 0.01 m3 | triangles 36 | watertight yes | #f05b7127
-opening opening-12/leaf-1 | slots garage.leaf metal vehicle.glass | level level-1 | box 1.25 0.00 8.05 .. 3.65 2.05 8.14 | area 20.87 m2 | volume 0.26 m3 | triangles 108 | watertight yes | #2a3be824
+opening opening-12/leaf-1 | slots garage.leaf metal vehicle.glass | level level-1 | box 1.25 0.00 8.05 .. 3.65 2.05 8.14 | area 20.69 m2 | volume 0.29 m3 | triangles 108 | watertight yes | #bf0df501
 opening opening-13 | slots frame.timber sill | level level-2 | box 0.70 2.70 3.46 .. 2.30 4.80 3.54 | area 2.05 m2 | volume 0.03 m3 | triangles 48 | watertight yes | #ba8874a8
 opening opening-13/leaf-1 | slots door.leaf.primary glass metal | level level-2 | box 0.76 2.72 3.48 .. 1.50 4.73 3.56 | area 3.69 m2 | volume 0.03 m3 | triangles 168 | watertight yes | #24950675
 opening opening-13/leaf-2 | slots door.leaf.primary glass metal | level level-2 | box 1.50 2.72 3.43 .. 2.24 4.73 3.57 | area 3.73 m2 | volume 0.03 m3 | triangles 192 | watertight yes | #19e7238b

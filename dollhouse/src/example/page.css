@@ -106,6 +106,12 @@ main {
     .frame {
       height: 100%;
     }
+
+    /* as high as the picture: a long list of events scrolls and does not stretch the picture */
+    section {
+      contain: size;
+      overflow: auto;
+    }
   }
 
   .tour {
