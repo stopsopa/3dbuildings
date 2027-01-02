@@ -1396,8 +1396,8 @@
       {
         "id": "prop-1",
         "type": "prop.car",
-        "x": 9.3,
-        "z": 10.1,
+        "x": 9.2,
+        "z": 9.8,
         "rotationDeg": 210,
         "pluginVersion": 1,
         "params": {
@@ -1440,8 +1440,8 @@
       {
         "id": "prop-5",
         "type": "prop.tree",
-        "x": -2.6,
-        "z": 12,
+        "x": -2.1,
+        "z": 12.2,
         "rotationDeg": 0,
         "pluginVersion": 1,
         "params": {}
@@ -1504,8 +1504,7 @@
           0.7686
         ],
         "angleDeg": 70,
-        "reach": 4,
-        "opacity": 0.35
+        "reach": 4
       }
     },
     {

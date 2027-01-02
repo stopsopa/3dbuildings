@@ -811,7 +811,9 @@ test("tour-17: another style, other drawings, own light stays", async ({ page },
     await page.screenshot({ path: info.outputPath(`${name}.png`) });
   };
   await page.getByTestId("tuner-tab-style").click();
-  await expect(page.getByTestId("tuner-style:generic")).toBeChecked();
+  // the default house of this page may have been saved by hand in any style
+  await page.getByTestId("tuner-style:generic").check({ force: true });
+  await page.getByTestId("tuner-drawing:theme").check();
   await shot("generic");
   await page.getByTestId("tuner-style:blocks").check({ force: true });
   await done("style");
@@ -822,6 +824,18 @@ test("tour-17: another style, other drawings, own light stays", async ({ page },
     await shot(`blocks-${drawing}`);
   }
   await done("drawing");
+  // a pine which is shaken loses needles
+  await page.getByTestId("tuner-drawing:theme").check();
+  const house = await boxOf(page.getByTestId("viewer-canvas"));
+  const tree = [house.x + house.width * 0.71, house.y + house.height * 0.68] as const;
+  await page.mouse.move(...tree);
+  await page.mouse.down();
+  await page.mouse.move(tree[0] + 45, tree[1], { steps: 4 });
+  await page.waitForTimeout(300);
+  await page.mouse.up();
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: info.outputPath("needles.png") });
+  await page.getByTestId("tuner-drawing:lines").check();
   await page.getByTestId("tuner-style:generic").check({ force: true });
   await shot("generic-lines");
   await page.getByTestId("tuner-tab-light").click();
@@ -1288,10 +1302,14 @@ for (const [name, theme] of [
     await page.waitForTimeout(1000);
     const box = await boxOf(canvas);
     const log = page.getByTestId("event-log").locator("li", { hasText: "dollhouse:opening" });
+    const design = (await (
+      await page.request.get("/api/dollhouse/projects/example-family-house/design.json")
+    ).json()) as { openings: { id: string; type: string }[] };
+    const windows = new Set(design.openings.flatMap(({ id, type }) => (type.startsWith("window.") ? [id] : [])));
     const opened = new Set<string>();
     // whatever the hand says it can press on
-    for (let y = 0.3; y < 0.85 && opened.size < 6; y += 0.035) {
-      for (let x = 0.3; x < 0.7 && opened.size < 6; x += 0.02) {
+    for (let y = 0.3; y < 0.85 && opened.size < 4; y += 0.035) {
+      for (let x = 0.3; x < 0.7 && opened.size < 4; x += 0.02) {
         await page.mouse.move(box.x + x * box.width, box.y + y * box.height);
         await page.waitForTimeout(40);
         if ((await canvas.evaluate((element) => element.style.cursor)) === "pointer") {
@@ -1312,8 +1330,7 @@ for (const [name, theme] of [
     }
     await page.waitForTimeout(1200);
     await canvas.screenshot({ path: info.outputPath("open.png") });
-    // more than the doors of the house and of the car
-    expect(opened.size).toBeGreaterThan(4);
+    expect([...opened].filter((id) => windows.has(id)).length).toBeGreaterThan(1);
   });
 }
 

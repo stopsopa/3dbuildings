@@ -53,7 +53,7 @@ const ON_EDGE = SAME_POINT;
 const FORMAT = 9 / 16;
 const SHORTEST = 0.05;
 /** how clear the beam is at the lens, when the camera does not say */
-export const USUAL_OPACITY = 0.6;
+export const USUAL_OPACITY = 0.37;
 /** share of it which is left at the full reach */
 const LEFT_AT_END = 0.25;
 /** metres the beam ends before a surface, so it is drawn on it */

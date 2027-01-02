@@ -177,7 +177,8 @@ drawing, editor, tuner or server changed.
 - Models arrive later than the house: wait for them before counting parts.
 - `tour-07` and "full loop" have failed once each on a busy machine and passed when run again. A second failure is real.
 - happy-dom has no layout and does not keep complex css values: test those in e2e.
-- Changes of a `tour-*` or `example-*` house by `defaults:save` can break tests which count on them.
+- The user saves `tour-*` houses as defaults by hand (`defaults:save`). A test of a tour page sets the state it needs by
+  itself and never counts on how the house came.
 - `flatShading` of three.js tears thin triangles, and its `EdgesGeometry` draws lines across flat surfaces which are cut
   into pieces. Use `inFacets` and `dress/edges.ts`.
 - Camera parts of icons must stay out of picking, measures and occlusion (`kind === CAMERA`).

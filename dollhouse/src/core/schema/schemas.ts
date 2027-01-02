@@ -394,7 +394,7 @@ export const designSchema = v.strictObject({
           ),
           angleDeg: v.pipe(finite, v.minValue(10), v.maxValue(150)),
           reach: v.pipe(finite, v.minValue(0.5), v.maxValue(50)),
-          /** how much of the beam is seen. Missing = 0.6 */
+          /** how much of the beam is seen. Missing = 0.37 */
           opacity: v.optional(v.pipe(finite, v.minValue(0.05), v.maxValue(1))),
         }),
       ),
