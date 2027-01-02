@@ -3,7 +3,7 @@
  * through the loader and the settings file. The bar around them is src/example/page.ts.
  */
 import { DOLLHOUSE_VERSION } from "../version.ts";
-import { projectUrl } from "./navigation.ts";
+import { directoryUrl, projectUrl } from "./navigation.ts";
 
 export const STATIC_BASE = "/static/dollhouse";
 export const API_BASE = "/api/dollhouse";
@@ -51,6 +51,7 @@ export function projectsPage(files: PageFiles): string {
     "projects",
     `    <header class="bar gcp-css" data-testid="bar">
       <strong>dollhouse ${DOLLHOUSE_VERSION}</strong>
+      <a href="/directory" data-testid="link-directory">Open a directory</a>
       <span class="grow"></span>
       <span id="restore"></span>
       <a href="/tour/01" data-testid="link-tour">Guided tour</a>
@@ -77,21 +78,82 @@ function bar(project: string | null, { previous, next }: Neighbours): string {
     </header>`;
 }
 
-export function toolPage(files: PageFiles, tool: Tool, project: string | null, neighbours: Neighbours = {}): string {
-  const key = project ? ` project-key="${escape(project)}"` : "";
-  const component = `<dollhouse-${tool} id="tool"${key}${LINKS[tool]} settings="${SETTINGS_URL}"></dollhouse-${tool}>`;
-  const body =
-    tool === "viewer"
-      ? `    <main class="viewer-page">
+/** where the component stands: the viewer with a list of its events beside it */
+function toolBody(tool: Tool, component: string): string {
+  return tool === "viewer"
+    ? `    <main class="viewer-page">
       <div class="frame" data-testid="viewer-frame">${component}</div>
       <section>
         <h2>Events</h2>
         <ol id="log" data-testid="event-log"></ol>
       </section>
     </main>`
-      : `    <main>${component}</main>`;
+    : `    <main>${component}</main>`;
+}
+
+export function toolPage(files: PageFiles, tool: Tool, project: string | null, neighbours: Neighbours = {}): string {
+  const key = project ? ` project-key="${escape(project)}"` : "";
+  const component = `<dollhouse-${tool} id="tool"${key}${LINKS[tool]} settings="${SETTINGS_URL}"></dollhouse-${tool}>`;
   const title = `${project ?? "Choose a project"} - ${tool}`;
-  return page(files, title, tool, `projects ${tool}`, `${bar(project, neighbours)}\n${body}`);
+  return page(files, title, tool, `projects ${tool}`, `${bar(project, neighbours)}\n${toolBody(tool, component)}`);
+}
+
+/** what to open, and with which tool. current: the one which is open now */
+const directoryForm = (
+  path: string,
+  current: Tool,
+) => `<form id="directory" class="directory" action="/directory/${current}">
+        <div class="input-wrapper">
+          <input type="text" id="directory-path" name="path" placeholder=" " required value="${escape(path)}" data-testid="directory-path" spellcheck="false" autocomplete="off" />
+          <label for="directory-path">Directory of a house</label>
+        </div>
+        <button type="submit" data-testid="directory-open">Open</button>
+      </form>`;
+
+/** problem: what was wrong with the path which was given */
+export function directoryPage(files: PageFiles, path = "", problem: string | null = null): string {
+  return page(
+    files,
+    "Open a directory",
+    "directory",
+    "",
+    `    <header class="bar gcp-css" data-testid="bar">
+      <a href="/" data-testid="link-projects">All projects</a>
+    </header>
+    <main class="open-directory gcp-css">
+      <h1>Open a directory</h1>
+      <p>For a house which lives somewhere else than the projects, beside a page for example. It is changed where it is: every
+      save goes into the files of this directory.</p>
+      ${directoryForm(path, "tuner")}
+      ${problem ? `<alert-box type="caution" alert="Cannot be opened" data-testid="directory-problem">${escape(problem)}</alert-box>` : ""}
+      <p>A path from the root of the repository, like <code>example/example</code>, or a full one. There has to be a
+      <code>dollhouse.json</code> in it.</p>
+    </main>`,
+  );
+}
+
+export function directoryToolPage(
+  files: PageFiles,
+  tool: Tool,
+  house: { path: string; key: string; name: string },
+): string {
+  const settings = `/directory/settings.json?path=${encodeURIComponent(house.path)}`;
+  const links = tool === "editor" ? ` tuner-url="${escape(directoryUrl("tuner", house.path))}"` : "";
+  const component = `<dollhouse-${tool} id="tool" project-key="${escape(house.key)}"${links} settings="${escape(settings)}"></dollhouse-${tool}>`;
+  return page(
+    files,
+    `${house.name} - ${tool}`,
+    tool,
+    tool,
+    `    <header class="bar gcp-css" data-testid="bar">
+      <a href="/" data-testid="link-projects">All projects</a>
+      ${directoryForm(house.path, tool)}
+      <nav id="tabs" aria-label="Tools"></nav>
+      <span class="grow"></span>
+      <output id="save-status" data-testid="save-status"></output>
+    </header>
+${toolBody(tool, component)}`,
+  );
 }
 
 /**

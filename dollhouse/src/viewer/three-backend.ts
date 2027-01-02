@@ -758,7 +758,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     }
     for (const { mesh, part } of leaves) {
       if (part?.swing) {
-        const { key, at, axis, degrees } = part.swing;
+        const { key, at, axis, degrees, by } = part.swing;
         const turn = ((swings.get(key) ?? 0) * degrees * Math.PI) / 180;
         mesh.quaternion.setFromAxisAngle(new Vector3(...axis), turn);
         // turned around its hinges, not around the middle of the house
@@ -766,6 +766,9 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
         const lift = lifts.get(levelOf.get(mesh) as string) ?? 0;
         mesh.position.copy(hinge).sub(hinge.clone().applyQuaternion(mesh.quaternion));
         mesh.position.y += lift;
+        if (by) {
+          mesh.position.addScaledVector(new Vector3(...by), swings.get(key) ?? 0);
+        }
       }
     }
   }

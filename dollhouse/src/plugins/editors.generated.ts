@@ -1,7 +1,13 @@
 /* GENERATED from the directories beside it: pnpm run plugins:index */
 import type { ElementEditor } from "../plugin-api/editor.ts";
+import doorFrenchEditorTs from "./door/french/editor.ts";
+import doorGarageEditorTs from "./door/garage/editor.ts";
+import doorGlazedEditorTs from "./door/glazed/editor.ts";
 import doorPanelEditorTs from "./door/panel/editor.ts";
+import doorSlidingEditorTs from "./door/sliding/editor.ts";
 import fenceTimberPanelEditorTs from "./fence/timber-panel/editor.ts";
+import frameAluminiumAnthraciteEditorTs from "./frame/aluminium-anthracite/editor.ts";
+import frameTimberEditorTs from "./frame/timber/editor.ts";
 import frameUpvcWhiteEditorTs from "./frame/upvc-white/editor.ts";
 import furnitureBathEditorTs from "./furniture/bath/editor.ts";
 import furnitureBedEditorTs from "./furniture/bed/editor.ts";
@@ -39,12 +45,21 @@ import propSwingEditorTs from "./prop/swing/editor.ts";
 import propTreeEditorTs from "./prop/tree/editor.ts";
 import propVanEditorTs from "./prop/van/editor.ts";
 import streetRoadEditorTs from "./street/road/editor.ts";
+import windowBaySegmentEditorTs from "./window/bay-segment/editor.ts";
 import windowCasementEditorTs from "./window/casement/editor.ts";
+import windowFixedEditorTs from "./window/fixed/editor.ts";
 import windowRoofEditorTs from "./window/roof/editor.ts";
+import windowSashEditorTs from "./window/sash/editor.ts";
 
 export const EDITORS: readonly ElementEditor[] = [
+  doorFrenchEditorTs,
+  doorGarageEditorTs,
+  doorGlazedEditorTs,
   doorPanelEditorTs,
+  doorSlidingEditorTs,
   fenceTimberPanelEditorTs,
+  frameAluminiumAnthraciteEditorTs,
+  frameTimberEditorTs,
   frameUpvcWhiteEditorTs,
   furnitureBathEditorTs,
   furnitureBedEditorTs,
@@ -82,6 +97,9 @@ export const EDITORS: readonly ElementEditor[] = [
   propTreeEditorTs,
   propVanEditorTs,
   streetRoadEditorTs,
+  windowBaySegmentEditorTs,
   windowCasementEditorTs,
+  windowFixedEditorTs,
   windowRoofEditorTs,
+  windowSashEditorTs,
 ];

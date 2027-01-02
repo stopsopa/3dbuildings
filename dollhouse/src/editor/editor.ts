@@ -99,6 +99,7 @@ import {
 } from "./model/site-commands.ts";
 import { addPipe, deletePipe, movePipe, pipesOf } from "./model/pipe-commands.ts";
 import { createSwatches } from "./swatches.ts";
+import { DEFAULT_FRAME } from "../core/schema/schemas.ts";
 import { assetKeyOf, libraryFileOf, libraryKeyOf } from "../core/manifest.ts";
 import { iconName } from "./icon-dialog.ts";
 import {
@@ -337,6 +338,9 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     let view: View = "split";
     let grid = true;
     let free = false;
+    /** the next door or window is of the kind which was chosen last, by "door" and "window" */
+    const openingTypes = new Map<string, string>();
+    let lastFrame: string = DEFAULT_FRAME;
     let alone = false;
     let wholeHouse = false;
     let snapped: Snapped | null = null;
@@ -762,6 +766,8 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         propType: () => propType,
         furnitureType: () => furnitureType,
         groundType: () => groundType,
+        openingType: (usual) => openingTypes.get(usual.split(".")[0] as string) ?? usual,
+        frame: () => lastFrame,
         scene: () => scene,
         reach: () => plan.metres(REACH_PX),
         attraction: () => plan.metres(ATTRACTION_PX),
@@ -1461,6 +1467,10 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
           apply(removePoint(undo.current(), siteIdOf(selection), selection.grip.id));
           select(withoutGrip(selection));
         }
+      },
+      choseOpening(type, frame) {
+        openingTypes.set(type.split(".")[0] as string, type);
+        lastFrame = frame;
       },
       eventsGuide: hasEndpoint(settings, "readEventsGuide") ? client.eventsGuideUrl(key) : null,
       chooseIcon(iconId) {

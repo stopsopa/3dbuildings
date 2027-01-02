@@ -1,7 +1,13 @@
 /* GENERATED from the directories beside it: pnpm run plugins:index */
 import type { Runtime } from "../plugin-api/index.ts";
+import doorFrenchRuntimeTs from "./door/french/runtime.ts";
+import doorGarageRuntimeTs from "./door/garage/runtime.ts";
+import doorGlazedRuntimeTs from "./door/glazed/runtime.ts";
 import doorPanelRuntimeTs from "./door/panel/runtime.ts";
+import doorSlidingRuntimeTs from "./door/sliding/runtime.ts";
 import fenceTimberPanelRuntimeTs from "./fence/timber-panel/runtime.ts";
+import frameAluminiumAnthraciteRuntimeTs from "./frame/aluminium-anthracite/runtime.ts";
+import frameTimberRuntimeTs from "./frame/timber/runtime.ts";
 import frameUpvcWhiteRuntimeTs from "./frame/upvc-white/runtime.ts";
 import furnitureBathRuntimeTs from "./furniture/bath/runtime.ts";
 import furnitureBedRuntimeTs from "./furniture/bed/runtime.ts";
@@ -39,12 +45,21 @@ import propSwingRuntimeTs from "./prop/swing/runtime.ts";
 import propTreeRuntimeTs from "./prop/tree/runtime.ts";
 import propVanRuntimeTs from "./prop/van/runtime.ts";
 import streetRoadRuntimeTs from "./street/road/runtime.ts";
+import windowBaySegmentRuntimeTs from "./window/bay-segment/runtime.ts";
 import windowCasementRuntimeTs from "./window/casement/runtime.ts";
+import windowFixedRuntimeTs from "./window/fixed/runtime.ts";
 import windowRoofRuntimeTs from "./window/roof/runtime.ts";
+import windowSashRuntimeTs from "./window/sash/runtime.ts";
 
 export const RUNTIMES: readonly Runtime[] = [
+  doorFrenchRuntimeTs,
+  doorGarageRuntimeTs,
+  doorGlazedRuntimeTs,
   doorPanelRuntimeTs,
+  doorSlidingRuntimeTs,
   fenceTimberPanelRuntimeTs,
+  frameAluminiumAnthraciteRuntimeTs,
+  frameTimberRuntimeTs,
   frameUpvcWhiteRuntimeTs,
   furnitureBathRuntimeTs,
   furnitureBedRuntimeTs,
@@ -82,6 +97,9 @@ export const RUNTIMES: readonly Runtime[] = [
   propTreeRuntimeTs,
   propVanRuntimeTs,
   streetRoadRuntimeTs,
+  windowBaySegmentRuntimeTs,
   windowCasementRuntimeTs,
+  windowFixedRuntimeTs,
   windowRoofRuntimeTs,
+  windowSashRuntimeTs,
 ];

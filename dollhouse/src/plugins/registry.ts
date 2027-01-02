@@ -6,6 +6,7 @@
  * and behaviour always stay those of the element.
  */
 import type { FrameProfile, Params, PropRuntime, Runtime } from "../plugin-api/index.ts";
+import type { SlotName } from "../theme-api/slots.ts";
 import type { Theme } from "../theme-api/theme.ts";
 import { RUNTIMES } from "./runtimes.generated.ts";
 
@@ -71,6 +72,12 @@ export const THEMED_ELEMENTS: readonly Runtime[] = RUNTIMES.filter(
 );
 
 const PLAIN_FRAME: FrameProfile = { width: 0.06, depth: 0.07 };
+
+/** its surface. Every kind of frame has one of its own, so a style can give each another look */
+export function frameSlot(id: string): SlotName {
+  const runtime = BY_ID.get(id);
+  return (runtime?.kind === "frame" ? runtime.slot : undefined) ?? "frame.primary";
+}
 
 export function frameProfile(id: string): FrameProfile {
   const runtime = BY_ID.get(id);

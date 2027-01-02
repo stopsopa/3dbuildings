@@ -61,9 +61,17 @@ type Shape = {
   height?: number;
 };
 /** in a wall given by the name of its room and the number of the corner it starts at */
-type Hole = { in: string; wall: number; at: number; width?: number; height?: number; sill?: number } & (
-  { door: Opening["params"] } | { window: Opening["params"] } | { passage: true }
-);
+/** type, frame: another one than the usual panel door, casement window and white frame */
+type Hole = {
+  in: string;
+  wall: number;
+  at: number;
+  width?: number;
+  height?: number;
+  sill?: number;
+  type?: string;
+  frame?: string;
+} & ({ door: Opening["params"] } | { window: Opening["params"] } | { passage: true });
 type Steps = Omit<Stairs, "id" | "fromLevel" | "toLevel"> & { floor: number };
 type Rail = Pick<Railing, "style" | "height"> & { floor: number; points: [x: number, z: number][] };
 type House = {
@@ -758,6 +766,22 @@ const SHOWCASE: House = {
     { in: "Slanted", wall: 2, at: 2, width: 1.5, passage: true },
     { in: "Tower", wall: 0, at: 0.6, width: 0.8, window: {} },
     { in: "Neighbour", wall: 2, at: 0.8, window: {} },
+    { in: "Slanted", wall: 1, at: 1, door: { solid: 0.35 }, type: "door.glazed" },
+    { in: "Open plan", wall: 1, at: 1.2, width: 2.5, door: { windows: true }, type: "door.garage" },
+    { in: "Upstairs", wall: 1, at: 0.7, width: 1.6, door: {}, type: "door.french", frame: "frame.timber" },
+    {
+      ...{ in: "Upstairs", wall: 3, at: 1.2, width: 2.2, door: {} },
+      ...{ type: "door.sliding", frame: "frame.aluminium-anthracite" },
+    },
+    { in: "Upstairs", wall: 2, at: 1, width: 0.9, height: 1.5, sill: 0.7, window: {}, type: "window.sash" },
+    {
+      ...{ in: "Tower", wall: 3, at: 1.4, width: 2.2, window: { columns: 3 } },
+      ...{ type: "window.fixed", frame: "frame.aluminium-anthracite" },
+    },
+    {
+      ...{ in: "Tower", wall: 2, at: 0.8, width: 1.8, height: 1.3, window: {} },
+      ...{ type: "window.bay-segment", frame: "frame.timber" },
+    },
   ],
   stairs: [
     {
@@ -1024,8 +1048,8 @@ function designOf({ floors, holes = [], stairs = [], railings = [], outside = (d
       sill: hole.sill ?? size.sill,
       width: hole.width ?? size.width,
       height: hole.height ?? size.height,
-      type,
-      frame: DEFAULT_FRAME,
+      type: hole.type ?? type,
+      frame: hole.frame ?? DEFAULT_FRAME,
       pluginVersion: 1,
       params: { ...params },
     };

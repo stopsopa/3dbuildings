@@ -16,7 +16,7 @@ import type { View } from "../viewer/camera.ts";
 import { PAGE_HELP } from "./help.ts";
 import type { ToolName } from "./navigation.ts";
 import { askVerdicts, listPages, showLoaded, showQuality } from "./contents.ts";
-import { leave, toolUrl, TOOLS } from "./navigation.ts";
+import { directoryUrl, leave, toolUrl, TOOLS } from "./navigation.ts";
 import { tickChange, tickConfig } from "./tour-ticks.ts";
 
 type ToolElement = HTMLElement & { flush?: () => Promise<boolean>; getView?: () => View; ready?: Promise<void> };
@@ -30,8 +30,11 @@ type ViewerElement = ToolElement & {
   setPeel(step: number): void;
 };
 
-const kind = document.body.dataset["page"] as "projects" | "tour" | ToolName;
-const project = new URLSearchParams(location.search).get("project");
+const kind = document.body.dataset["page"] as "projects" | "tour" | "directory" | ToolName;
+const params = new URLSearchParams(location.search);
+const project = params.get("project");
+/** a house outside of the projects, see directories.ts */
+const directory = location.pathname.startsWith("/directory/") ? params.get("path") : null;
 const tool = document.querySelector<ToolElement>("#tool") as ToolElement;
 const bar = document.querySelector<HTMLElement>(".bar") as HTMLElement;
 const ui = createUi(bar, PAGE_HELP);
@@ -92,7 +95,7 @@ function setUpTool(current: ToolName): void {
     const link = h(
       "a",
       {
-        href: toolUrl(name, project),
+        href: directory === null ? toolUrl(name, project) : directoryUrl(name, directory),
         class: name === current ? "gcp-css" : "gcp-css secondary",
         "aria-current": name === current ? "page" : null,
         "data-testid": testId,
@@ -115,6 +118,13 @@ function setUpTool(current: ToolName): void {
       step("project-next", "Next", steps.dataset["next"]),
     );
   }
+
+  const form = document.querySelector<HTMLFormElement>("#directory");
+  form?.addEventListener("submit", (event) => {
+    // leaving waits for a pending save, as with every link
+    event.preventDefault();
+    void go(directoryUrl(current, new FormData(form).get("path") as string));
+  });
 
   openSelected(current);
   const status = document.querySelector("#save-status") as HTMLElement;
@@ -333,7 +343,7 @@ if (kind === "projects") {
   setUpProjects();
 } else if (kind === "tour") {
   setUpTour();
-} else {
+} else if (kind !== "directory") {
   setUpTool(kind);
   if (kind === "viewer") {
     setUpLog();

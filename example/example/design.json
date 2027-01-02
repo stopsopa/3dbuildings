@@ -942,7 +942,7 @@
         "roofId": "roof-1",
         "planeId": "v-38"
       },
-      "offset": 6.2,
+      "offset": 5,
       "sill": 1.2,
       "width": 0.8,
       "height": 1.2,
@@ -1072,6 +1072,42 @@
       "frame": "frame.upvc-white",
       "pluginVersion": 1,
       "params": {}
+    },
+    {
+      "id": "opening-kon5ppaca8",
+      "host": {
+        "roofId": "roof-1",
+        "planeId": "v-40"
+      },
+      "offset": 8,
+      "sill": 0.8,
+      "width": 0.8,
+      "height": 1.2,
+      "type": "window.roof",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {
+        "bar": false,
+        "opens": "outside"
+      }
+    },
+    {
+      "id": "opening-oh45jyl0v4",
+      "host": {
+        "roofId": "roof-1",
+        "planeId": "v-40"
+      },
+      "offset": 5.5,
+      "sill": 0.8,
+      "width": 0.8,
+      "height": 1.2,
+      "type": "window.roof",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {
+        "bar": false,
+        "opens": "outside"
+      }
     }
   ],
   "stairs": [
@@ -1415,6 +1451,39 @@
         "closed": false,
         "pluginVersion": 1,
         "params": {}
+      },
+      {
+        "id": "fence-i9dsjlaob1",
+        "type": "street.road",
+        "path": [
+          {
+            "id": "v-5bo229gafq",
+            "x": -17.2,
+            "z": 20.2
+          },
+          {
+            "id": "v-cs2ngo8v68",
+            "x": 32.2,
+            "z": 20.2
+          }
+        ],
+        "closed": false,
+        "pluginVersion": 1,
+        "params": {
+          "driveway": true,
+          "drivewayLength": 4,
+          "drivewayShift": 1.475,
+          "drivewaySlant": 0,
+          "drivewaySpread": 0,
+          "drivewaySurface": "blocks",
+          "drivewayTilt": 0,
+          "drivewayWidth": 6.85,
+          "fade": 5,
+          "line": true,
+          "pavement": "both",
+          "pavementWidth": 1.6,
+          "roadWidth": 5
+        }
       }
     ],
     "props": [
@@ -1423,10 +1492,12 @@
         "type": "prop.car",
         "x": 9.5,
         "z": 9.4,
-        "rotationDeg": 210,
+        "rotationDeg": 220,
         "pluginVersion": 1,
         "params": {
-          "color": "#2f5f8a"
+          "color": "#47892f",
+          "rims": "#478e39",
+          "trim": "#2c2b26"
         }
       },
       {

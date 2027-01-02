@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { cp, readdir, readFile, writeFile } from "node:fs/promises";
 import { get } from "node:http";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -24,6 +24,28 @@ storageContract("FsStorage", async (run) => {
   } finally {
     await remove();
   }
+});
+
+describe("one directory as the only project", () => {
+  it("any name of the directory, saved in place, nothing beside it is touched", async () => {
+    const { directory, remove } = await withTempDir();
+    try {
+      await new FsStorage(directory).createProject("neighbour");
+      const source = new URL("../../defaults/example-cottage/", import.meta.url);
+      await cp(source, join(directory, "My House.v2"), { recursive: true });
+      const storage = new FsStorage(directory, { only: { key: "example-cottage", folder: "My House.v2" } });
+      assert.deepStrictEqual(await storage.listKeys(), ["example-cottage"]);
+      const before = await storage.readDocument("example-cottage", "design");
+      await storage.writeDocument("example-cottage", "design", "changed", before?.revision);
+      assert.strictEqual(await readFile(join(directory, "My House.v2", "design.json"), "utf8"), "changed");
+      await assert.rejects(storage.readDocument("neighbour", "design"), /does not exist/);
+      await assert.rejects(storage.deleteProject("example-cottage"), /only this one directory/);
+      await assert.rejects(storage.createProject("another"), /only this one directory/);
+      assert.deepStrictEqual((await readdir(directory)).sort(), ["My House.v2", "neighbour"]);
+    } finally {
+      await remove();
+    }
+  });
 });
 
 describe("start checks", () => {

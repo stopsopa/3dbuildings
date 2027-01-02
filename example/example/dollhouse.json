@@ -4,7 +4,7 @@
   "name": "Tour: Tuner: view and limits",
   "createdWith": "0.0.1",
   "savedWith": "0.0.1",
-  "updatedAt": "2027-01-02T04:53:03.322Z",
+  "updatedAt": "2027-01-02T07:09:27.265Z",
   "files": {
     "design": "design.json",
     "config": "config.json",
@@ -13,8 +13,8 @@
   "assets": {
     "preview": {
       "type": "image/png",
-      "size": 23493,
-      "hash": "040b9f2f31dd0031",
+      "size": 343211,
+      "hash": "807121535c995cba",
       "file": "preview.png"
     }
   }

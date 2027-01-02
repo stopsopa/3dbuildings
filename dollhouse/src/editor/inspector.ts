@@ -27,6 +27,7 @@ import {
   setWall,
   updateHouse,
   updateLevel,
+  changeOpeningType,
   updateOpening,
   updateRailing,
   updateRoom,
@@ -96,6 +97,8 @@ export function createInspector(
     addressOf: (key: string) => string | null;
     chimneyAbove: (furnitureId: string) => void;
     chooseIcon: (iconId: string) => void;
+    /** this kind and this frame were chosen: the next one starts with them */
+    choseOpening: (type: string, frame: string) => void;
     /** address of events.md, null = the server does not have it */
     eventsGuide: string | null;
     /** keys of icons which are in the project, used or not */
@@ -1180,7 +1183,40 @@ export function createInspector(
       read: (inspected) => openingOf(inspected)?.offset,
       write: (design, value) => updateOpening(design, openingId, { offset: value as number }),
     });
-    return [h("h2", {}, plugin.label), ...sizes, place, ...params];
+    return [h("h2", {}, plugin.label), ...kindFields(openingId, first), ...sizes, place, ...params];
+  }
+
+  /** other doors for a door, other windows for a window, and what its frame is made of */
+  function kindFields(openingId: string, { type }: Design["openings"][number]): HTMLElement[] {
+    const runtime = findRuntime(type);
+    const openingOf = (design: Design) => design.openings.find(({ id }) => id === openingId);
+    const isSame = (other: ReturnType<typeof findRuntime>) =>
+      other?.kind === runtime?.kind && "hosts" in (other ?? {}) === "hosts" in (runtime ?? {});
+    const pick = (testId: string, label: string, options: readonly ElementEditor[], choose: (id: string) => void) => {
+      const choices = options.map((option) => ({ value: option.id, label: option.label }));
+      const group = ui.radios(testId, label, choices, choose);
+      return { element: group.element, set: group.set };
+    };
+    const change = (next: Design, name: string) => {
+      const opening = openingOf(next);
+      actions.apply(next, `opening-${name}`);
+      if (opening) {
+        actions.choseOpening(opening.type, opening.frame);
+      }
+    };
+    const kinds = EDITORS.filter((editor) => isSame(findRuntime(editor.id)));
+    const frames = EDITORS.filter((editor) => findRuntime(editor.id)?.kind === "frame");
+    const kind = pick("opening-kind", "Kind", kinds, (id) =>
+      change(changeOpeningType(actions.current(), openingId, id), "kind"),
+    );
+    const frame = pick("opening-frame", "Frame", frames, (id) =>
+      change(updateOpening(actions.current(), openingId, { frame: id }), "frame"),
+    );
+    fillers.push(({ design }) => {
+      kind.set(openingOf(design)?.type ?? "");
+      frame.set(openingOf(design)?.frame ?? "");
+    });
+    return [...(kinds.length > 1 ? [kind.element] : []), ...(runtime?.kind === "opening" ? [] : [frame.element])];
   }
 
   /** form made from the schema of an element */
@@ -1304,8 +1340,13 @@ export function createInspector(
       walls = inspected.walls;
       // which corner, or the beam of a camera, is held changes nothing here
       const { grip: _held, aim: _aimed, ...shape } = (selection ?? {}) as { grip?: unknown; aim?: unknown };
+      // another kind of door has another form
+      const kind =
+        selection?.kind === "opening"
+          ? inspected.design.openings.find(({ id }) => id === selection.openingId)?.type
+          : undefined;
       const next = selection
-        ? JSON.stringify(shape)
+        ? JSON.stringify([shape, kind])
         : inspected.layer === "garden"
           ? "garden"
           : `floor-${inspected.levelId}`;

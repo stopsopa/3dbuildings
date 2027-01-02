@@ -4,6 +4,7 @@
  *
  *   /                      project list
  *   /editor /tuner /viewer ?project=<key>
+ *   /directory             a house in any directory of this machine, opened in place, see directories.ts
  *   /tour/01               guided tour
  *   /example/index.html    plain page with one house, the directory example/ of the repository
  *   /api/dollhouse         dollhouseMiddleware + FsStorage
@@ -21,8 +22,19 @@ import { dollhouseStatic } from "../server/static.ts";
 import { CLIENT_HEADER } from "../settings/endpoints.ts";
 import { defaultSettings } from "../settings/settings.ts";
 import { restoreDefaults, seedWhenEmpty } from "./examples.ts";
+import { directoryApi, onlyFromHere, openDirectory } from "./directories.ts";
 import type { PageFiles } from "./pages.ts";
-import { API_BASE, projectsPage, SETTINGS_URL, STATIC_BASE, toolPage, TOUR, tourPage } from "./pages.ts";
+import {
+  API_BASE,
+  directoryPage,
+  directoryToolPage,
+  projectsPage,
+  SETTINGS_URL,
+  STATIC_BASE,
+  toolPage,
+  TOUR,
+  tourPage,
+} from "./pages.ts";
 
 const EXAMPLE_DIR = fileURLToPath(new URL("../../dist/example/", import.meta.url));
 const PLAIN_EXAMPLE_DIR = fileURLToPath(new URL("../../../example/", import.meta.url));
@@ -109,6 +121,32 @@ export async function startExampleApp({
       const at = project === null ? -1 : keys.indexOf(project);
       const neighbours = at < 0 ? {} : { previous: keys[at - 1], next: keys[at + 1] };
       res.send(toolPage(await pageFiles(), tool, project, neighbours));
+    });
+  }
+  app.use(["/directory", "/api/directory"], onlyFromHere);
+  app.use("/api/directory/:path", directoryApi());
+  const pathOf = (query: unknown) => (typeof query === "string" ? query.trim() : "");
+  app.get("/directory", async (_req, res) => {
+    res.send(directoryPage(await pageFiles()));
+  });
+  app.get("/directory/settings.json", (req, res) => {
+    const apiBase = `/api/directory/${encodeURIComponent(pathOf(req.query["path"]))}`;
+    res.json(defaultSettings({ staticBase: STATIC_BASE, apiBase }));
+  });
+  for (const tool of ["editor", "tuner", "viewer"] as const) {
+    app.get(`/directory/${tool}`, async (req, res) => {
+      const path = pathOf(req.query["path"]);
+      if (path === "") {
+        res.redirect("/directory");
+        return;
+      }
+      const files = await pageFiles();
+      try {
+        const house = await openDirectory(path);
+        res.send(directoryToolPage(files, tool, house));
+      } catch (error) {
+        res.status(404).send(directoryPage(files, path, (error as Error).message));
+      }
     });
   }
   app.get("/tour", (_req, res) => res.redirect("/tour/01"));

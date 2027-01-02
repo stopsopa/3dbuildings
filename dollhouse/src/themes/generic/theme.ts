@@ -51,6 +51,9 @@ export default defineTheme({
     "railing.exterior": { color: "#3f454b", roughness: 0.45, metalness: 0.6 },
     "wall.cut": { color: "#b9ae9d", roughness: 1 },
     "frame.primary": { color: "#f7f7f5", roughness: 0.35 },
+    "frame.secondary": { color: "#33383d", roughness: 0.45, metalness: 0.4 },
+    "frame.timber": { color: "#b07a48", texture: "wood", repeatMeters: 0.6, roughness: 0.7 },
+    "garage.leaf": { color: "#7b848b", roughness: 0.5, metalness: 0.2 },
     "door.leaf.primary": { color: "#35505c", roughness: 0.5 },
     sill: { color: "#d4d0c8", roughness: 0.8 },
     // tint, clearness and shine of glass belong to the presentation, not to the theme
@@ -59,6 +62,15 @@ export default defineTheme({
   },
   // the usual shapes are made for this theme
   elements: {
+    "door.french": "usual",
+    "door.garage": "usual",
+    "door.glazed": "usual",
+    "door.sliding": "usual",
+    "frame.aluminium-anthracite": "usual",
+    "frame.timber": "usual",
+    "window.bay-segment": "usual",
+    "window.fixed": "usual",
+    "window.sash": "usual",
     "door.panel": "usual",
     "fence.timber-panel": "usual",
     "frame.upvc-white": "usual",

@@ -47,7 +47,14 @@ type Base<P extends Params> = {
  * Door leaf, sash, seat of a swing. It turns around a line through "at": y = upright, x = lying. Seen along that line (from above, from
  * the right) positive degrees turn against the clock.
  */
-export type Leaf = { shapes: Shape[]; at: Vec3; axis: "x" | "y"; degrees: number };
+export type Leaf = {
+  shapes: Shape[];
+  at: Vec3;
+  axis: "x" | "y";
+  degrees: number;
+  /** it slides so far instead of turning, or as well: degrees may be 0 then */
+  slides?: Vec3;
+};
 
 /** passage, door, window: fills a hole in a wall */
 export type OpeningRuntime<P extends Params = Params> = Base<P> & {
@@ -59,7 +66,12 @@ export type OpeningRuntime<P extends Params = Params> = Base<P> & {
   /** what opens, drawn closed */
   leaves?: (params: P, space: OpeningSpace) => Leaf[];
 };
-export type FrameRuntime<P extends Params = Params> = Base<P> & { kind: "frame"; profile: FrameProfile };
+/** slot: surface of it, in place of "frame.primary" which doors and windows use. Missing = that one */
+export type FrameRuntime<P extends Params = Params> = Base<P> & {
+  kind: "frame";
+  profile: FrameProfile;
+  slot?: SlotName;
+};
 
 /** what a patch of ground is covered with: only a surface */
 export type GroundRuntime<P extends Params = Params> = Base<P> & {
@@ -190,6 +202,8 @@ export const defineHose = <P extends Params>(runtime: HoseRuntime<P>): HoseRunti
 export const defineStreet = <P extends Params>(runtime: StreetRuntime<P>): StreetRuntime =>
   runtime as unknown as StreetRuntime;
 export const defineProp = <P extends Params>(runtime: PropRuntime<P>): PropRuntime => runtime as unknown as PropRuntime;
+
+export * from "./opening-parts.ts";
 
 export const defineFrame = (runtime: FrameRuntime): FrameRuntime => runtime;
 

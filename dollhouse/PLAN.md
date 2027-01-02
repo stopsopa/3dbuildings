@@ -1136,7 +1136,7 @@ Closed list; a theme must answer every entry. Adding a new element kind to the e
 | walls | `wall.exterior.{primary,secondary,accent}`, `wall.plinth`, `wall.cut` (top of walls when levels above are taken off) |
 | slabs | `slab.edge` (visible edge of floor slabs) |
 | roof | `roof.covering.{primary,secondary}`, `roof.flat`, `roof.fascia`, `roof.soffit`, `gutter` |
-| openings | `frame.{primary,secondary}`, `door.leaf.{primary,secondary,accent}`, `garage.leaf`, `sill`, `glass` |
+| openings | `frame.{primary,secondary,timber}`, `door.leaf.{primary,secondary,accent}`, `garage.leaf`, `sill`, `glass` |
 | structure | `chimney`, `chimney.cap`, `pillar`, `conservatory.frame`, `railing.exterior` |
 | ground | `ground.{grass,concrete,paving,gravel,soil,water}`, `base.top`, `base.side` |
 | boundaries | `fence.{primary,secondary}`, `hedge`, `garden.wall` |

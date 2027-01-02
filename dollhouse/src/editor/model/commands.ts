@@ -4,6 +4,8 @@
  *
  * References stay valid by themselves: an edge keeps the id of the corner it starts at, whatever happens around it.
  */
+import * as v from "valibot";
+
 import {
   cross,
   crossesItself,
@@ -31,6 +33,8 @@ import type {
   WallSettings,
 } from "../../core/schema/types.ts";
 import { GRID, MIN_AREA, MIN_EDGE, samePoint, snap } from "../../core/tolerances.ts";
+import { findEditor } from "../../plugins/editor-registry.ts";
+import { findRuntime } from "../../plugins/registry.ts";
 import { keepRoofsOn } from "./roof-commands.ts";
 
 const snapped = ({ x, z }: Point): Point => ({ x: snap(x), z: snap(z) });
@@ -509,6 +513,55 @@ export function updateOpening(design: Design, openingId: string, patch: Partial<
       ? { ...opening, ...patch, ...(patch.offset === undefined ? {} : { offset: snap(patch.offset) }) }
       : opening,
   );
+}
+
+/**
+ * Another kind of door or window in the same place. What both kinds know is kept (hinges, colour, sill), so are sizes the
+ * new kind can have. One which still had its first size gets the first size of the new kind, as far as there is room
+ */
+export function changeOpeningType(design: Design, openingId: string, type: string): Design {
+  const opening = design.openings.find(({ id }) => id === openingId);
+  const [before, next] = [findEditor(opening?.type ?? "")?.size, findEditor(type)?.size];
+  const runtime = findRuntime(type);
+  if (!opening || !next || !runtime || opening.type === type) {
+    return design;
+  }
+  const sizeOf = (name: "width" | "height" | "sill"): number => {
+    const { min, max, start } = next[name];
+    const now = opening[name];
+    return now === before?.[name].start ? start : Math.min(max, Math.max(min, now));
+  };
+  let width = sizeOf("width");
+  let offset = opening.offset + (opening.width - width) / 2;
+  const host = "edgeId" in opening.host ? opening.host : null;
+  const room = design.rooms.find(({ id }) => id === host?.roomId);
+  const index = room?.footprint.findIndex(({ id }) => id === host?.edgeId) ?? -1;
+  const [from, to] = [room?.footprint[index], room?.footprint[(index + 1) % (room?.footprint.length ?? 1)]];
+  if (host && from && to) {
+    // between its neighbours on this wall
+    const others = design.openings.filter(
+      ({ id, host: other }) =>
+        id !== openingId && "edgeId" in other && other.roomId === host.roomId && other.edgeId === host.edgeId,
+    );
+    const middle = opening.offset + opening.width / 2;
+    const low = Math.max(0, ...others.map((one) => one.offset + one.width).filter((end) => end <= middle));
+    const high = Math.min(distance(from, to), ...others.map((one) => one.offset).filter((start) => start >= middle));
+    width = Math.max(next.width.min, Math.min(width, high - low));
+    offset = Math.min(high - width, Math.max(low, middle - width / 2));
+  }
+  const schema = findEditor(type)?.params;
+  const kept = Object.fromEntries(
+    Object.entries(runtime.defaults).map(([name, value]) => {
+      const own = opening.params[name];
+      const isAllowed =
+        own !== undefined && schema && v.safeParse(schema, { ...runtime.defaults, [name]: own }).success;
+      return [name, isAllowed ? own : value];
+    }),
+  );
+  return updateOpening(design, openingId, {
+    ...{ type, width: snap(width), height: sizeOf("height"), sill: sizeOf("sill"), offset },
+    ...{ params: kept, pluginVersion: runtime.version },
+  });
 }
 
 export function deleteOpening(design: Design, openingId: string): Design {

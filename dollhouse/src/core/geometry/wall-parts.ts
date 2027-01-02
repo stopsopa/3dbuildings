@@ -9,7 +9,7 @@
  */
 import type { Leaf, Params } from "../../plugin-api/index.ts";
 import { completeParams } from "../../plugin-api/index.ts";
-import { findRuntime, skinName, frameProfile } from "../../plugins/registry.ts";
+import { findRuntime, skinName, frameProfile, frameSlot } from "../../plugins/registry.ts";
 import type { SlotName } from "../../theme-api/slots.ts";
 import type { Part, PartInfo, Shape, Vec3 } from "../parts.ts";
 import { addFace, addFlat, assemble, box, emptyShape } from "../parts.ts";
@@ -242,7 +242,19 @@ function makeElement(opening: Opening, thickness: number, joined: PlacedOpening[
   const params = completeParams(runtime, opening.params as Params, opening.pluginVersion);
   const space = { width, height, thickness, joined, frame: frameProfile(opening.frame) };
   try {
-    const element = { still: runtime.build(params, space), leaves: runtime.leaves?.(params, space) ?? [] };
+    // doors and windows speak of one frame, which one it is was chosen for each of them
+    const surface = frameSlot(opening.frame);
+    const framed = (shapes: Shape[]): Shape[] =>
+      surface === "frame.primary"
+        ? shapes
+        : shapes.map((shape) => ({
+            ...shape,
+            groups: shape.groups.map((group) => (group.slot === "frame.primary" ? { ...group, slot: surface } : group)),
+          }));
+    const element = {
+      still: framed(runtime.build(params, space)),
+      leaves: (runtime.leaves?.(params, space) ?? []).map((leaf) => ({ ...leaf, shapes: framed(leaf.shapes) })),
+    };
     const shapes = [...element.still, ...element.leaves.flatMap((leaf) => leaf.shapes)];
     if (shapes.every(({ positions }) => positions.every(Number.isFinite))) {
       return element;
@@ -252,6 +264,8 @@ function makeElement(opening: Opening, thickness: number, joined: PlacedOpening[
   }
   return { still: placeholder(width, height), leaves: [] };
 }
+
+const between = (from: Vec3, to: Vec3): Vec3 => to.map((value, axis) => value - (from[axis] as number)) as Vec3;
 
 /** frame, and every leaf on its own. Nothing when it is a passage */
 export function buildElement(
@@ -264,7 +278,7 @@ export function buildElement(
   const { still, leaves } = elementOf(opening, thickness, joined);
   return [
     ...(still.length > 0 ? [assemble(info, still, place)] : []),
-    ...leaves.map(({ shapes, at, axis, degrees }, index): Part => ({
+    ...leaves.map(({ shapes, at, axis, degrees, slides }, index): Part => ({
       ...assemble({ ...info, label: `${info.label}/leaf-${index + 1}` }, shapes, place),
       swing: {
         key: info.entityId,
@@ -272,6 +286,7 @@ export function buildElement(
         at: place.point(at),
         axis: place.direction(axis === "x" ? [1, 0, 0] : [0, 1, 0]),
         degrees,
+        ...(slides ? { by: between(place.point([0, 0, 0]), place.point(slides)) } : {}),
       },
     })),
   ];

@@ -1,2 +1,4 @@
 node_modules/
 /example/dollhouse/
+# earlier versions, kept by the editor and the tuner when they work on it
+/example/example/.dollhouse/

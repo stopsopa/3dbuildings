@@ -5,6 +5,9 @@
  * x to the right, z down, the same as in the design. Wheel zooms around the pointer, middle button or a drag of empty
  * space moves the plan.
  */
+import type { Leaf, Params } from "../../plugin-api/index.ts";
+import { completeParams } from "../../plugin-api/index.ts";
+import { findRuntime, frameProfile } from "../../plugins/registry.ts";
 import type { Environment, Size } from "../../component/environment.ts";
 import type { SceneDescription } from "../../core/build.ts";
 import { glyphAddress } from "../../core/icons/glyphs.ts";
@@ -144,6 +147,16 @@ export function createPlanView(
     );
   }
 
+  function leavesOf({ type, params, pluginVersion, width, height, frame }: Opening, thickness: number): Leaf[] {
+    const runtime = findRuntime(type);
+    return runtime?.kind === "door"
+      ? (runtime.leaves?.(completeParams(runtime, params as Params, pluginVersion), {
+          ...{ width, height, thickness, frame: frameProfile(frame) },
+          joined: { left: false, right: false },
+        }) ?? [])
+      : [];
+  }
+
   /** symbol on the wall: gap, and what stands in it */
   function drawOpening({ wall, placed }: PlacedInWall, selected: boolean): SVGElement {
     const forward = directionOf(wall.from, wall.to);
@@ -162,18 +175,47 @@ export function createPlanView(
     if (kind === "window") {
       symbol.push(line(start, end));
     } else if (kind === "door") {
-      // hinge as seen from outside
-      const swing = placed.opening.params["opens"] === "outside" ? 1 : -1;
+      // as the door itself says it opens. x runs along the edge it was placed on, z to the outside
       const out = placed.reversed ? leftOf(forward) : rightOf(forward);
       const [first, last] = placed.reversed ? [end, start] : [start, end];
-      const [hinge, free] = placed.opening.params["hinges"] === "right" ? [last, first] : [first, last];
-      const width = placed.end - placed.start;
-      const open = along(hinge, out, swing * width);
-      const sweep = cross(subtract(free, hinge), subtract(open, hinge)) > 0 ? 1 : 0;
-      symbol.push(
-        line(hinge, open),
-        svg("path", { d: `M${free.x} ${free.z}A${width} ${width} 0 0 ${sweep} ${open.x} ${open.z}` }),
-      );
+      const edge = directionOf(first, last);
+      const at = (x: number, z: number) => along(along(first, edge, x), out, z);
+      for (const {
+        shapes,
+        at: [hingeX, , z],
+        axis,
+        degrees,
+        slides,
+      } of leavesOf(placed.opening, wall.thickness)) {
+        const xs = shapes.flatMap(({ positions }) => positions.filter((_, index) => index % 3 === 0));
+        const [low, high] = [Math.min(...xs), Math.max(...xs)];
+        if (slides) {
+          const middle = (low + high) / 2;
+          const [from, to] = [at(middle, half), at(middle + slides[0], half)];
+          symbol.push(line(from, to), svg("circle", { cx: to.x, cy: to.z, r: px(3) }));
+        } else if (axis === "x") {
+          // up under the ceiling: seen from above it lies there
+          const reach = placed.opening.height * (degrees > 0 ? -1 : 1);
+          symbol.push(
+            line(at(low, z), at(low, reach)),
+            line(at(low, reach), at(high, reach)),
+            line(at(high, reach), at(high, z)),
+          );
+        } else {
+          const atStart = Math.abs(hingeX - low) < Math.abs(hingeX - high);
+          // to the frame, as it was drawn always: the whole hole for one leaf, half of it for two
+          const two = low > placed.opening.width / 4 || high < (placed.opening.width * 3) / 4;
+          const width = placed.opening.width / (two ? 2 : 1);
+          const hinge = atStart ? at(0, 0) : at(placed.opening.width, 0);
+          const free = atStart ? at(width, 0) : at(placed.opening.width - width, 0);
+          const open = along(hinge, out, Math.sign(degrees) * (atStart ? -1 : 1) * width);
+          const sweep = cross(subtract(free, hinge), subtract(open, hinge)) > 0 ? 1 : 0;
+          symbol.push(
+            line(hinge, open),
+            svg("path", { d: `M${free.x} ${free.z}A${width} ${width} 0 0 ${sweep} ${open.x} ${open.z}` }),
+          );
+        }
+      }
     }
     return svg(
       "g",

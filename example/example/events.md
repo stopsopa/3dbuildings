@@ -1,4 +1,4 @@
-<!-- dollhouse events guide 1, design-revision: d19c3ef4e66bedf4 -->
+<!-- dollhouse events guide 1, design-revision: 7db31babb0a7298f -->
 <!-- GENERATED from design.json on every save, do not edit -->
 
 # Events of this house

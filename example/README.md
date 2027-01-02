@@ -16,6 +16,9 @@ xx example          # http://127.0.0.1:4439, alone: puts the viewer into dollhou
 Everything is plain files: after `xx example` was run once, any web server can serve this directory. Opening `index.html`
 by double click does not work, browsers do not load modules from `file://`.
 
+Change this house with the editor and the tuner, right here: `xx dev`, then
+http://127.0.0.1:4438/directory/tuner?path=example/example. Every save goes into the files of `example/`.
+
 Another house: replace `example/` with its directory, `project-key` in `index.html` with its key, and make modals for the
 events in its `events.md`. Icons which come from the common directory of icons (`library.…` in `design.json`) need one more
 line in `settings.json`, `"readLibrary": "icons/{path}"`, and their files in `icons/`.

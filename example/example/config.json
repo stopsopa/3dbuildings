@@ -1,8 +1,44 @@
 {
   "schemaVersion": 0,
   "view": {
-    "azimuthDeg": 140,
-    "elevationDeg": 28,
-    "distance": 1
+    "azimuthDeg": 161.2279,
+    "elevationDeg": 26.8721,
+    "distance": 1.1271,
+    "targetOffset": [
+      -0.1166,
+      -0.5075,
+      0.1811
+    ],
+    "fovDeg": 39
+  },
+  "motion": {
+    "autoRotate": {
+      "enabled": true,
+      "delaySec": 3
+    }
+  },
+  "theme": {
+    "drawing": "pbr"
+  },
+  "lighting": {
+    "sun": {
+      "azimuthDeg": 252,
+      "elevationDeg": 15,
+      "autoRotate": {
+        "enabled": true,
+        "delaySec": 3,
+        "speedDegPerSec": 6.5,
+        "direction": "ccw"
+      }
+    }
+  },
+  "tunedFor": {
+    "size": [
+      11.1,
+      8.9,
+      10.1
+    ],
+    "levels": 2,
+    "at": "2027-01-02T07:09:23.182Z"
   }
 }

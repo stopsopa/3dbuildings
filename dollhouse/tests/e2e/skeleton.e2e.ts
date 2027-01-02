@@ -1,7 +1,9 @@
 /*
  * The walking skeleton in a real browser: what node cannot prove, that is real drawing, real gestures, and popovers.
  */
-import { readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import type { Locator } from "@playwright/test";
 import { expect } from "@playwright/test";
@@ -1471,6 +1473,119 @@ test("plain example: every icon opens the modal of its event, nothing else is lo
   } finally {
     server.close();
   }
+});
+
+test("any directory: opened by its path, tuned in place, editor and viewer too", async ({ page }, info) => {
+  test.slow();
+  const house = mkdtempSync(join(tmpdir(), "A house "));
+  cpSync(new URL("../../../example/example", import.meta.url), house, { recursive: true });
+  await page.goto("/");
+  await page.getByTestId("link-directory").click();
+  await page.getByTestId("directory-path").fill("/no/such/place");
+  await page.getByTestId("directory-open").click();
+  await expect(page.getByTestId("directory-problem")).toContainText("There is no house in /no/such/place");
+  await page.screenshot({ path: info.outputPath("problem.png") });
+  await page.getByTestId("directory-path").fill(house);
+  await page.getByTestId("directory-open").click();
+  await expectHouse(page);
+  await page.getByTestId("tuner-tab-motion").click();
+  await page.getByTestId("tuner-spin").check();
+  await page.screenshot({ path: info.outputPath("tuner.png") });
+  // leaving at once saves first
+  await page.getByTestId("tab-viewer").click();
+  await expectHouse(page);
+  expect(JSON.parse(readFileSync(join(house, "config.json"), "utf8")).motion.autoRotate.enabled).toBe(true);
+  await page.getByTestId("tab-editor").click();
+  await expectHouse(page);
+  await page.getByTestId("level-name").fill("Ground");
+  await page.getByTestId("editor-open-tuner").click();
+  await expect(page).toHaveURL(/\/directory\/tuner\?path=/);
+  await expectHouse(page);
+  expect(readFileSync(join(house, "design.json"), "utf8")).toContain('"name": "Ground"');
+  // only for a browser which calls this machine by its own name
+  const answer = await page.request.get("/directory", { headers: { Host: "evil.example" } });
+  expect(answer.status()).toBe(403);
+});
+
+test("kinds of doors and windows: all in one wall, closed and open, chosen in the editor", async ({ page }, info) => {
+  test.slow();
+  const key = "all-openings";
+  const headers = { "X-Dollhouse": "1", "Content-Type": "application/json" };
+  await page.request.post("/api/dollhouse/projects", { headers, data: { key, name: "All openings" } });
+  const design = (await (await page.request.get("/api/dollhouse/projects/example-empty-plot/design.json")).json()) as {
+    levels: { id: string }[];
+  };
+  const kinds: [type: string, width: number, height: number, sill: number, frame: string][] = [
+    ["door.panel", 0.95, 2.1, 0, "upvc-white"],
+    ["door.glazed", 0.95, 2.1, 0, "timber"],
+    ["door.french", 1.6, 2.1, 0, "upvc-white"],
+    ["door.sliding", 2.4, 2.1, 0, "aluminium-anthracite"],
+    ["door.garage", 2.5, 2.1, 0, "upvc-white"],
+    ["window.casement", 1.2, 1.2, 0.9, "upvc-white"],
+    ["window.fixed", 1.4, 1.2, 0.9, "aluminium-anthracite"],
+    ["window.sash", 0.9, 1.5, 0.7, "upvc-white"],
+    ["window.bay-segment", 2, 1.4, 0.7, "timber"],
+  ];
+  let offset = 0.5;
+  const openings = kinds.map(([type, width, height, sill, frame], index) => {
+    const at = offset;
+    offset += width + 0.5;
+    const host = { roomId: "room-1", edgeId: "b" };
+    return { id: `o-${index + 1}`, host, offset: at, width, height, sill, type, frame: `frame.${frame}`, params: {} };
+  });
+  const corner = (id: string, x: number, z: number) => ({ id, x, z });
+  const level = design.levels[0]?.id as string;
+  const footprint = [corner("a", 0, 0), corner("b", 0, 4), corner("c", offset, 4), corner("d", offset, 0)];
+  const house = { ...design, rooms: [{ id: "room-1", name: "Hall", level, footprint }], openings };
+  const saved = await page.request.put(`/api/dollhouse/projects/${key}/design.json`, { headers, data: house });
+  expect(await saved.text()).not.toContain("error");
+
+  await page.goto(`/viewer?project=${key}`);
+  const canvas = await expectHouse(page);
+  await page
+    .locator("dollhouse-viewer")
+    .evaluate((el: HTMLElement & { setView(view: object): void }) =>
+      el.setView({ azimuthDeg: 180, elevationDeg: 12, distance: 0.62, targetOffset: [0, 0, 0] }),
+    );
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(800);
+  await canvas.screenshot({ path: info.outputPath("closed.png") });
+  const box = await boxOf(canvas);
+  const log = page.getByTestId("event-log").locator("li", { hasText: '"open":true' });
+  const opened = new Set<string>();
+  for (let x = 0.03; x < 0.97; x += 0.012) {
+    await page.mouse.move(box.x + x * box.width, box.y + box.height * 0.5);
+    await page.waitForTimeout(40);
+    if ((await canvas.evaluate((element) => element.style.cursor)) === "pointer") {
+      const before = opened.size;
+      await page.mouse.down();
+      await page.mouse.up();
+      await page.waitForTimeout(60);
+      for (const text of await log.allTextContents()) {
+        opened.add(/"id":"([^"]+)"/.exec(text)?.[1] ?? "");
+      }
+      if (opened.size === before) {
+        // it was open already: as it was
+        await page.mouse.down();
+        await page.mouse.up();
+      }
+    }
+  }
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(1200);
+  await canvas.screenshot({ path: info.outputPath("open.png") });
+  // everything except of the fixed window and the bay
+  expect([...opened].sort()).toEqual(["o-1", "o-2", "o-3", "o-4", "o-5", "o-6", "o-8"]);
+
+  await page.goto(`/editor?project=${key}`);
+  await expectHouse(page);
+  await page.getByTestId("plan-opening:o-1").click();
+  await page.screenshot({ path: info.outputPath("plan.png") });
+  await page.getByTestId("opening-kind:door.glazed").check();
+  await expect(page.getByTestId("param-columns")).toHaveValue("2");
+  await page.getByTestId("opening-frame:frame.timber").check();
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: info.outputPath("kind.png") });
 });
 
 /** not compared with anything: pictures of whole pages in the report, for looking */

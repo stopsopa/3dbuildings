@@ -54,6 +54,16 @@ export const EDITOR_HELP: HelpRegistry = {
     what: "Opening without a door, for going from room to room.",
     how: "Move along a wall and click.",
   },
+  "opening-kind": {
+    name: "Kind",
+    what: "Another door or window in the same place. What both have, like hinges and colour, is kept.",
+    how: "Click one. The next one you put down is of this kind too.",
+  },
+  "opening-frame": {
+    name: "Frame",
+    what: "What it is made of. A narrow frame leaves more glass.",
+    how: "Click one. The next one you put down gets it too.",
+  },
   "opening-width": { name: "Width", what: "Width of the hole in the wall.", how: "Metres." },
   "opening-height": { name: "Height", what: "Height of the hole in the wall.", how: "Metres, not above the wall." },
   "opening-sill": {

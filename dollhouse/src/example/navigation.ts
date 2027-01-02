@@ -8,6 +8,10 @@ export function toolUrl(tool: ToolName, project: string | null): string {
   return project ? `/${tool}?project=${encodeURIComponent(project)}` : `/${tool}`;
 }
 
+/** tools for a directory anywhere on this machine, see directories.ts */
+export const directoryUrl = (tool: ToolName, path: string): string =>
+  `/directory/${tool}?path=${encodeURIComponent(path)}`;
+
 /** the same for components, which put the key in */
 export const projectUrl = (tool: ToolName): string => `/${tool}?project={key}`;
 

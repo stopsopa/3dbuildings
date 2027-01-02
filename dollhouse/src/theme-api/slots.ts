@@ -8,7 +8,11 @@ export const SLOTS = {
   "wall.exterior.secondary": "#b0715a",
   "wall.exterior.accent": "#7d8f88",
   "frame.primary": "#f4f4f2",
+  /** dark metal frames */
+  "frame.secondary": "#3b4046",
+  "frame.timber": "#a9713f",
   "door.leaf.primary": "#3f5b66",
+  "garage.leaf": "#7d858b",
   sill: "#d9d6d0",
   glass: "#a9c4cf",
   metal: "#9aa0a6",

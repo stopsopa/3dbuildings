@@ -106,6 +106,10 @@ export type ToolContext = {
   /** what the tool for things puts down, chosen in the catalogue */
   propType(): string;
   furnitureType(): string;
+  /** kind of door or window which was chosen last, instead of this usual one */
+  openingType?(usual: string): string;
+  /** frame which was chosen last */
+  frame?(): string;
   /** what ground is made of, null = nobody chose */
   groundType(): string | null;
   /** as it was last built */
@@ -730,8 +734,8 @@ function createPathTool(
   };
 }
 
-/** element placed by each of the tools, until a catalogue offers more of them */
-const PLACED_BY: Partial<Record<ToolName, string>> = {
+/** element placed by each of the tools, until another kind was chosen for one which stands already */
+export const PLACED_BY: Partial<Record<ToolName, string>> = {
   door: "door.panel",
   window: "window.casement",
   passage: "opening.passage",
@@ -793,7 +797,7 @@ function createOpeningTool(context: ToolContext, type: string): Tool {
           host: { roomId, edgeId },
           offset,
           type,
-          frame: DEFAULT_FRAME,
+          frame: context.frame?.() ?? DEFAULT_FRAME,
         });
         context.apply(placed.design);
         context.select({ kind: "opening", roomId, openingId: placed.openingId });
@@ -1112,7 +1116,7 @@ function createSelectTool(context: ToolContext): Tool {
 export function createTool(name: ToolName, context: ToolContext): Tool {
   const placed = PLACED_BY[name];
   if (placed) {
-    return createOpeningTool(context, placed);
+    return createOpeningTool(context, context.openingType?.(placed) ?? placed);
   }
   switch (name) {
     case "polygon":

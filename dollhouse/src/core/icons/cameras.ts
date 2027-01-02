@@ -100,7 +100,7 @@ export function startCamera([x, , z]: Vec3): Omit<IconCamera, "towards"> & { tow
 
 /** of a door only its leaf: frames and bars are too thin for the rays, they would only tear the beam */
 const isSolid = (kind: string, slot: string): boolean =>
-  kind === "opening" ? slot === "door.leaf.primary" : SOLID.has(kind) && slot !== "glass";
+  kind === "opening" ? slot === "door.leaf.primary" || slot === "garage.leaf" : SOLID.has(kind) && slot !== "glass";
 
 type Lens = { eye: Vec3; right: Vec3; up: Vec3; forward: Vec3; half: number; reach: number };
 

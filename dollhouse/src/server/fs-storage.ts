@@ -79,18 +79,22 @@ export type FsStorageOptions = {
   now?: () => number;
   /** icons for all projects. Missing = every project keeps its own */
   iconsDir?: string | undefined;
+  /** one directory of any name is the only project there is. It can be changed, not deleted, and gets no neighbours */
+  only?: { key: string; folder: string };
 };
 
 export class FsStorage implements DollhouseStorage {
   readonly root: string;
   readonly #now: () => number;
+  readonly #only: { key: string; folder: string } | null;
   listLibrary?: NonNullable<DollhouseStorage["listLibrary"]>;
   readLibrary?: NonNullable<DollhouseStorage["readLibrary"]>;
   writeLibrary?: NonNullable<DollhouseStorage["writeLibrary"]>;
 
   /** fails at start, not at the first request, when the directory cannot be used */
-  constructor(directory: string | undefined, { now = Date.now, iconsDir }: FsStorageOptions = {}) {
+  constructor(directory: string | undefined, { now = Date.now, iconsDir, only }: FsStorageOptions = {}) {
     this.#now = now;
+    this.#only = only ?? null;
     if (!directory) {
       throw new Error("FsStorage: DOLLHOUSE_PROJECTS_DIR is not set");
     }
@@ -101,6 +105,9 @@ export class FsStorage implements DollhouseStorage {
   }
 
   async listKeys(): Promise<string[]> {
+    if (this.#only) {
+      return [this.#only.key];
+    }
     const entries = await readdir(this.root, { withFileTypes: true });
     return entries
       .filter((entry) => entry.isDirectory() && PROJECT_KEY_PATTERN.test(entry.name))
@@ -109,6 +116,7 @@ export class FsStorage implements DollhouseStorage {
   }
 
   async createProject(key: string): Promise<void> {
+    this.#refuseWhenOnly();
     try {
       await mkdir(this.#path(key));
     } catch (error) {
@@ -120,6 +128,7 @@ export class FsStorage implements DollhouseStorage {
   }
 
   async deleteProject(key: string): Promise<void> {
+    this.#refuseWhenOnly();
     await this.#requireProject(key);
     const trash = join(this.root, TRASH);
     await mkdir(trash, { recursive: true });
@@ -309,7 +318,20 @@ export class FsStorage implements DollhouseStorage {
     if (!PROJECT_KEY_PATTERN.test(key)) {
       throw new StorageError(422, "bad-key", `project key "${key}" is invalid: expected ${PROJECT_KEY_PATTERN.source}`);
     }
-    return join(this.root, key, ...rest);
+    if (this.#only && key !== this.#only.key) {
+      throw new NoProjectError(key);
+    }
+    return join(this.root, this.#only?.folder ?? key, ...rest);
+  }
+
+  #refuseWhenOnly(): void {
+    if (this.#only) {
+      throw new StorageError(
+        403,
+        "one-directory",
+        "only this one directory is open: nothing is added or deleted beside it",
+      );
+    }
   }
 
   async #requireProject(key: string): Promise<void> {

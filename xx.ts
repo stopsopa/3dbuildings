@@ -83,6 +83,7 @@ cat <<EEE
   example app     : xx dev   (port is in .env)
   fresh examples  : xx defaults:restore && xx dev   (example and tour houses as they came, own projects stay)
   plain example   : http://127.0.0.1:$(sed -n 's/^DOLLHOUSE_PORT=//p' "${ctx.configDir}/.env")/example/index.html   (while xx dev is running. Alone: xx example)
+  any directory   : http://127.0.0.1:$(sed -n 's/^DOLLHOUSE_PORT=//p' "${ctx.configDir}/.env")/directory   (editor, tuner and viewer for a house anywhere, like example/example)
   new defaults    : xx defaults:save   (example and tour houses as they are now become the defaults)
   before a commit : xx verify
 

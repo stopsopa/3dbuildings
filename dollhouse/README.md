@@ -22,6 +22,8 @@ Everything runs from the root of the repository and reads `.env` there:
 | `DOLLHOUSE_HOST`         | no       | bind address, `127.0.0.1`                   |
 | `DOLLHOUSE_PORT`         | no       | port, `4438`                                |
 
+A house which lives somewhere else is opened in place at `/directory` of the example app, by its path. Only from this machine.
+
 What is saved, in `DOLLHOUSE_PROJECTS_DIR` (here `dollhouse/projects`):
 
 | file                                   | written by                                                    |

@@ -101,7 +101,7 @@ The same commands are in the `xx` menu (`xx.ts`).
 | `ui/`                    | shared controls, tooltips, saver. Every control is made by `controls.ts`                          |
 | `server/`, `client/`, `settings/` | middleware and storage, the only place with `fetch`, settings and `endpoints.ts`         |
 | `component/`             | life of an element, and `environment.ts`: clock, frames and sizes, faked in tests                  |
-| `example/`               | example app and tour: `pages.ts` texts, `tour-ticks.ts` what ticks itself                         |
+| `example/`               | example app, `directories.ts` (a house in any directory, opened in place) and tour: `pages.ts` texts, `tour-ticks.ts` what ticks itself                         |
 
 Way of a change: editor command (pure function, design in, design out) -> undo -> `buildScene` -> viewer; a second later
 `saver` -> client -> middleware -> files in `DOLLHOUSE_PROJECTS_DIR`.

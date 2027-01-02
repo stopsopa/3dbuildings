@@ -91,8 +91,12 @@ function nearestIn(
   return { far: nearest, normal };
 }
 
-/** the ray as the part sees it, which is turned around its line: the same as turning the part itself back */
-function turnedBack({ from, towards }: Ray, { at, axis, degrees }: NonNullable<Part["swing"]>, share: number): Ray {
+/** the ray as the part sees it, which is turned around its line, or slid aside: the same as turning the part itself back */
+function turnedBack(
+  { from, towards }: Ray,
+  { at, axis, degrees, by = [0, 0, 0] }: NonNullable<Part["swing"]>,
+  share: number,
+): Ray {
   const turn = (-share * degrees * Math.PI) / 180;
   const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
   const [x, y, z] = axis;
@@ -104,7 +108,9 @@ function turnedBack({ from, towards }: Ray, { at, axis, degrees }: NonNullable<P
       c * cos + (x * b - y * a) * sin + z * along,
     ];
   };
-  const [a, b, c] = turned([from[0] - at[0], from[1] - at[1], from[2] - at[2]]);
+  const [a, b, c] = turned(
+    [0, 1, 2].map((one) => (from[one] as number) - (by[one] as number) * share - (at[one] as number)) as Vec3,
+  );
   return { from: [a + at[0], b + at[1], c + at[2]], towards: turned(towards) };
 }
 

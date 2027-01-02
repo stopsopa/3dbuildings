@@ -66,9 +66,9 @@ export type Part = {
   /**
    * It moves when it is clicked: turned by so many degrees around a line through this place. The mesh is at rest.
    * opens: stays open until the next click. rocks: goes there and back, less and less, as a swing
-   * key: parts with the same one move together
+   * by: it slides so far when it is open. key: parts with the same one move together
    */
-  swing?: { key: string; kind: "opens" | "rocks"; at: Vec3; axis: Vec3; degrees: number };
+  swing?: { key: string; kind: "opens" | "rocks"; at: Vec3; axis: Vec3; degrees: number; by?: Vec3 };
   /** how it was put together from equal pieces, for drawing many of them at once. The mesh above is complete without it */
   copies?: Copies[];
   /** its real shape is in a file, until it is there the mesh above stands in for it. See site/models.ts */

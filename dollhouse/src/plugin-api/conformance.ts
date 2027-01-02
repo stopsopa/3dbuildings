@@ -136,7 +136,8 @@ function buildComplaints(runtime: OpeningRuntime, params: Params, space: Opening
   return [
     ...shapeComplaints([...runtime.build(params, space), ...leaves.flatMap(({ shapes }) => shapes)], limits),
     ...(leaves.some(
-      ({ degrees, shapes }) => !(Math.abs(degrees) > 0 && Math.abs(degrees) <= 180) || shapes.length === 0,
+      ({ degrees, shapes, slides = [0, 0, 0] }) =>
+        !(Math.abs(degrees) > 0 || Math.hypot(...slides) > 0) || Math.abs(degrees) > 180 || shapes.length === 0,
     )
       ? ["has a leaf which does not open"]
       : []),
