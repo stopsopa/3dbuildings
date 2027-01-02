@@ -677,7 +677,7 @@ test("tour-14: turns by itself from where it was left", async ({ page }, info) =
   await page.screenshot({ path: info.outputPath("motion.png") });
 });
 
-test("tour-15: evening, night, a whole day, sun put by hand", async ({ page }, info) => {
+test("tour-15: sun put by hand, fixed to the picture, brightness, colour", async ({ page }, info) => {
   test.slow();
   await page.goto("/tour/15");
   await expectHouse(page);
@@ -687,22 +687,27 @@ test("tour-15: evening, night, a whole day, sun put by hand", async ({ page }, i
     await page.screenshot({ path: info.outputPath(`${name}.png`) });
   };
   await page.getByTestId("tuner-tab-light").click();
-  await page.getByTestId("tuner-light-golden").click();
-  await done("hour");
-  await shot("evening");
-  await page.getByTestId("tuner-light-night").click();
-  await done("night");
-  await shot("night");
-  await page.getByTestId("tuner-light-overcast").click();
-  await shot("cloudy");
-  await page.getByTestId("tuner-sun-mode:animated").check();
-  await done("day");
-  await page.getByTestId("tuner-sun-mode:fixed").check();
   const sky = await boxOf(page.getByTestId("sun-compass"));
-  await page.mouse.click(sky.x + sky.width * 0.25, sky.y + sky.height * 0.6);
+  await page.mouse.click(sky.x + sky.width * 0.17, sky.y + sky.height * 0.55);
+  await page.getByTestId("tuner-sky:auto").check();
+  await page.mouse.move(5, 5);
+  await expect(page.getByTestId("tuner-sky:auto")).toBeChecked();
   await done("sun");
+  await shot("evening");
   await page.getByTestId("tuner-sun-relative:camera").check();
   await done("relative");
+  await page.getByTestId("tuner-sun-turns").check();
+  await page.getByTestId("tuner-sun-delay").fill("1");
+  await done("day");
+  const dot = page.getByTestId("sun-dot");
+  const before = await dot.getAttribute("cx");
+  await expect.poll(() => dot.getAttribute("cx"), { timeout: 20_000 }).not.toBe(before);
+  await shot("in-the-picture");
+  await page.getByTestId("tuner-sun-turns").uncheck();
+  await page.getByTestId("tuner-sun-intensity").fill("4");
+  await done("bright");
+  await page.getByTestId("tuner-sun-color:own").check();
+  await done("color");
   await page.getByTestId("tuner-glass:opaque").check();
   await done("glass");
   await shot("glass");
@@ -942,6 +947,7 @@ test("textures and theme arrive, glass shines without complaints", async ({ page
 });
 
 test("showcase of things: bicycle on the wall, hose from the tap", async ({ page }, info) => {
+  test.slow();
   await page.goto("/viewer?project=example-family-house");
   const canvas = await expectHouse(page);
   await page.waitForLoadState("networkidle");

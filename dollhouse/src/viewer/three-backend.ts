@@ -220,9 +220,6 @@ function skyIsOther(before: Lighting | null, { sun, sky, sunIntensity }: Lightin
   );
 }
 
-/** light of a lamp behind the window */
-const LAMP = "#ffb65c";
-const glowOf = ({ glow }: Lighting): number => glow * 0.9;
 /** the smoother the pane, the smaller and brighter the sun in it. Glint 0.5 = as the theme made it */
 const sharpness = (roughness: number, glint: number): number =>
   glint < 0.5 ? 0.7 + (roughness - 0.7) * glint * 2 : roughness * (1 - (glint - 0.5) * 1.4);
@@ -415,8 +412,6 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       opacity: solid ? 1 : opacity,
       depthWrite: solid,
       envMapIntensity: mode === "shine" ? 1 + reflectivity : 0.5,
-      emissive: LAMP,
-      emissiveIntensity: glowOf(lighting as Lighting),
     });
     if (mode === "shine") {
       material.onBeforeCompile = (shader) => {
@@ -882,14 +877,12 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
         light.shadow.map?.dispose();
         light.shadow.map = null;
       }
-      light.shadow.radius = next.softness;
-      if (!same([before?.sun, before?.shadows, before?.softness], [next.sun, next.shadows, next.softness])) {
+      if (!same([before?.sun, before?.shadows], [next.sun, next.shadows])) {
         aimSun();
       }
       light.intensity = next.sunIntensity;
       light.color = new Color(next.sunColor);
       scene.environmentIntensity = next.ambientIntensity;
-      renderer.toneMappingExposure = next.exposure;
       if (!mirrored || skyIsOther(mirroredAs, next)) {
         mirroredAs = next;
         const sky = paintSky(next.sun, next.sky, Math.min(1, next.sunIntensity));
@@ -897,10 +890,6 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
         mirrored = skies.fromEquirectangular(sky);
         scene.environment = mirrored.texture;
         sky.dispose();
-      }
-      const pane = materials.get("glass");
-      if (pane) {
-        pane.emissiveIntensity = glowOf(next);
       }
       if (!same(before?.glass, next.glass)) {
         materials.get("glass")?.dispose();

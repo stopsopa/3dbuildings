@@ -71,13 +71,6 @@
     margin-bottom: 16px;
   }
 
-  .dh-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-bottom: 12px;
-  }
-
   /* value, the button which gives it back, and where it comes from */
   .dh-field {
     display: grid;
@@ -168,7 +161,7 @@
   }
 
   .dh-compass {
-    width: 200px;
+    width: 230px;
 
     .dh-sky {
       fill: #d7e8fa;
@@ -179,10 +172,19 @@
       stroke: #aecbfa;
     }
 
-    .dh-way {
-      stroke: #f9ab00;
-      stroke-width: 2;
-      stroke-dasharray: 4 3;
+    .dh-plan-house {
+      fill: #dadce0;
+      stroke: #5f6368;
+      pointer-events: none;
+    }
+
+    .dh-eye {
+      fill: #1a73e8;
+      pointer-events: none;
+
+      &[hidden] {
+        display: none;
+      }
     }
 
     .dh-sun {
@@ -190,10 +192,6 @@
       stroke: #fff;
       stroke-width: 2;
       cursor: grab;
-    }
-
-    &.dh-follows .dh-sun {
-      cursor: default;
     }
   }
 

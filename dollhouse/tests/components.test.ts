@@ -1609,26 +1609,63 @@ describe("tuner", () => {
     assert.strictEqual((await saved()).view?.azimuthDeg, 145);
   });
 
-  it("light: ready-made, by the hour, by itself. Saved, shown at once", async () => {
+  it("light: one sun, put on the map, fixed to the house or to the picture. Saved, shown at once", async () => {
     const { el, fake, backend, saved } = await openTuner(await newProject());
+    byTestId("tuner-tab-light", el).click();
     const light = () => backend.log.lightings.at(-1);
-    const noon = light();
-    byTestId("tuner-light-night", el).click();
-    assert.ok((light()?.sunIntensity ?? 9) < (noon?.sunIntensity ?? 0) / 4);
-    assert.ok((light()?.glow ?? 0) > 0.9);
-    assert.match(byTestId("viewer-canvas", el).style.background, /gradient/);
-    byTestId("tuner-sun-mode:animated", el).click();
-    const before = light()?.sun;
-    for (let step = 0; step < 20; step += 1) {
-      fake.advance(100);
-    }
-    assert.notDeepStrictEqual(light()?.sun, before);
-    byTestId("tuner-sun-mode:fixed", el).click();
-    byTestId("tuner-sky:none", el).click();
+    const turn = () => {
+      byTestId("viewer-canvas", el).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      fake.frame();
+      fake.frame();
+    };
+    // from the west, halfway up. Without a layout a pixel is a unit, the map begins at its corner
+    const at = { bubbles: true, button: 0, clientX: 116 - 42, clientY: 106 };
+    byTestId("sun-compass", el).dispatchEvent(new PointerEvent("pointerdown", at));
+    byTestId("sun-compass", el).dispatchEvent(new PointerEvent("pointerup", at));
+    const west = light()?.sun as Vec3;
+    assert.ok(west[0] < -0.7 && Math.abs(west[2]) < 1e-6);
+    turn();
+    assert.deepStrictEqual(light()?.sun, west);
+    // nothing changes by choosing, then it goes with the eye by the ten degrees of a key
+    byTestId("tuner-sun-relative:camera", el).click();
+    const same = light()?.sun as Vec3;
+    assert.ok(same.every((value, axis) => Math.abs(value - (west[axis] as number)) < 1e-3));
+    turn();
+    const followed = light()?.sun as Vec3;
+    const angle =
+      (Math.acos((west[0] * followed[0] + west[2] * followed[2]) / (west[0] ** 2 + west[2] ** 2)) * 180) / Math.PI;
+    assert.ok(Math.abs(angle - 10) < 0.3, String(angle));
+    // by itself: after a while, until somebody touches the house, then from where it is
+    byTestId("tuner-sun-turns", el).click();
+    type(byTestId<HTMLInputElement>("tuner-sun-delay", el), "2");
+    const pass = (ms: number) => {
+      for (let time = 0; time < ms; time += 50) {
+        fake.advance(50);
+        fake.frame();
+      }
+    };
+    pass(1900);
+    assert.deepStrictEqual(light()?.sun, followed);
+    pass(5000);
+    const gone = light()?.sun as Vec3;
+    assert.ok(Math.hypot(gone[0] - followed[0], gone[2] - followed[2]) > 0.2);
+    assert.strictEqual(gone[1], followed[1]);
+    byTestId("viewer-canvas", el).dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+    fake.frame();
+    const stopped = light()?.sun;
+    pass(1900);
+    assert.deepStrictEqual(light()?.sun, stopped);
+    assert.ok((light()?.shadows ?? 0) > 0);
     byTestId("tuner-shadows", el).click();
-    assert.deepStrictEqual([light()?.shadows, light()?.glow], [0, 0]);
+    byTestId("tuner-sky:auto", el).click();
+    byTestId("tuner-sun-color:own", el).click();
+    assert.strictEqual(light()?.shadows, 0);
+    assert.match(byTestId("viewer-canvas", el).style.background, /gradient/);
     const { lighting } = await saved();
-    assert.deepStrictEqual([lighting?.sun?.mode, lighting?.sky, lighting?.shadows?.enabled], ["fixed", "none", false]);
+    assert.deepStrictEqual(
+      [lighting?.sun?.relativeTo, lighting?.sun?.elevationDeg, lighting?.shadows?.enabled],
+      ["camera", 45, false],
+    );
   });
 
   it("values say where they come from, narrow screens have their own", async () => {

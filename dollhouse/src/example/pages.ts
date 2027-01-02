@@ -390,19 +390,23 @@ export const TOUR: Record<string, TourPage> = {
   },
   "15": {
     heading: "Tuner: light and glass",
-    note: "The sun can stand where you put it, follow an hour and a season, or go through the whole day by itself.",
+    note: "There is one sun. Put it anywhere on the round map: the edge is the horizon, the middle is straight above the house.",
     tips: [
-      ["hour", "In Light press Golden hour, then pull the bar under Hour."],
-      ["night", "Press Night: lamps are on in the house."],
-      ["day", "Let the sun go through the day and watch the shadows."],
-      ["sun", "Let it stand where you put it and drag the sun on the round map."],
-      ["relative", "Turn the house with the sun standing, then with the sun going with the eye."],
+      ["sun", "In Light drag the sun on the round map. Near the edge its light gets warm."],
+      [
+        "relative",
+        "Fix it to the picture and turn the house: light always comes from the same side. Then fix it to the house.",
+      ],
+      [
+        "day",
+        "Let the sun go round by itself: direction, waiting and speed are set as for the house. Take your hand off and watch the shadows.",
+      ],
+      ["bright", "Pull the bars with the brightness."],
+      ["color", "Give the light a colour of its own."],
       ["glass", "Further down make windows mirror more or less, and change their colour."],
     ],
-    judge:
-      "Is the evening beautiful? Is the night too dark or too bright? Which light would you choose for your houses?",
-    limits:
-      "One sun and the sky: no lamps in the garden, no clouds, no real place on the earth. Styles bring their own light in stage 9.",
+    judge: "Is it clear what the two ways of fixing the sun do? Can you make the light you want?",
+    limits: "No night, no lamps, no clouds. Styles bring their own light in stage 9.",
     load: "tuner",
     example: `<div class="fill">${component("tuner", "tour-15")}</div>`,
     project: "tour-15",

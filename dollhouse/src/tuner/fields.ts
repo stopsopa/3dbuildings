@@ -142,12 +142,22 @@ export function createFields(ui: Ui, model: ConfigModel) {
       fills.push(() => (input.checked = model.read(path) === values.on));
       return withSource(testId, label, path, element);
     },
-    radios(path: string, testId: string, label: string, choices: Record<string, string>): HTMLElement {
+    radios(
+      path: string,
+      testId: string,
+      label: string,
+      choices: Record<string, string>,
+      /** what has to change together with it */
+      also: (value: string) => Record<string, unknown> = () => ({}),
+    ): HTMLElement {
       const group = ui.radios(
         testId,
         label,
         Object.entries(choices).map(([value, text]) => ({ value, label: text })),
-        (value) => set(path, value),
+        (value) => {
+          model.set({ ...also(value), [path]: value });
+          show();
+        },
       );
       fills.push(() => group.set(String(model.read(path))));
       return withSource(testId, label, path, group.element);

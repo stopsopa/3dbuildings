@@ -1,19 +1,31 @@
 /*
- * The sky seen from below, as a round map: the edge is the horizon, the middle is straight above. The sun is taken and
- * put anywhere. When it follows an hour it only shows where the sun is, with its way through the whole day.
+ * Where the sun is, as a round map seen from above: the edge is the horizon, the middle is straight above the house. The
+ * sun is taken with the mouse and put anywhere.
+ *
+ * Fixed to the house: the map has the sides of the world, a small mark shows where the eye is now.
+ * Fixed to the picture: the map is the picture, the eye is always at its bottom.
  */
+import type { ResolvedConfig } from "../core/schema/types.ts";
 import { svg } from "../ui/dom.ts";
-import { sunAt } from "../viewer/sun.ts";
 import type { Box } from "./drag.ts";
 import { dragIn } from "./drag.ts";
 import { onCircle, sunOf, sunSpot } from "./geometry.ts";
 
+type Sun = ResolvedConfig["lighting"]["sun"];
+
 const RADIUS = 84;
-const BOX: Box = [-106, -106, 212, 212];
+const BOX: Box = [-116, -106, 232, 212];
+const SIDES = { world: ["N", "E", "S", "W"], camera: ["behind", "right", "eye", "left"] };
+/** where the eye is when the map is the picture */
+const BOTTOM = 180;
 
 export function createSunCompass(onSun: (azimuthDeg: number, elevationDeg: number) => void) {
-  const way = svg("polyline", { class: "dh-way", fill: "none" });
   const sun = svg("circle", { class: "dh-sun", "data-testid": "sun-dot", r: 10 });
+  const eye = svg("path", { class: "dh-eye", d: "M0 -6L7 6H-7Z" });
+  const labels = SIDES.world.map((_name, index) => {
+    const { x, y } = onCircle(index * 90, RADIUS + 14);
+    return svg("text", { x, y });
+  });
   const element = svg(
     "svg",
     {
@@ -25,38 +37,31 @@ export function createSunCompass(onSun: (azimuthDeg: number, elevationDeg: numbe
     },
     svg("circle", { class: "dh-sky", r: RADIUS }),
     svg("circle", { class: "dh-half", r: RADIUS / 2, fill: "none" }),
-    ...(["N", "E", "S", "W"] as const).map((name, index) => {
-      const { x, y } = onCircle(index * 90, RADIUS + 12);
-      return svg("text", { x, y }, name);
-    }),
-    way,
+    svg("path", { class: "dh-plan-house", d: "M-9 7V-4L0 -11L9 -4V7Z" }),
+    ...labels,
+    eye,
     sun,
   );
-  let isFree = true;
-  dragIn(element, BOX, () =>
-    isFree
-      ? (spot) => {
-          const { azimuthDeg, elevationDeg } = sunOf(spot, RADIUS);
-          onSun(azimuthDeg, elevationDeg);
-        }
-      : null,
-  );
+  /** by how much the map is turned against the stored direction */
+  let turned = 0;
+  dragIn(element, BOX, () => (spot) => {
+    const { azimuthDeg, elevationDeg } = sunOf(spot, RADIUS);
+    onSun((azimuthDeg - turned + 360) % 360, elevationDeg);
+  });
   return {
     element,
-    /** season: null = the sun stands where it was put */
-    show(azimuthDeg: number, elevationDeg: number, season: number | null): void {
-      isFree = season === null;
-      element.classList.toggle("dh-follows", !isFree);
-      const { x, y } = sunSpot(azimuthDeg, elevationDeg, RADIUS);
+    show({ azimuthDeg, elevationDeg, relativeTo }: Sun): void {
+      turned = relativeTo === "camera" ? BOTTOM : 0;
+      labels.forEach((label, index) => (label.textContent = SIDES[relativeTo][index] as string));
+      eye.toggleAttribute("hidden", relativeTo === "camera");
+      const { x, y } = sunSpot(azimuthDeg + turned, elevationDeg, RADIUS);
       sun.setAttribute("cx", String(x));
       sun.setAttribute("cy", String(y));
-      const points =
-        season === null
-          ? []
-          : Array.from({ length: 97 }, (_, step) => sunAt(step / 4, season))
-              .filter((place) => place.elevationDeg >= 0)
-              .map((place) => sunSpot(place.azimuthDeg, place.elevationDeg, RADIUS));
-      way.setAttribute("points", points.map((spot) => `${spot.x},${spot.y}`).join(" "));
+    },
+    /** where the house is looked at from */
+    setEye(azimuthDeg: number): void {
+      const { x, y } = onCircle(azimuthDeg, RADIUS - 8);
+      eye.setAttribute("transform", `translate(${x} ${y}) rotate(${azimuthDeg + 180})`);
     },
   };
 }

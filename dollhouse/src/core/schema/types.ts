@@ -33,6 +33,14 @@ export type Vertex = Room["footprint"][number];
 /** project config.json: sparse, holds only what this house overrides */
 export type Config = v.InferOutput<typeof configSchema>;
 
+/** something turns by itself. direction: as seen from above */
+export type Turning = {
+  enabled: boolean;
+  delaySec: number;
+  speedDegPerSec: number;
+  direction: "cw" | "ccw";
+};
+
 /** every value present: result of merging all config layers */
 export type ResolvedConfig = {
   view: {
@@ -56,37 +64,21 @@ export type ResolvedConfig = {
   openings: { click: boolean };
   things: { play: boolean };
   motion: {
-    autoRotate: {
-      enabled: boolean;
-      delaySec: number;
-      speedDegPerSec: number;
-      direction: "cw" | "ccw";
-    };
+    autoRotate: Turning;
   };
   theme: { id: string };
   lighting: {
     sun: {
-      mode: "fixed" | "timeOfDay" | "animated";
       azimuthDeg: number;
       elevationDeg: number;
-      hour: number;
-      season: number;
-      animated: {
-        dayLengthSec: number;
-        direction: "forward" | "backward";
-        fromHour: number;
-        toHour: number;
-        loop: "wrap" | "pingpong";
-      };
       relativeTo: "world" | "camera";
       intensity: number;
       color: string;
+      autoRotate: Turning;
     };
     ambient: { intensity: number };
-    shadows: { enabled: boolean; softness: number };
-    exposure: number;
+    shadows: { enabled: boolean };
     sky: string;
-    nightGlow: boolean;
   };
   glass: { mode: "shine" | "simple" | "opaque"; reflectivity: number; tint: string; opacity: number; glint: number };
   ghost: { mode: "fade" | "flat" | "solid" | "off"; fadeDistance: number; opacity: number; desaturate: number };

@@ -105,4 +105,13 @@ describe("what a presentation was tuned for", () => {
     assert.ok(validateConfig(config).ok);
     assert.ok(!("tunedFor" in resolveConfig(config)));
   });
+
+  it("fields of earlier versions are read and do nothing", () => {
+    const config = {
+      schemaVersion: 0,
+      lighting: { sun: { mode: "animated", hour: 23, animated: { loop: "wrap" } }, exposure: 2, nightGlow: true },
+      motion: { autoRotate: { easeSec: 9 } },
+    };
+    assert.ok(validateConfig(config).ok);
+  });
 });

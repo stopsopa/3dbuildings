@@ -37,7 +37,7 @@ import type { View } from "../viewer/camera.ts";
 import { viewOf } from "../viewer/camera.ts";
 import { peelSteps } from "../viewer/peel.ts";
 import type { CreateBackend } from "../viewer/render-backend.ts";
-import { hourAfter, sunAt } from "../viewer/sun.ts";
+import { sunFor } from "../viewer/sun.ts";
 import { createDollhouseViewer } from "../viewer/viewer.ts";
 import { createFields } from "./fields.ts";
 import { TUNER_HELP } from "./help.ts";
@@ -52,37 +52,6 @@ const SMALLEST_ZOOM = 0.1;
 const CHOICE_MS = 250;
 /** the picture of the project is made when nothing was changed for so long */
 const PICTURE_DELAY_MS = 4000;
-
-/** ready-made lights only fill the fields: everything can be changed afterwards */
-const EVERY_LIGHT = {
-  "lighting.sun.mode": "timeOfDay",
-  "lighting.sun.season": 0.7,
-  "lighting.sun.intensity": 3,
-  "lighting.sun.color": "auto",
-  "lighting.ambient.intensity": 0.65,
-  "lighting.shadows.softness": 1,
-  "lighting.exposure": 1,
-  "lighting.sky": "auto",
-};
-const LIGHTS = {
-  "tuner-light-morning": { label: "Morning", values: { "lighting.sun.hour": 7.5 } },
-  "tuner-light-noon": { label: "Noon", values: { "lighting.sun.hour": 12.5 } },
-  "tuner-light-golden": { label: "Golden hour", values: { "lighting.sun.hour": 17.25 } },
-  "tuner-light-night": { label: "Night", values: { "lighting.sun.hour": 23 } },
-  "tuner-light-overcast": {
-    label: "Cloudy",
-    values: {
-      "lighting.sun.mode": "fixed",
-      "lighting.sun.azimuthDeg": 200,
-      "lighting.sun.elevationDeg": 60,
-      "lighting.sun.intensity": 0.9,
-      "lighting.sun.color": "#e6ebf2",
-      "lighting.ambient.intensity": 1,
-      "lighting.shadows.softness": 7,
-      "lighting.sky": "#cfd6dc",
-    },
-  },
-} as const;
 
 /** what is left after each step of taking off */
 const peelLabels = (levels: SceneDescription["levels"]): string[] =>
@@ -293,32 +262,48 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
 
     // ---- motion
 
-    const spinPath = "motion.autoRotate";
-    const ofSpin = h(
-      "div",
-      {},
-      number({
-        path: `${spinPath}.delaySec`,
-        testId: "tuner-spin-delay",
-        label: "Starts when nobody touches it for (s)",
-        range: between(0, 600),
-        step: 1,
-      }),
-      radios(`${spinPath}.direction`, "tuner-spin-direction", "Seen from above it turns", {
-        cw: "Clockwise",
-        ccw: "The other way",
-      }),
-      bar({
-        path: `${spinPath}.speedDegPerSec`,
-        testId: "tuner-spin-speed",
-        label: "Speed",
-        range: between(0.5, 60),
-        step: 0.5,
-        shown: (speed) => `one turn in ${Math.round(360 / speed)} s`,
-      }),
+    /** the house and the sun are set the same way: on or off, then after what time, which way and how fast */
+    const turning = (
+      path: string,
+      ids: { on: string; delay: string; direction: string; speed: string },
+      label: string,
+    ): HTMLElement[] => {
+      const more = h(
+        "div",
+        {},
+        number({
+          path: `${path}.delaySec`,
+          testId: ids.delay,
+          label: "Starts when nobody touches the house for (s)",
+          range: between(0, 600),
+          step: 1,
+        }),
+        radios(`${path}.direction`, ids.direction, "Seen from above it goes", {
+          cw: "Clockwise",
+          ccw: "The other way",
+        }),
+        bar({
+          path: `${path}.speedDegPerSec`,
+          testId: ids.speed,
+          label: "Speed",
+          range: between(0.5, 60),
+          step: 0.5,
+          shown: (speed) => `one turn in ${Math.round(360 / speed)} s`,
+        }),
+      );
+      fields.onShow(() => (more.hidden = model.read(`${path}.enabled`) !== true));
+      return [toggle(`${path}.enabled`, ids.on, label), more];
+    };
+    const motionTab = turning(
+      "motion.autoRotate",
+      {
+        on: "tuner-spin",
+        delay: "tuner-spin-delay",
+        direction: "tuner-spin-direction",
+        speed: "tuner-spin-speed",
+      },
+      "House turns by itself",
     );
-    fields.onShow(() => (ofSpin.hidden = !resolved().motion.autoRotate.enabled));
-    const motionTab = [toggle(`${spinPath}.enabled`, "tuner-spin", "House turns by itself"), ofSpin];
 
     // ---- light
 
@@ -326,147 +311,60 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
     const compass = createSunCompass((azimuthDeg, elevationDeg) =>
       change({ [`${sunPath}.azimuthDeg`]: azimuthDeg, [`${sunPath}.elevationDeg`]: elevationDeg }),
     );
-    const preset = (testId: string, label: string, values: Record<string, unknown>) =>
-      action(testId, label, () => change({ ...EVERY_LIGHT, ...values }));
-    const ofFixed = h("div", {});
-    const ofDay = h("div", {});
-    const ofAnimated = h("div", {});
-    ofFixed.append(
-      number({
-        path: `${sunPath}.azimuthDeg`,
-        testId: "tuner-sun-azimuth",
-        label: "Sun shines from (°)",
-        range: between(0, 360),
-        step: 1,
-      }),
-      number({
-        path: `${sunPath}.elevationDeg`,
-        testId: "tuner-sun-elevation",
-        label: "Height of the sun (°)",
-        range: between(0, 90),
-        step: 1,
-      }),
-    );
-    ofDay.append(
-      number({
-        path: `${sunPath}.hour`,
-        testId: "tuner-hour",
-        label: "Hour",
-        range: between(0, 24),
-        step: 0.25,
-        slider: true,
-      }),
-      number({
-        path: `${sunPath}.season`,
-        testId: "tuner-season",
-        label: "Season (0 = winter, 1 = summer)",
-        range: between(0, 1),
-        step: 0.05,
-        slider: true,
-      }),
-    );
-    ofAnimated.append(
-      number({
-        path: `${sunPath}.animated.dayLengthSec`,
-        testId: "tuner-day-length",
-        label: "A day takes (s)",
-        range: between(5, 3600),
-        step: 1,
-      }),
-      number({
-        path: `${sunPath}.animated.fromHour`,
-        testId: "tuner-day-from",
-        label: "From hour",
-        range: () => ({ min: 0, max: resolved().lighting.sun.animated.toHour }),
-        step: 0.5,
-      }),
-      number({
-        path: `${sunPath}.animated.toHour`,
-        testId: "tuner-day-to",
-        label: "To hour",
-        range: () => ({ min: resolved().lighting.sun.animated.fromHour, max: 24 }),
-        step: 0.5,
-      }),
-      radios(`${sunPath}.animated.loop`, "tuner-day-loop", "At the end", {
-        pingpong: "Goes back the same way",
-        wrap: "Begins again",
-      }),
-      radios(`${sunPath}.animated.direction`, "tuner-day-direction", "Time goes", {
-        forward: "Forward",
-        backward: "Backward",
-      }),
-      action("tuner-day-restart", "Begin the day again", () => viewer.restartDay()),
-    );
-    const sunMark = (seconds = 0) => {
-      const { lighting } = resolved();
-      const { mode, season, azimuthDeg, elevationDeg, hour, animated } = lighting.sun;
-      if (mode === "fixed") {
-        compass.show(azimuthDeg, elevationDeg, null);
-        return;
-      }
-      const place = sunAt(mode === "animated" ? hourAfter(seconds, hour, animated) : hour, season);
-      compass.show(place.azimuthDeg, place.elevationDeg, season);
+    /** where it is now: it may have gone on by itself */
+    const sunNow = () => {
+      const { sun } = resolved().lighting;
+      return { ...sun, azimuthDeg: sun.azimuthDeg + viewer.getSunTurn() };
     };
+    fields.onShow(() => compass.show(resolved().lighting.sun));
+    const asNumber = (value: number) => String(snap(value));
     const lightTab = [
-      part(
-        "Ready-made",
-        h(
-          "div",
-          { class: "dh-row" },
-          ...Object.entries(LIGHTS).map(([name, { label, values }]) => preset(name, label, values)),
-        ),
-      ),
-      radios(`${sunPath}.mode`, "tuner-sun-mode", "The sun", {
-        fixed: "Stands where you put it",
-        timeOfDay: "As at an hour of the day",
-        animated: "Goes through the day",
-      }),
       compass.element,
-      ofFixed,
-      ofDay,
-      ofAnimated,
-      radios(`${sunPath}.relativeTo`, "tuner-sun-relative", "When the house is turned", {
-        world: "The sun stays where it is",
-        camera: "The sun goes with the eye",
-      }),
-      number({
+      radios(
+        `${sunPath}.relativeTo`,
+        "tuner-sun-relative",
+        "The sun is fixed",
+        { world: "To the house: it turns with the house", camera: "To the picture: the house turns under it" },
+        // the light stays as it is now, only what happens next is different
+        (next) => ({
+          [`${sunPath}.azimuthDeg`]: snap(sunFor(next as "world" | "camera", sunNow(), viewer.getView().azimuthDeg)),
+        }),
+      ),
+      ...turning(
+        `${sunPath}.autoRotate`,
+        {
+          on: "tuner-sun-turns",
+          delay: "tuner-sun-delay",
+          direction: "tuner-sun-direction",
+          speed: "tuner-sun-speed",
+        },
+        "The sun goes round by itself",
+      ),
+      colorOr(
+        `${sunPath}.color`,
+        "tuner-sun-color",
+        "Colour of the light",
+        { auto: "By the height of the sun: low = warm" },
+        "#fff4e2",
+      ),
+      bar({
         path: `${sunPath}.intensity`,
         testId: "tuner-sun-intensity",
-        label: "Strength of the sun",
+        label: "Brightness of the sun",
         range: between(0, 10),
         step: 0.1,
+        shown: asNumber,
       }),
-      colorOr(`${sunPath}.color`, "tuner-sun-color", "Colour of the sun", { auto: "By the hour" }, "#fff4e2"),
-      number({
+      bar({
         path: "lighting.ambient.intensity",
         testId: "tuner-ambient",
-        label: "Light from everywhere",
-        range: between(0, 5),
+        label: "Brightness of the shade",
+        range: between(0, 3),
         step: 0.05,
-      }),
-      number({
-        path: "lighting.exposure",
-        testId: "tuner-exposure",
-        label: "Brightness of the picture",
-        range: between(0.2, 3),
-        step: 0.05,
+        shown: asNumber,
       }),
       toggle("lighting.shadows.enabled", "tuner-shadows", "Shadows"),
-      number({
-        path: "lighting.shadows.softness",
-        testId: "tuner-softness",
-        label: "Softness of shadows",
-        range: between(0, 8),
-        step: 0.5,
-      }),
-      colorOr(
-        "lighting.sky",
-        "tuner-sky",
-        "Behind the house",
-        { none: "The page", auto: "Sky of that hour" },
-        "#dfe9f3",
-      ),
-      toggle("lighting.nightGlow", "tuner-glow", "Windows are lit at night"),
+      colorOr("lighting.sky", "tuner-sky", "Behind the house", { none: "The page", auto: "Sky" }, "#dfe9f3"),
       part(
         "Glass",
         radios("glass.mode", "tuner-glass", "Windows", {
@@ -480,26 +378,12 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
             ["glass.glint", "tuner-glass-glint", "Sparkle of the sun"],
             ["glass.opacity", "tuner-glass-opacity", "How dark it is"],
           ] as const
-        ).map(([path, name, label]) =>
-          number({
-            path,
-            testId: name,
-            label,
-            range: between(0, 1),
-            step: 0.05,
-            slider: true,
-          }),
+        ).map(([path, testId, label]) =>
+          bar({ path, testId, label, range: between(0, 1), step: 0.05, shown: asNumber }),
         ),
         color("glass.tint", "tuner-glass-tint", "Colour of glass"),
       ),
     ];
-    fields.onShow(() => {
-      const { mode } = resolved().lighting.sun;
-      ofFixed.hidden = mode !== "fixed";
-      ofDay.hidden = mode === "fixed";
-      ofAnimated.hidden = mode !== "animated";
-      sunMark();
-    });
 
     // ---- limits
 
@@ -873,7 +757,12 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
       design: design.data,
       projectConfig: model.config(),
       environment,
-      onDraw: () => showView(viewer.getView()),
+      onDraw() {
+        const view = viewer.getView();
+        showView(view);
+        compass.setEye(view.azimuthDeg);
+        compass.show(sunNow());
+      },
       ...(options.createBackend ? { createBackend: options.createBackend } : {}),
     });
     viewer.setPictures(

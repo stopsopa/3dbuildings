@@ -755,6 +755,8 @@ Consequences: project `config.json` is sparse — stores only fields admin actua
 - Any activity over the viewer (also only moving the mouse) stops it at once. When it ends the same `delaySec` is waited again, then the camera goes slowly back to the start view and spins from there (decision of the user, `viewer/spin.ts`).
 - Always paused when viewer is off screen or tab hidden (no wasted battery); disabled when OS asks for reduced motion (`prefers-reduced-motion`), unless host overrides.
 
+**Light as decided by the user (2027-01-02), instead of the modes, hours, seasons, animation, night and ready-made lights below:** one sun put by hand on a round map, `relativeTo: "world"` = fixed to the house (turns with it), `"camera"` = fixed to the picture (`azimuthDeg` is then measured from the eye). `sun.autoRotate` lets it go round by itself with the same settings as the house (on or off, delay, direction, speed), around the house or around the picture. Colour by the height of the sun or an own one, brightness of sun and shade, shadows on by default, what is behind the house, glass.
+
 **Lighting** — one sun + sky/ambient derived from it. Three sun modes, each a superset of previous, so complexity is opt-in:
 
 1. **`fixed`** — sun direction set directly: `azimuthDeg` + `elevationDeg`. Simplest, full control, "studio light". Default.

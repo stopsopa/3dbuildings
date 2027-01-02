@@ -397,8 +397,25 @@ const percent = v.pipe(finite, v.minValue(0), v.maxValue(1));
 const offset = v.pipe(finite, v.minValue(-1), v.maxValue(1));
 const zoom = v.pipe(finite, v.minValue(0.1), v.maxValue(20));
 
-const hour = v.pipe(finite, v.minValue(0), v.maxValue(24));
+/** not used any more, whatever is in them. Files which have such fields can still be read */
+const given = <Name extends string>(...names: Name[]) =>
+  Object.fromEntries(names.map((name) => [name, v.optional(v.unknown())])) as Record<
+    Name,
+    v.OptionalSchema<v.UnknownSchema, undefined>
+  >;
 const framingEntries = { fit: v.optional(v.picklist(["contain", "cover"])), padding: v.optional(padding) };
+
+/** something turns by itself when nobody did anything for a while */
+const turning = v.optional(
+  v.strictObject({
+    enabled: v.optional(v.boolean()),
+    delaySec: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(600))),
+    speedDegPerSec: v.optional(v.pipe(finite, v.minValue(0.5), v.maxValue(90))),
+    /** of the house, seen from above */
+    direction: v.optional(v.picklist(["cw", "ccw"])),
+    ...given("easeSec"),
+  }),
+);
 
 /** fields of one config layer: everything optional */
 const layerEntries = {
@@ -445,17 +462,7 @@ const layerEntries = {
   motion: v.optional(
     v.strictObject({
       /** the house turns by itself when nobody did anything for a while */
-      autoRotate: v.optional(
-        v.strictObject({
-          enabled: v.optional(v.boolean()),
-          delaySec: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(600))),
-          speedDegPerSec: v.optional(v.pipe(finite, v.minValue(0.5), v.maxValue(90))),
-          /** of the house, seen from above */
-          direction: v.optional(v.picklist(["cw", "ccw"])),
-          /** not used any more: speeding up is always the same. Files which have it can still be read */
-          easeSec: v.optional(finite),
-        }),
-      ),
+      autoRotate: turning,
     }),
   ),
   theme: v.optional(v.strictObject({ id: v.optional(id) })),
@@ -463,41 +470,24 @@ const layerEntries = {
     v.strictObject({
       sun: v.optional(
         v.strictObject({
-          /** see viewer/sun.ts */
-          mode: v.optional(v.picklist(["fixed", "timeOfDay", "animated"])),
+          /** direction and height, see viewer/sun.ts */
           azimuthDeg: v.optional(finite),
           elevationDeg: v.optional(elevation),
-          hour: v.optional(hour),
-          /** 0 = winter, 1 = summer */
-          season: v.optional(percent),
-          animated: v.optional(
-            v.strictObject({
-              /** seconds for 24 hours */
-              dayLengthSec: v.optional(v.pipe(finite, v.minValue(5), v.maxValue(3600))),
-              direction: v.optional(v.picklist(["forward", "backward"])),
-              fromHour: v.optional(hour),
-              toHour: v.optional(hour),
-              loop: v.optional(v.picklist(["wrap", "pingpong"])),
-            }),
-          ),
-          /** camera = it goes round with the eye, the side which is seen is always lit as at the start */
+          /** world = turned with the house, camera = stays where it is in the picture */
           relativeTo: v.optional(v.picklist(["world", "camera"])),
           intensity: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(10))),
+          /** auto = the lower the sun, the warmer */
           color: v.optional(v.union([v.literal("auto"), hex])),
+          /** goes round the house, or round the picture when it is fixed to that */
+          autoRotate: turning,
+          ...given("mode", "hour", "season", "animated"),
         }),
       ),
       ambient: v.optional(v.strictObject({ intensity: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(5))) })),
-      shadows: v.optional(
-        v.strictObject({
-          enabled: v.optional(v.boolean()),
-          softness: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(8))),
-        }),
-      ),
-      exposure: v.optional(v.pipe(finite, v.minValue(0.2), v.maxValue(3))),
+      shadows: v.optional(v.strictObject({ enabled: v.optional(v.boolean()), ...given("softness") })),
       /** none = the page is seen behind the house */
       sky: v.optional(v.union([v.picklist(["none", "auto"]), hex])),
-      /** windows are lit from inside when it is dark */
-      nightGlow: v.optional(v.boolean()),
+      ...given("exposure", "nightGlow"),
     }),
   ),
   glass: v.optional(

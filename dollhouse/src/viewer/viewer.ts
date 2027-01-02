@@ -59,8 +59,8 @@ import { createLeaves, crownOf } from "./leaves.ts";
 import type { Found } from "./play.ts";
 import { bentPoint, createPlay } from "./play.ts";
 import { createSpin } from "./spin.ts";
-import type { DayLight } from "./sun.ts";
-import { dayLight, turnBetween } from "./sun.ts";
+import type { Direction, SunLight } from "./sun.ts";
+import { sunLight, turnBetween } from "./sun.ts";
 import { yardOf } from "./yard.ts";
 import { createSlam } from "./slam.ts";
 import { createSmoke } from "./smoke.ts";
@@ -110,10 +110,10 @@ const GRAB_REACH = 7;
 const ICON_SIZE = { min: 28, max: 40, ofPicture: 0.07 };
 /** the camera goes to another view in this time */
 const GLIDE_MS = 700;
-/** the animated sun and its shadows make a step this often */
-const SUN_STEP_MS = 50;
-/** a sun which goes with the eye follows in steps of so many degrees */
-const SUN_STEP_DEG = 1;
+/** a sun which is fixed to the picture follows the eye in steps of so many degrees */
+const SUN_STEP_DEG = 0.25;
+/** height of the sun, degrees */
+const CLEAR_SKY = 30;
 /** smoke is slow: 30 pictures in a second are enough for it, and leave the battery alone */
 const SMOKE_FRAME_MS = 32;
 
@@ -188,8 +188,8 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   const leaves = createLeaves();
   let yard = yardOf(scene);
   let cancelPlay: (() => void) | null = null;
-  const spin = createSpin();
-  let cancelSpin: (() => void) | null = null;
+  /** how far the sun has gone by itself, clockwise as seen from above */
+  let sunTurn = 0;
   let cancelLift: (() => void) | null = null;
   /** as they were handed over for drawing */
   let shown: readonly Part[] = [];
@@ -450,26 +450,48 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     }
   }
 
-  // ---- the house turns by itself
+  // ---- the house and the sun turn by themselves
 
-  /** somebody does something: it stands still, and the waiting begins anew */
+  const turnings = [
+    {
+      spin: createSpin(),
+      settings: () => config.motion.autoRotate,
+      // the house seems to go round clockwise when the camera goes the other way
+      turn: (degrees: number) => changeView({ ...view, azimuthDeg: view.azimuthDeg - degrees }),
+      cancel: null as (() => void) | null,
+    },
+    {
+      spin: createSpin(),
+      settings: () => config.lighting.sun.autoRotate,
+      turn(degrees: number): void {
+        sunTurn = (sunTurn + degrees) % 360;
+        requestDraw();
+      },
+      cancel: null as (() => void) | null,
+    },
+  ];
+
+  /** somebody does something: they stand still, and the waiting begins anew */
   function touch(): void {
-    spin.touch(environment.now());
-    waitForSpin();
+    for (const turning of turnings) {
+      turning.spin.touch(environment.now());
+      waitForTurning(turning);
+    }
   }
 
   /** the start view is being chosen in the tuner */
   let isHeld = false;
 
-  function waitForSpin(): void {
-    cancelSpin?.();
-    cancelSpin = null;
-    const settings = config.motion.autoRotate;
+  function waitForTurning(turning: (typeof turnings)[number]): void {
+    turning.cancel?.();
+    turning.cancel = null;
+    const { spin } = turning;
+    const settings = turning.settings();
     if (!settings.enabled || isHeld || !backend || !visible || environment.reducedMotion()) {
       return;
     }
     const go = () => {
-      cancelSpin = null;
+      turning.cancel = null;
       const now = environment.now();
       // a button which is held down is a visitor at work, although nothing moves
       const busy = dragging || play.isHeld() || overlay.isUsed() || cancelGlide !== null;
@@ -478,13 +500,13 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       }
       const waits = spin.waits(now, settings);
       if (waits > 0 || busy) {
-        cancelSpin = environment.after(Math.max(waits, 50), go);
+        turning.cancel = environment.after(Math.max(waits, 50), go);
         return;
       }
-      changeView(spin.at(now, view, settings));
-      cancelSpin = environment.nextFrame(go);
+      turning.turn(spin.step(now, settings));
+      turning.cancel = environment.nextFrame(go);
     };
-    cancelSpin = environment.after(spin.waits(environment.now(), settings), go);
+    turning.cancel = environment.after(spin.waits(environment.now(), settings), go);
   }
 
   /** the camera goes there by itself. Anything a visitor does takes it out of its hands */
@@ -533,8 +555,14 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   /** byWidth: the element got another width, nobody has changed a setting */
   function applyConfig(byWidth = false): void {
     const { quality: before, base: slab, ghost, interior, view: start } = config;
+    const { sun: sunBefore } = config.lighting;
     config = resolveAt(size.width, [settings.defaults, projectConfig], overrides);
     breakpointsNow = nameOfBreakpoints();
+    const { sun } = config.lighting;
+    if (sun.azimuthDeg !== sunBefore.azimuthDeg || sun.relativeTo !== sunBefore.relativeTo) {
+      // put somewhere else: it goes on from there
+      sunTurn = 0;
+    }
     if (config.quality.tier !== before.tier || config.quality.maxPixelRatio !== before.maxPixelRatio) {
       quality = startQuality(config.quality.tier, environment.deviceHints());
       applySize();
@@ -818,71 +846,42 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
 
   // ---- light
 
-  /** when the day of the animated sun began */
-  let dawn = environment.now();
-  let cancelSun: (() => void) | null = null;
   /** the light which is shown now */
-  let lit: { azimuthDeg: number; elevationDeg: number } = { azimuthDeg: 0, elevationDeg: 0 };
-
-  /** the sun goes round with the eye, or stands over the ground */
-  function sunNow(): DayLight {
-    const light = dayLight(config.lighting, (environment.now() - dawn) / 1000);
-    const turned =
-      config.lighting.sun.relativeTo === "camera"
-        ? view.azimuthDeg - clampView(viewOf(config.view), config.limits).azimuthDeg
-        : 0;
-    return { ...light, azimuthDeg: light.azimuthDeg + turned };
-  }
+  let lit: Direction = { azimuthDeg: 0, elevationDeg: 0 };
+  const sunNow = (): SunLight => {
+    const { sun } = config.lighting;
+    return sunLight({ ...sun, azimuthDeg: sun.azimuthDeg + sunTurn }, view.azimuthDeg);
+  };
 
   function applyLighting(): void {
-    const { sun, ambient, shadows, exposure, sky, nightGlow } = config.lighting;
+    const { sun, ambient, shadows, sky } = config.lighting;
     const light = sunNow();
     lit = light;
-    const natural = sun.mode !== "fixed";
     // weak devices get glass without the angle trick
     const mode = config.glass.mode === "shine" && quality.tier === "low" ? "simple" : config.glass.mode;
     backend?.setLighting({
       sun: sunDirection(light.azimuthDeg, light.elevationDeg, scene.northDeg),
       sunIntensity: sun.intensity * light.strength,
       sunColor: light.color,
-      ambientIntensity: ambient.intensity * light.ambient,
-      exposure,
-      sky: natural ? { top: light.skyTop, horizon: light.skyHorizon } : null,
-      glow: nightGlow ? light.night : 0,
+      ambientIntensity: ambient.intensity,
+      // high above it is the usual clear sky
+      sky: light.elevationDeg < CLEAR_SKY ? { top: light.skyTop, horizon: light.skyHorizon } : null,
       glass: { ...config.glass, mode },
       ghost: {
         ...config.ghost,
         mode: quality.tier === "low" && config.ghost.mode === "fade" ? "flat" : config.ghost.mode,
       },
       shadows: shadows.enabled ? SHADOW_SIZE[quality.tier] : 0,
-      softness: shadows.softness,
     });
     // behind the house the page does it: no part of the picture, so it costs nothing
     canvas.style.background =
       sky === "none" ? "" : sky === "auto" ? `linear-gradient(${light.skyTop}, ${light.skyHorizon} 75%)` : sky;
-    keepDayGoing();
     requestDraw();
-  }
-
-  /** only a sun which goes by itself: the picture is drawn all the time then, which nothing else does */
-  function keepDayGoing(): void {
-    const goes = config.lighting.sun.mode === "animated" && visible && backend && !environment.reducedMotion();
-    if (!goes) {
-      cancelSun?.();
-      cancelSun = null;
-      return;
-    }
-    cancelSun ??= environment.after(SUN_STEP_MS, () => {
-      cancelSun = null;
-      if (backend) {
-        applyLighting();
-      }
-    });
   }
 
   /** called with every picture: shadows are made again only when the sun is really elsewhere */
   function followWithSun(): void {
-    if (config.lighting.sun.relativeTo === "camera" && turnBetween(lit, sunNow()) > SUN_STEP_DEG) {
+    if (turnBetween(lit, sunNow()) > SUN_STEP_DEG) {
       applyLighting();
     }
   }
@@ -1317,7 +1316,6 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
         visible = next;
         requestDraw();
         startSmoke();
-        keepDayGoing();
         touch();
       }),
     );
@@ -1330,10 +1328,9 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     cancelSwing?.();
     cancelSmoke?.();
     cancelPlay?.();
-    cancelSpin?.();
+    turnings.forEach(({ cancel }) => cancel?.());
     cancelGlide?.();
     cancelLook?.();
-    cancelSun?.();
     el.classList.remove("dh-worked-on");
     backend?.dispose();
     backend = null;
@@ -1437,11 +1434,6 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       isHeld = on;
       touch();
     },
-    /** internal, for the tuner: the day of the animated sun begins again */
-    restartDay(): void {
-      dawn = environment.now();
-      applyLighting();
-    },
     /** internal, for the tuner: the start view as a picture, whatever is looked at now */
     capture: (width: number, height: number): Promise<Blob | null> => {
       const start = clampView(viewOf(config.view), config.limits);
@@ -1460,6 +1452,8 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       draw();
       return picture;
     },
+    /** internal, for the tuner: how far the sun went by itself from where it was put */
+    getSunTurn: () => sunTurn,
     /** internal, for the tuner */
     getScene: () => scene,
     /** internal, for the editor and the tuner: pictures of the project, by key */

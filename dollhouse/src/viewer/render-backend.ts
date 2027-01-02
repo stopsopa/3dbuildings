@@ -16,17 +16,12 @@ export type Lighting = {
   sunIntensity: number;
   sunColor: string;
   ambientIntensity: number;
-  /** of the whole picture */
-  exposure: number;
   /** what glass and everything else mirrors. null = the usual clear sky */
   sky: { top: string; horizon: string } | null;
-  /** how much windows are lit from inside, 0 to 1 */
-  glow: number;
   glass: ResolvedConfig["glass"];
   ghost: ResolvedConfig["ghost"];
   /** pixels of the picture they are made from, 0 = none */
   shadows: number;
-  softness: number;
 };
 
 export interface RenderBackend {

@@ -1,12 +1,11 @@
 /*
- * The house turns by itself when nobody touches it. Pure: what the camera does at a moment.
+ * Something turns by itself when nobody touches the house: the house, or the sun around it. Pure: how far it turned.
  *
  * 1. somebody does anything, or the page has just been opened: it stands still
- * 2. nothing happened for the set time: it begins to turn from where it was left, slowly faster up to the set speed
+ * 2. nothing happened for the set time: it begins to turn from where it is, slowly faster up to the set speed
  * 3. it keeps turning until somebody does something
  */
 import type { ResolvedConfig } from "../core/schema/types.ts";
-import type { View } from "./camera.ts";
 
 export type SpinSettings = ResolvedConfig["motion"]["autoRotate"];
 
@@ -26,15 +25,13 @@ export function createSpin() {
     /** milliseconds to wait before it is worth asking again. 0 = it moves */
     waits: (now: number, { delaySec }: SpinSettings): number =>
       turning ? 0 : Math.max(0, touched + delaySec * 1000 - now),
-    /** asked when the waiting is over, then for every frame */
-    at(now: number, view: View, { speedDegPerSec, direction }: SpinSettings): View {
+    /** asked when the waiting is over, then for every frame: degrees since the last time, clockwise as seen from above */
+    step(now: number, { speedDegPerSec, direction }: SpinSettings): number {
       turning ??= { start: now, last: now };
       const seconds = (now - turning.last) / 1000;
       const share = Math.min(1, (now - turning.start) / 1000 / SPEED_UP_S);
-      const speed = speedDegPerSec * share * share * (3 - 2 * share);
       turning.last = now;
-      // seen from above the house goes round clockwise when the camera goes the other way
-      return { ...view, azimuthDeg: view.azimuthDeg + (direction === "cw" ? -1 : 1) * speed * seconds };
+      return (direction === "cw" ? 1 : -1) * speedDegPerSec * share * share * (3 - 2 * share) * seconds;
     },
   };
 }
