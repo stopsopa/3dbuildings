@@ -11,4 +11,13 @@ xx defaults:restore                 # all of them
 xx defaults:restore tour-05         # one
 ```
 
-Written by `dollhouse/scripts/examples.ts` (`pnpm run examples:update`), do not edit by hand.
+The other way around: a house you made better in the editor or the tuner becomes the default. Its whole directory is
+copied here, what was here before is in git:
+
+```sh
+xx defaults:save                    # all which are different
+xx defaults:save tour-05            # one
+```
+
+First versions come from `dollhouse/scripts/examples.ts`. `xx examples:update` adds only missing ones, with a key or `all`
+it writes them again and replaces what was saved by hand.

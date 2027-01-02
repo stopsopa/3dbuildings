@@ -4,7 +4,7 @@
   "name": "Semi-detached",
   "createdWith": "0.0.1",
   "savedWith": "0.0.1",
-  "updatedAt": "2027-01-01T00:00:00.000Z",
+  "updatedAt": "2027-01-02T01:34:35.576Z",
   "files": {
     "design": "design.json",
     "config": "config.json",
@@ -13,8 +13,8 @@
   "assets": {
     "preview": {
       "type": "image/png",
-      "size": 12580,
-      "hash": "b96944df43939ba0",
+      "size": 10707,
+      "hash": "3e80812f507ef71c",
       "file": "preview.png"
     }
   }

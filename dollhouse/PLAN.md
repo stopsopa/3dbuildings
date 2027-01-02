@@ -477,7 +477,7 @@ Needs from settings: `listProjects`, `createProject`, `updateProject`, `deletePr
 
 - Each comes with a tuned `config.json` (start view, slow spin, pleasant light) and a `preview.png`, so list, tuner and viewer look finished at once.
 - Examples grow with the build stages (in stage 0 they are plain boxes; each stage upgrades them to use what it adds) and double as fixtures for tests and as the subjects of the tour.
-- The snapshot of all default houses (examples and one house per tour page) is `dollhouse/defaults/`; `xx defaults:restore [key]` brings them back any time, own projects are never touched.
+- The snapshot of all default houses (examples and one house per tour page) is `dollhouse/defaults/`; `xx defaults:restore [key]` brings them back any time, `xx defaults:save [key]` takes them as they are now as the new defaults, own projects are never touched.
 - "Restore examples" on the Projects page re-creates missing or changed examples under their keys (popconfirm); the user's own projects are never touched.
 
 Checked by tests: node (`happy-dom`) — project component lists, creates, duplicates (copy is equal by `assertSameShape`, assets included, history empty), renames, and deletes only after both confirmations with the key typed; page bar keeps project across tool tabs and keeps tool across project switch; navigation waits for a pending save. Playwright — the full loop on real pages: list → copy example → editor → viewer → back → tuner → viewer → switch project in each tool → delete the copy.

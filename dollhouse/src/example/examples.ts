@@ -1,7 +1,9 @@
 /*
  * Default houses: examples and one house for each tour page. dollhouse/defaults is the snapshot, the app works on copies
- * in the projects directory. Only keys of defaults are ever touched.
+ * in the projects directory. Only keys of defaults are ever touched, in both directions.
  */
+import { cp, readdir, readFile, rename, rm } from "node:fs/promises";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { FsStorage } from "../server/fs-storage.ts";
@@ -41,6 +43,49 @@ export async function restoreDefaults(service: ProjectService, only?: string): P
       await service.deleteProject(key);
     }
     await service.duplicateProject(key, key, name, source);
+    touched.push(key);
+  }
+  return touched;
+}
+
+/** every file of a directory with its content. History is left out: it grows with each save and says nothing new */
+async function filesOf(directory: string): Promise<Map<string, string>> {
+  const entries = await readdir(directory, { recursive: true, withFileTypes: true });
+  const files = entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
+  const read = files
+    .map((file) => relative(directory, file))
+    .filter((file) => !file.startsWith(".dollhouse"))
+    .map(async (file) => [file, await readFile(join(directory, file), "base64")] as const);
+  return new Map(await Promise.all(read));
+}
+
+/**
+ * The other way around: default houses as they are in the projects directory now become the defaults. The whole directory
+ * is taken, with uploads and history, and what was only in the old default is gone. Own projects are never taken.
+ * Returns keys which were different. only: a single key. Throws when there is no such default, or no such project
+ */
+export async function saveDefaults(projectsDir: string, only?: string, defaultsDir = DEFAULTS_DIR): Promise<string[]> {
+  const keys = await new FsStorage(defaultsDir).listKeys();
+  const existing = new Set(await new FsStorage(projectsDir).listKeys());
+  if (only !== undefined && !keys.includes(only)) {
+    throw new Error(`there is no default house "${only}", known: ${keys.join(", ")}`);
+  }
+  if (only !== undefined && !existing.has(only)) {
+    throw new Error(`there is no "${only}" in ${projectsDir}`);
+  }
+  const touched: string[] = [];
+  for (const key of keys.filter((one) => existing.has(one) && (only === undefined || one === only))) {
+    const [from, to] = [join(projectsDir, key), join(defaultsDir, key)];
+    const [now, before] = await Promise.all([filesOf(from), filesOf(to)]);
+    if (now.size === before.size && [...now].every(([file, content]) => before.get(file) === content)) {
+      continue;
+    }
+    // the copy is complete before the old one goes away
+    const fresh = join(defaultsDir, `.new-${key}`);
+    await rm(fresh, { recursive: true, force: true });
+    await cp(from, fresh, { recursive: true });
+    await rm(to, { recursive: true });
+    await rename(fresh, to);
     touched.push(key);
   }
   return touched;

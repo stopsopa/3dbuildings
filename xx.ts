@@ -82,6 +82,7 @@ cat <<EEE
   first start     : asdf install && pnpm install
   example app     : xx dev   (port is in .env)
   fresh examples  : xx defaults:restore && xx dev   (example and tour houses as they came, own projects stay)
+  new defaults    : xx defaults:save   (example and tour houses as they are now become the defaults)
   before a commit : xx verify
 
 EEE
@@ -97,6 +98,24 @@ pnpm run dev
 `,
       description: `build, start the example app, build again on every save, print addresses`,
       confirm: false,
+    },
+    [`defaults:restore`]: {
+      command: `
+set -e
+cd "${ctx.configDir}"
+export NODE_OPTIONS=""
+pnpm run defaults:restore "\${@}"
+`,
+      description: `bring example and tour houses back to how they came, own projects stay. Argument: key of one, like tour-05`,
+    },
+    [`defaults:save`]: {
+      command: `
+set -e
+cd "${ctx.configDir}"
+export NODE_OPTIONS=""
+pnpm run defaults:save "\${@}"
+`,
+      description: `the other way around: example and tour houses as they are now become the defaults, whole directories. Argument: key of one, like tour-05`,
     },
     [`build`]: {
       command: `
@@ -270,23 +289,14 @@ pnpm run golden:update
       description: `approve scene reports and rendered pictures again`,
       confirm: true,
     },
-    [`defaults:restore`]: {
-      command: `
-set -e
-cd "${ctx.configDir}"
-export NODE_OPTIONS=""
-pnpm run defaults:restore "\${@}"
-`,
-      description: `bring example and tour houses back to how they came, own projects stay. Argument: key of one, like tour-05`,
-    },
     [`examples:update`]: {
       command: `
 set -e
 cd "${ctx.configDir}"
 export NODE_OPTIONS=""
-pnpm run examples:update
+pnpm run examples:update "\${@}"
 `,
-      description: `write the snapshot of default houses again from scripts/examples.ts`,
+      description: `write default houses from scripts/examples.ts: only missing ones. Argument: keys to write again, or all`,
       confirm: true,
     },
     [`style:check`]: {

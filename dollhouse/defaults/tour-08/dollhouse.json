@@ -4,7 +4,7 @@
   "name": "Tour: Roofs",
   "createdWith": "0.0.1",
   "savedWith": "0.0.1",
-  "updatedAt": "2027-01-01T00:00:00.000Z",
+  "updatedAt": "2027-01-02T01:34:35.753Z",
   "files": {
     "design": "design.json",
     "config": "config.json",
@@ -13,8 +13,8 @@
   "assets": {
     "preview": {
       "type": "image/png",
-      "size": 4623,
-      "hash": "de6078946872b621",
+      "size": 4660,
+      "hash": "7e32b6b9fee3cf9a",
       "file": "preview.png"
     }
   }

@@ -4,7 +4,7 @@
   "name": "Tour: Garden",
   "createdWith": "0.0.1",
   "savedWith": "0.0.1",
-  "updatedAt": "2027-01-01T00:00:00.000Z",
+  "updatedAt": "2027-01-02T01:34:35.768Z",
   "files": {
     "design": "design.json",
     "config": "config.json",
@@ -13,8 +13,8 @@
   "assets": {
     "preview": {
       "type": "image/png",
-      "size": 2987,
-      "hash": "c67e0d2fb33ed86f",
+      "size": 2931,
+      "hash": "d9317c5d5a795302",
       "file": "preview.png"
     }
   }

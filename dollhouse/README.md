@@ -9,6 +9,7 @@ pnpm install
 pnpm run dev        # example app, prints its addresses
 pnpm run verify     # types, format, tests, build
 pnpm run defaults:restore  # example and tour houses as they came
+pnpm run defaults:save     # the other way around: as they are now they become the defaults
 pnpm run e2e        # real browser, in Docker. Without Docker: pnpm run e2e --native
 ```
 

@@ -5,6 +5,7 @@
 import assert from "node:assert";
 import { execFileSync } from "node:child_process";
 import { existsSync, globSync, readFileSync } from "node:fs";
+import { cp, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -17,7 +18,7 @@ import type { AssetIndex } from "../src/client/client.ts";
 import { buildScene } from "../src/core/build.ts";
 import { modelsOf } from "../src/core/site/models.ts";
 import { emptyDesign } from "../src/core/schema/index.ts";
-import { restoreDefaults } from "../src/example/examples.ts";
+import { restoreDefaults, saveDefaults } from "../src/example/examples.ts";
 import { FsStorage } from "../src/server/fs-storage.ts";
 import { createProjectService } from "../src/server/project-service.ts";
 import { EDITOR_HELP } from "../src/editor/help.ts";
@@ -275,6 +276,39 @@ describe("example app pages", () => {
       await assert.rejects(restoreDefaults(service, "nothing"), /no default house/);
     } finally {
       await remove();
+    }
+  });
+
+  it("defaults are saved: whole directory of changed ones, own projects and the others stay out", async () => {
+    const [projects, defaults] = [await withTempDir(), await withTempDir()];
+    try {
+      const [mine, originals] = [projects, defaults].map(({ directory }) =>
+        createProjectService(new FsStorage(directory)),
+      );
+      assert.ok(mine && originals);
+      await restoreDefaults(originals, "tour-05");
+      await restoreDefaults(originals, "tour-06");
+      await cp(defaults.directory, projects.directory, { recursive: true });
+      await mine.createProject("mine", "Mine");
+      const take = (only?: string) => saveDefaults(projects.directory, only, defaults.directory);
+      assert.deepStrictEqual(await take(), []);
+      const design = JSON.stringify({ ...emptyDesign(), meta: { note: "by hand" } });
+      await mine.saveDesign("tour-05", design);
+      await writeFile(join(projects.directory, "tour-05/assets/extra.png"), "x");
+      await writeFile(join(defaults.directory, "tour-05/old.json"), "{}");
+      assert.deepStrictEqual(await take("tour-06"), []);
+      assert.deepStrictEqual(await take(), ["tour-05"]);
+      const listOf = async (directory: string) =>
+        (await readdir(join(directory, "tour-05"), { recursive: true })).sort();
+      assert.deepStrictEqual(await listOf(defaults.directory), await listOf(projects.directory));
+      assert.deepStrictEqual(
+        await originals.readDocument("tour-05", "design"),
+        await mine.readDocument("tour-05", "design"),
+      );
+      assert.deepStrictEqual(await originals.storage.listKeys(), ["tour-05", "tour-06"]);
+      await assert.rejects(take("mine"), /no default house/);
+    } finally {
+      await Promise.all([projects.remove(), defaults.remove()]);
     }
   });
 

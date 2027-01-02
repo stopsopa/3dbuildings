@@ -16,6 +16,7 @@
     "test:deep": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/test.ts deep",
     "golden:update": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/golden.ts",
     "examples:update": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/examples.ts",
+    "defaults:save": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/save-defaults.ts",
     "defaults:restore": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/restore-defaults.ts",
     "icons:index": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/icons-index.ts",
     "plugins:index": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/plugins-index.ts",

@@ -4,7 +4,7 @@
   "name": "Tour: Tuner: light and glass",
   "createdWith": "0.0.1",
   "savedWith": "0.0.1",
-  "updatedAt": "2027-01-01T00:00:00.000Z",
+  "updatedAt": "2027-01-02T02:02:28.666Z",
   "files": {
     "design": "design.json",
     "config": "config.json",
@@ -13,8 +13,8 @@
   "assets": {
     "preview": {
       "type": "image/png",
-      "size": 23493,
-      "hash": "040b9f2f31dd0031",
+      "size": 21589,
+      "hash": "cde5b6f2d7b528ab",
       "file": "preview.png"
     }
   }

@@ -4,7 +4,7 @@
   "name": "Tour: Saving and history",
   "createdWith": "0.0.1",
   "savedWith": "0.0.1",
-  "updatedAt": "2027-01-01T00:00:00.000Z",
+  "updatedAt": "2027-01-02T01:34:35.832Z",
   "files": {
     "design": "design.json",
     "config": "config.json",
@@ -13,8 +13,8 @@
   "assets": {
     "preview": {
       "type": "image/png",
-      "size": 18598,
-      "hash": "a1a728cb077e63ec",
+      "size": 16963,
+      "hash": "834ed21e15c5ac62",
       "file": "preview.png"
     }
   }

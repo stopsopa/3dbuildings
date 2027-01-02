@@ -2,9 +2,16 @@
  * Writes the default houses into dollhouse/defaults and the showcase into tests/fixtures, each as a real project directory made by
  * the same code which serves requests. Houses are defined here, every stage upgrades them to use what it adds.
  *
- *   pnpm run examples:update        rewrite all of them, review the diff like code
+ * Defaults may have been made better by hand since (xx defaults:save), so one which exists is left alone unless it is asked
+ * for.
+ *
+ *   pnpm run examples:update              only those which are missing, and the showcase
+ *   pnpm run examples:update tour-05      this one again: what was saved by hand is replaced
+ *   pnpm run examples:update all          all of them again. Review the diff like code
  */
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { buildScene } from "../src/core/build.ts";
@@ -1056,9 +1063,9 @@ function designOf({ floors, holes = [], stairs = [], railings = [], outside = (d
 }
 
 async function write(directory: string, houses: House[]): Promise<void> {
-  await rm(directory, { recursive: true, force: true });
   const service = createProjectService(new FsStorage(directory), () => WRITTEN_AT);
   for (const house of houses) {
+    await rm(join(directory, house.key), { recursive: true, force: true });
     const design = designOf(house);
     const config: Config = { schemaVersion: CONFIG_VERSION, view: house.view };
     await service.createProject(house.key, house.name);
@@ -1070,8 +1077,18 @@ async function write(directory: string, houses: House[]): Promise<void> {
 }
 
 const defaults = fileURLToPath(new URL("../defaults/", import.meta.url));
-const readme = await readFile(`${defaults}README.md`);
-await write(defaults, [...EXAMPLES, ...TOUR]);
-await writeFile(`${defaults}README.md`, readme);
+const all = [...EXAMPLES, ...TOUR];
+const asked = process.argv.slice(2);
+const unknown = asked.filter((key) => key !== "all" && !all.some((house) => house.key === key));
+if (unknown.length > 0) {
+  console.error(`scripts/examples.ts error: there is no default house >${unknown.join(", ")}<`);
+  process.exit(1);
+}
+const wanted = all.filter(
+  ({ key }) => asked.includes("all") || asked.includes(key) || !existsSync(`${defaults}${key}/design.json`),
+);
+await write(defaults, wanted);
 await write(fileURLToPath(new URL("../tests/fixtures/showcase/", import.meta.url)), [SHOWCASE]);
-console.log("examples written, run the golden update when their geometry changed");
+console.log(
+  `written: ${["showcase", ...wanted.map(({ key }) => key)].join(", ")}. Run the golden update when geometry changed`,
+);
