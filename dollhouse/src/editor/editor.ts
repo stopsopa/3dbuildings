@@ -53,6 +53,27 @@ import type { CodeEditor, CreateCodeEditor } from "./code-editor.ts";
 import { createAceCodeEditor } from "./code-editor.ts";
 import { EDITOR_HELP } from "./help.ts";
 import { levelIcon, roomIcon } from "./list-icons.ts";
+import { centreOf, DRAIN, lineOf, runAt, sizeAt } from "../core/drains.ts";
+import { DEFAULT_DRAIN } from "../core/schema/schemas.ts";
+import type { Led } from "./drain-parts.ts";
+import { DRAIN_HAND, drainParts } from "./drain-parts.ts";
+import type { Place, Target } from "./model/drain-commands.ts";
+import {
+  deleteDrain,
+  drainName,
+  drainsOf,
+  findDrain,
+  findPoint,
+  findRun,
+  insertPoint,
+  joinPoint,
+  leadPipe,
+  removePoint as removeDot,
+  removeRun,
+  runsAt,
+  straightened,
+  updatePoint,
+} from "./model/drain-commands.ts";
 import { arrowAt, BIRD_PATH, birdParts, pathPartOf } from "./bird-parts.ts";
 import type { BirdTimes, ChosenBird } from "./bird-form.ts";
 import { createInspector } from "./inspector.ts";
@@ -154,7 +175,7 @@ import { dragRoof } from "./model/roof-tools.ts";
 import type { Layer, Tool, ToolName } from "./model/tools.ts";
 import { createTool, TOOLS_OF } from "./model/tools.ts";
 import { createUndo } from "./model/undo.ts";
-import { hintsFor, TOOL_TITLES } from "./model/hints.ts";
+import { hintsFor, leadingHints, TOOL_TITLES } from "./model/hints.ts";
 import type { Snapped } from "./model/snap.ts";
 import { ALONE_KEY, createPlanView, FREE_KEY } from "./plan/plan-view.ts";
 import { openHistory } from "../ui/history.ts";
@@ -201,7 +222,7 @@ const PREVIEW: ConfigLayer = {
   // one which is behind a wall can still be taken
   icons: { occlusion: "dim" },
 };
-const LAYER_NAMES = { roof: "Roof", garden: "Garden", birds: "Birds" } as const;
+const LAYER_NAMES = { roof: "Roof", garden: "Garden", birds: "Birds", pipes: "Pipes" } as const;
 type View = "plan" | "house" | "split" | "raw";
 
 /** text -> design, or the reasons why it is not one */
@@ -573,6 +594,8 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
           const type = [...ground, ...fences, ...props].find(({ id }) => id === chosenId)?.type ?? "";
           return (findEditor(type)?.label ?? type).toLowerCase();
         }
+        case "drain":
+          return drainName(design, selection.drainId).toLowerCase();
         case "bird": {
           const bird = findBird(design, selection.birdId);
           return bird ? birdName(design, bird).toLowerCase() : null;
@@ -594,14 +617,23 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     let birdScale = 0.05;
     function followZoom(): void {
       const next = 2 ** (Math.round(Math.log2(viewer.metresPerPixel()) * 3) / 3);
-      if (layer === "birds" && next !== birdScale) {
+      if ((layer === "birds" || layer === "pipes") && next !== birdScale) {
         birdScale = next;
         scheduleDraw();
       }
     }
     function drawHouse(design: Design): void {
       const draft = layer === "garden" || toolName === "furniture" ? tool.draft() : null;
-      const input = [scene, levelId, selection, wholeHouse, layer, JSON.stringify(draft), birdScale];
+      const input = [
+        scene,
+        levelId,
+        selection,
+        wholeHouse,
+        layer,
+        JSON.stringify(draft),
+        birdScale,
+        led && JSON.stringify(led),
+      ];
       if (input.every((value, index) => value === drawnHouse[index])) {
         return;
       }
@@ -617,7 +649,12 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
               ...{ ...house, icons: [], cameras: [] },
               parts: [...house.parts, ...birdParts(design, surfaceFor(design, scene), selection, birdScale)],
             }
-          : house;
+          : layer === "pipes"
+            ? {
+                ...{ ...house, icons: [], cameras: [] },
+                parts: [...house.parts, ...drainParts(design, selection, led, birdScale)],
+              }
+            : house;
       const [chosen_, whole] = [selection, wholeHouse];
       const markOnly = layer !== "floor";
       // called again when a model arrives
@@ -671,6 +708,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         ["roof", roofLayer],
         ["garden", gardenLayer],
         ["birds", birdsLayer],
+        ["pipes", pipesLayer],
       ] as const) {
         list.replaceChildren(
           listItem(`layer:${name}`, LAYER_NAMES[name], layer === name, () => show(name), `layer-${name}`),
@@ -702,7 +740,12 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       const patchId = !drawing && selection?.kind === "ground" ? selection.groundId : null;
       const patch = design.site.ground.find(({ id }) => id === patchId);
       const material = patch?.type ?? groundType ?? usualGround(design);
-      const flock = layer === "birds" ? [(design.birds ?? []).map(({ id, name }) => [id, name]), selection] : [];
+      const flock =
+        layer === "pipes"
+          ? [drainsOf(design).map(({ id }) => id), selection, led !== null]
+          : layer === "birds"
+            ? [(design.birds ?? []).map(({ id, name }) => [id, name]), selection]
+            : [];
       const next = JSON.stringify([layer, toolName, propType, furnitureType, drawing, patchId, material, flock]);
       if (next === shownCatalogue) {
         return;
@@ -710,6 +753,29 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       shownCatalogue = next;
       swatches.forget();
       birdAdd.hidden = layer !== "birds";
+      drainAdd.hidden = layer !== "pipes";
+      if (layer === "pipes") {
+        const chosen = selection?.kind === "drain" ? selection.drainId : null;
+        const button = drainAdd.querySelector("button");
+        button?.classList.toggle("secondary", led === null);
+        button?.setAttribute("aria-pressed", String(led !== null));
+        catalogueTitle.textContent = "Pipes";
+        catalogue.replaceChildren(
+          ...drainsOf(design).map(({ id }) =>
+            listItem(
+              `drain:${id}`,
+              drainName(design, id),
+              id === chosen,
+              () => {
+                led = null;
+                select({ kind: "drain", roomId: null, drainId: id });
+              },
+              "drain",
+            ),
+          ),
+        );
+        return;
+      }
       if (layer === "birds") {
         const chosen = selection?.kind === "bird" ? selection.birdId : null;
         catalogueTitle.textContent = "Birds";
@@ -847,6 +913,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
             viewer.setView({ ...viewer.getView(), distance: 1.5 });
           }
         }
+        led = null;
         // each of the plans has its own tools
         use("select");
         showTools();
@@ -859,6 +926,17 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       if (next?.kind !== "bird") {
         stopBird();
       }
+      scheduleDraw();
+    }
+
+    // ---- pipes: led over the house with clicks
+
+    let led: Led | null = null;
+    /** thickness of the last one, for the next one */
+    let drainSize: number = DEFAULT_DRAIN.size;
+    function lead(from: Led["from"]): void {
+      led = { from, to: null, size: drainSize };
+      handOnHouse = true;
       scheduleDraw();
     }
 
@@ -970,14 +1048,16 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     function showProgress(): void {
       // keeps its place: a toolbar which wraps differently would move the plan under the hand
       buttons.finish.classList.toggle("dh-absent", tool.draft()?.kind !== "room");
-      const hints = hintsFor(toolName, tool.progress(), selection, layer, isLoose());
+      const hints = led
+        ? leadingHints(led.from !== null)
+        : hintsFor(toolName, tool.progress(), selection, layer, isLoose());
       const next = JSON.stringify([toolName, hints]);
       if (next === shownHints) {
         return;
       }
       shownHints = next;
       steps.replaceChildren(
-        h("strong", {}, TOOL_TITLES[toolName]),
+        h("strong", {}, led ? "Lead a pipe" : TOOL_TITLES[toolName]),
         ...hints.map(({ button: id, press, text, main }) => {
           const keys = id ? keybindingOf(id) : undefined;
           const key = keys ? formatShortcutValue(keys, detectPlatform()) : (press ?? "");
@@ -1040,6 +1120,13 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
           } else if (selection?.kind === "icon") {
             const { iconId } = selection;
             apply(moveIconBy(undo.current(), scene, iconId, by, 0), `nudge-${iconId}`);
+          } else if (selection?.kind === "drain") {
+            const { drainId, pointId } = selection;
+            const point = findPoint(findDrain(undo.current(), drainId), pointId);
+            if (point) {
+              const moved = { x: point.x + by.x, z: point.z + by.z };
+              apply(updatePoint(undo.current(), drainId, point.id, moved), `nudge-${point.id}`);
+            }
           } else if (selection?.kind === "bird") {
             const { birdId, actionId, stopId } = selection;
             const stop = pathOf(findAction(findBird(undo.current(), birdId), actionId)).find(({ id }) => id === stopId);
@@ -1237,10 +1324,192 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         return found ? (found.up ? "ns-resize" : found.stopId ? "move" : "pointer") : null;
       },
     };
+    let heldDot: { drainId: string; pointId: string; design: Design; onto: Target | null; merge: string } | null = null;
+    let pressedPipe: { id: string; time: number } | null = null;
+    const isDrain = ({ kind }: { kind: string }) => kind === DRAIN || kind === DRAIN_HAND;
+    /** a surface for a pipe: what is under the pointer without the pipes */
+    const surfaceAt = (spot: Spot, without: ReadonlySet<string> = new Set()): Place | null => {
+      const hit = spot.behind((part) => isDrain(part) || without.has(part.entityId));
+      if (!hit) {
+        return null;
+      }
+      const [x, y, z] = hit.at;
+      // seen from behind: it still goes on the side one looks at
+      const faces = hit.normal.reduce((sum, value, axis) => sum + value * (spot.towards[axis] as number), 0) < 0;
+      const out = hit.normal.map((value) => (faces ? value : -value)) as Place["out"];
+      return { x, y, z, out };
+    };
+    /** dot of any pipe which is nearest to the pointer, or the pipe under it. but: not this one */
+    const pipeUnder = (spot: Spot, but?: string): Exclude<Target, { kind: "place" }> | null => {
+      const CATCH = 12;
+      const design = undo.current();
+      const chosen = selection?.kind === "drain" ? selection.drainId : null;
+      const [near] = drainsOf(design)
+        .filter(({ id }) => led !== null || but !== undefined || id === chosen)
+        .flatMap((drain) =>
+          drain.points
+            .filter(({ id }) => id !== but)
+            .map(({ id, ...point }) => ({
+              ...{ drainId: drain.id, pointId: id },
+              off: spot.near(centreOf(drain, { id, ...point })),
+            })),
+        )
+        .sort((a, b) => a.off - b.off);
+      const isFirst = spot.hit && isDrain(spot.hit.part);
+      if (near && near.off <= CATCH && (isFirst || near.off <= CATCH / 2)) {
+        return { kind: "point", drainId: near.drainId, pointId: near.pointId };
+      }
+      const pipe = spot.hit?.part.kind === DRAIN ? spot.hit : spot.behind(({ kind }) => kind === DRAIN_HAND);
+      return pipe?.part.kind === DRAIN ? { kind: "run", drainId: pipe.part.entityId, at: pipe.at } : null;
+    };
+    /** pulled level and upright with its neighbours */
+    const clicked = (place: Place, beside: Parameters<typeof straightened>[1]): Place =>
+      free ? place : straightened(place, beside, Math.min(0.25, birdScale * 10));
+    const startOf = (from: Led["from"]) => {
+      if (!from) {
+        return [];
+      }
+      if ("place" in from) {
+        return [from.place];
+      }
+      const point = findPoint(findDrain(undo.current(), from.drainId), from.pointId);
+      return point ? [point] : [];
+    };
+    const drainHand: HouseTool = {
+      down(spot) {
+        handOnHouse = true;
+        if (led) {
+          // a click leads it on, a drag turns the house
+          return false;
+        }
+        const found = pipeUnder(spot);
+        if (!found) {
+          return false;
+        }
+        const design = undo.current();
+        const { drainId } = found;
+        if (found.kind === "point") {
+          select({ kind: "drain", roomId: null, drainId, pointId: found.pointId });
+          carries += 1;
+          heldDot = { drainId, pointId: found.pointId, design, onto: null, merge: `drag-house-${carries}` };
+          return true;
+        }
+        const drain = findDrain(design, drainId);
+        const run = drain && runAt(drain, found.at)?.run;
+        if (run) {
+          const again = pressedPipe?.id === run.id && environment.now() - pressedPipe.time < 500;
+          pressedPipe = { id: run.id, time: environment.now() };
+          const added = again ? insertPoint(design, ids, drainId, found.at) : null;
+          if (added) {
+            pressedPipe = null;
+            apply(added.design);
+            select({ kind: "drain", roomId: null, drainId, pointId: added.pointId });
+          } else {
+            select({ kind: "drain", roomId: null, drainId, runId: run.id });
+          }
+        }
+        return true;
+      },
+      move(spot) {
+        if (!heldDot) {
+          return;
+        }
+        const { drainId, pointId, design, merge } = heldDot;
+        const drain = findDrain(design, drainId);
+        const point = findPoint(drain, pointId);
+        const place = surfaceAt(spot);
+        if (!drain || !point || !place) {
+          return;
+        }
+        const onto = free ? null : pipeUnder(spot, pointId);
+        // its own runs follow the hand: only other dots and pipes can be joined
+        heldDot.onto = onto && (onto.kind === "point" || onto.drainId !== drainId) ? onto : null;
+        const beside = runsAt(drain, pointId).flatMap(({ from, to }) => {
+          const other = findPoint(drain, from === pointId ? to : from);
+          return other ? [other] : [];
+        });
+        apply(updatePoint(design, drainId, pointId, clicked(place, beside)), merge);
+      },
+      up() {
+        const held = heldDot;
+        heldDot = null;
+        if (held?.onto && held.onto.kind !== "place") {
+          const joined = joinPoint(undo.current(), ids, held.drainId, held.pointId, held.onto);
+          if (joined) {
+            apply(joined.design, held.merge);
+            select({ kind: "drain", roomId: null, drainId: joined.drainId, pointId: joined.pointId });
+          }
+        }
+      },
+      click(spot) {
+        if (!led) {
+          return true;
+        }
+        const design = undo.current();
+        const { from } = led;
+        const onto = pipeUnder(spot);
+        const place = surfaceAt(spot);
+        if (!from) {
+          if (onto) {
+            const added = onto.kind === "run" ? insertPoint(design, ids, onto.drainId, onto.at) : onto;
+            if (added) {
+              if ("design" in added) {
+                apply(added.design);
+              }
+              select({ kind: "drain", roomId: null, drainId: onto.drainId, pointId: added.pointId });
+              lead({ drainId: onto.drainId, pointId: added.pointId });
+            }
+          } else if (place) {
+            select(null);
+            lead({ place });
+          }
+          return true;
+        }
+        if (onto?.kind === "point" && "pointId" in from && onto.pointId === from.pointId) {
+          led = null;
+          scheduleDraw();
+          return true;
+        }
+        const end: Target | null =
+          onto ??
+          (place && {
+            kind: "place",
+            place: clicked(place, startOf(from)),
+            // on the ground it ends, until it is led on
+            hole: place.out[1] > 0.7 && place.y < 0.5,
+          });
+        const start: Target =
+          "place" in from ? { kind: "place", place: from.place, hole: true } : { kind: "point", ...from };
+        const added = end && leadPipe(design, ids, start, end, { size: led.size, color: DEFAULT_DRAIN.color });
+        if (added) {
+          apply(added.design);
+          select({ kind: "drain", roomId: null, drainId: added.drainId, pointId: added.pointId });
+          if (onto) {
+            led = null;
+          } else {
+            lead({ drainId: added.drainId, pointId: added.pointId });
+          }
+        }
+        return true;
+      },
+      hover(spot) {
+        if (!led) {
+          const found = pipeUnder(spot);
+          return found ? (found.kind === "point" ? "move" : "pointer") : null;
+        }
+        const onto = pipeUnder(spot);
+        const place = onto ? null : surfaceAt(spot);
+        led = { ...led, to: place && clicked(place, startOf(led.from)) };
+        scheduleDraw();
+        return onto ? "pointer" : place ? "crosshair" : "not-allowed";
+      },
+    };
     const byLayer =
       <K extends keyof HouseTool>(name: K) =>
       (spot: Spot): ReturnType<HouseTool[K]> =>
-        (layer === "birds" ? birdHand : onHouse)[name](spot) as ReturnType<HouseTool[K]>;
+        (layer === "birds" ? birdHand : layer === "pipes" ? drainHand : onHouse)[name](spot) as ReturnType<
+          HouseTool[K]
+        >;
     const onHouse: HouseTool = {
       down(spot) {
         handOnHouse = true;
@@ -1437,7 +1706,9 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         "Cancel",
         () =>
           handle(() => {
-            if (!tool.cancel() && toolName !== "select") {
+            if (led) {
+              led = null;
+            } else if (!tool.cancel() && toolName !== "select") {
               use("select");
             }
           }),
@@ -1511,6 +1782,17 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
             ui.confirm(source, `Delete the icon "${nameOfSelected(undo.current())}"?`, "Delete", () =>
               apply(deleteIcon(undo.current(), chosen.iconId)),
             );
+          } else if (chosen?.kind === "drain") {
+            const { drainId, pointId, runId } = chosen;
+            if (pointId !== undefined) {
+              apply(removeDot(undo.current(), ids, drainId, pointId));
+            } else if (runId !== undefined) {
+              apply(removeRun(undo.current(), ids, drainId, runId));
+            } else {
+              ui.confirm(source, `Delete ${drainName(undo.current(), drainId).toLowerCase()}?`, "Delete", () =>
+                apply(deleteDrain(undo.current(), drainId)),
+              );
+            }
           } else if (chosen?.kind === "bird") {
             const { birdId, actionId, stopId } = chosen;
             const design = undo.current();
@@ -1680,6 +1962,22 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     const roofLayer = list("roof-layer", "Roof");
     const gardenLayer = list("garden-layer", "Garden");
     const birdsLayer = list("birds-layer", "Birds");
+    const pipesLayer = list("pipes-layer", "Pipes");
+    const drainAdd = h(
+      "div",
+      { class: "dh-levels gcp-small" },
+      button("drain-add", "Lead a pipe", () => {
+        if (led) {
+          led = null;
+          scheduleDraw();
+        } else {
+          if (view === "plan" || view === "raw") {
+            setView("split");
+          }
+          lead(null);
+        }
+      }),
+    );
     const birdAdd = h(
       "div",
       { class: "dh-levels gcp-small" },
@@ -1875,6 +2173,34 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
           select({ kind: "bird", roomId: null, birdId, actionId });
         }
       },
+      leadOn() {
+        if (selection?.kind === "drain" && selection.pointId !== undefined) {
+          const { drainId, pointId } = selection;
+          const drain = findDrain(undo.current(), drainId);
+          drainSize = drain ? sizeAt(drain, pointId) : drainSize;
+          lead({ drainId, pointId });
+        }
+      },
+      bendRun() {
+        if (selection?.kind === "drain") {
+          const { drainId, runId } = selection;
+          const drain = findDrain(undo.current(), drainId);
+          const run = findRun(drain, runId);
+          const line = drain && run ? lineOf(drain, run) : [];
+          const [a, b] = [line[0], line[1]];
+          const middle = a && b ? (a.map((value, axis) => (value + (b[axis] as number)) / 2) as Vec3) : null;
+          const added = middle && insertPoint(undo.current(), ids, drainId, middle);
+          if (added) {
+            apply(added.design);
+            select({ kind: "drain", roomId: null, drainId, pointId: added.pointId });
+          }
+        }
+      },
+      removeRun() {
+        if (selection?.kind === "drain" && selection.runId !== undefined) {
+          apply(removeRun(undo.current(), ids, selection.drainId, selection.runId));
+        }
+      },
       playBird,
       birdState: () => ({ times: birdTimes, playing: birdPlays, now: birdNow }),
       eventsGuide: hasEndpoint(settings, "readEventsGuide") ? client.eventsGuideUrl(key) : null,
@@ -1920,12 +2246,14 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         levels,
         gardenLayer,
         birdsLayer,
+        pipesLayer,
         h("div", { class: "dh-levels gcp-small" }, levelAdd, levelRemove),
         roomsTitle,
         rooms,
         catalogueTitle,
         groundDraw.element,
         birdAdd,
+        drainAdd,
         catalogue,
       ),
       plan_,

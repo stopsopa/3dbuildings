@@ -60,7 +60,7 @@ describe("cameras of icons", () => {
     return { ...box, icons: [{ ...icon, anchor: { ...icon.anchor, ...at } }] };
   };
 
-  it("walls end the beam from both sides, so do floors, roofs and the ground", () => {
+  it("walls end the beam from both sides, so do the floor under it, roofs and the ground", () => {
     const xs = room.footprint.map(({ x }) => x);
     const west = Math.min(...xs);
     const half = family.walls.exteriorThickness / 2;
@@ -72,12 +72,18 @@ describe("cameras of icons", () => {
     assert.ok(Math.abs(Math.max(...outside.corners.map(([x]) => x)) - west + half) < 0.03, "from outside");
     // away from the house nothing ends it
     assert.ok(Math.min(...beamOf(inBox([-1, 0, 0], { x: -aside })).fars) > 19.9);
-    for (const way of [
-      [0, -1, 0],
-      [0, 1, 0],
-    ] as Vec3[]) {
-      assert.ok(Math.max(...beamOf(inBox(way)).fars) < 2.5, `${way.join()}`);
-    }
+    assert.ok(Math.max(...beamOf(inBox([0, -1, 0])).fars) < 2.5, "down");
+    // the floor above is not seen in an opened house: up it goes through it, as far as the roof
+    const up = beamOf(inBox([0, 1, 0])).fars;
+    assert.ok(Math.min(...up) > 2.5 && Math.max(...up) < 12, "up");
+  });
+
+  it("on top of an opened wall, inside of the floor above, it still reaches the walls of its room", () => {
+    const { corners, fars } = beamOf(inBox([0, -0.3, -1], { y: 2.7 }, { angleDeg: 40 }));
+    assert.ok(Math.min(...fars) > 0.8, String(Math.min(...fars)));
+    const wall = Math.min(...room.footprint.map(({ z }) => z));
+    const onWall = corners.filter(([, , z]) => Math.abs(z - wall - 0.15) < 0.12);
+    assert.ok(onWall.length > corners.length * 0.5, `${onWall.length} of ${corners.length}`);
   });
 
   it("is as visible as it was said, less with the distance. Its dot stays at its full length behind a wall", () => {

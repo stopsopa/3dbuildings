@@ -1,4 +1,4 @@
-<!-- dollhouse events guide 1, design-revision: 81b0abb2b30ee656 -->
+<!-- dollhouse events guide 1, design-revision: bc87afcebd4d942a -->
 <!-- GENERATED from design.json on every save, do not edit -->
 
 # Events of this house
@@ -15,7 +15,7 @@ page: open a dialog, go to another address, show a price. The viewer does nothin
 | `contact.open` | Arrange a visit | `icon-1` | Hall |
 | `garden.open` | Garden for children | `icon-3` | swing in the garden |
 | `kitchen.open` | Kitchen | `icon-5` | kitchen run in Kitchen |
-| `living.open` | Living room, 30 m² | `icon-4` | sofa in Living room |
+| `living.open` | Living room, 30 m² | `icon-4` | Living room |
 | `parking.open` | Two parking places | `icon-2` | car in the garden |
 
 ## What arrives

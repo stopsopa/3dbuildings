@@ -992,6 +992,20 @@ describe("editor", () => {
       assert.strictEqual(el.querySelectorAll('[data-testid^="bird:"]').length, 0);
     });
 
+    it("pipes: a plan of their own, shown, changed and deleted", async () => {
+      const { el, fake, press } = await empty();
+      press("layer:pipes");
+      fake.frame();
+      const lead = byTestId("drain-add", el) as HTMLElement;
+      assert.strictEqual(lead.getAttribute("aria-pressed"), "false");
+      press("drain-add");
+      fake.frame();
+      assert.strictEqual(lead.getAttribute("aria-pressed"), "true");
+      press("tool-cancel");
+      fake.frame();
+      assert.strictEqual(lead.getAttribute("aria-pressed"), "false");
+    });
+
     it("values of the inspector: typed, refused when out of range, emptied back to default", async () => {
       const { el, fake, backend, drag, press } = await empty();
       press("tool-rectangle");

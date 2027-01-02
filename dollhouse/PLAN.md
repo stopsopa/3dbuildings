@@ -974,6 +974,10 @@ Initial builtin set: openings without leaf (passage), doors (panel, glazed, fren
 
 **As built (after stage 12, more for the garden):** basketball hoop (`PropRuntime.mounts`: close to a wall it turns its back to it and its pole is in the wall), cherry blossom tree and weeping birch (own colours; what falls off them has the colour of the tree), bin in blue, brown and grey (`plays: "tips"`, `lid`, `contents`): a click on the lid opens it, a click on its side pushes it over on its front and everything in it comes to lie in front of it, never behind a wall. Pushed again it stands and everything goes back. The lists in the editor are sorted by what things are (`editor/model/list-order.ts`), without headings.
 
+**Waste pipes (after stage 12, format 7, optional field):** `drains[]: {id, color, points[], runs[]}`. A point is a place on a surface `{x, y, z, out, away, hole}` (`out` = direction away from it, `away` = further than touching, `hole` = it comes out of the wall or goes into the ground there), a run `{from, to, size}` is straight between two points. One entry is always one connected net: joining makes one of two, taking a piece away may make two of one. `core/drains.ts` builds bends, joints, collars, clamps, leads a run around the corner between two walls, and cuts it by floors so that it goes away with them. In the editor: the plan Pipes, led with clicks in the picture of the house. They are places in space: when a wall is moved they stay where they were.
+
+**Beams of cameras:** ceilings and floors above the floor of the camera do not end a beam, only walls, doors, roofs, its own floor and the ground.
+
 ### Catalogue production (full set, in the right order)
 
 The planned set is data, not prose: **`dollhouse/catalogue.plan.json`** lists every planned element and theme (kind, id, name, reference or not, notes) — the single list `xx catalogue` reports against, the only ids `new-plugin` / `new-theme` accept, and the source the tables in this plan follow.

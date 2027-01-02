@@ -5,7 +5,7 @@
  */
 import { ANGLE_GRID, snap } from "../tolerances.ts";
 import { configSchema } from "./schemas.ts";
-import type { AnnexRoof, Bird, BirdAction, BirdStop, Config, Design, Point, WallSettings } from "./types.ts";
+import type { AnnexRoof, Bird, BirdAction, BirdStop, Config, Design, Drain, Point, WallSettings } from "./types.ts";
 
 /** locale independent, unlike localeCompare */
 export function byId(a: { id: string }, b: { id: string }): number {
@@ -305,8 +305,20 @@ export function canonicalizeDesign(design: Design): Design {
     ...(design.birds === undefined || design.birds.length === 0
       ? {}
       : { birds: [...design.birds].sort(byId).map(canonicalBird) }),
+    ...(design.drains === undefined || design.drains.length === 0
+      ? {}
+      : { drains: [...design.drains].sort(byId).map(canonicalDrain) }),
   };
 }
+
+const canonicalDrain = ({ id, color, points, runs }: Drain): Drain => ({
+  ...{ id, color: color.toLowerCase() },
+  points: [...points].sort(byId).map(({ id: own, x, y, z, out, away, hole }) => ({
+    ...{ id: own, x: snap(x), y: snap(y), z: snap(z) },
+    ...{ out: [snap(out[0]), snap(out[1]), snap(out[2])], away: snap(away), hole },
+  })),
+  runs: [...runs].sort(byId).map(({ id: own, from, to, size }) => ({ id: own, from, to, size: snap(size) })),
+});
 
 /** what it does stays in its order, that is what counts */
 function canonicalBird(bird: Bird): Bird {

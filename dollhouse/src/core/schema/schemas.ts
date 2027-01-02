@@ -56,6 +56,7 @@ const eventName = v.pipe(
 const direction = v.pipe(finite, v.minValue(-1), v.maxValue(1));
 const params = v.optional(v.record(v.string(), v.union([finite, v.string(), v.boolean()])), {});
 const pluginVersion = v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 1);
+export const DEFAULT_DRAIN = { size: 0.11, color: "#8d9296" } as const;
 export const DEFAULT_BIRD = {
   coat: "grey",
   size: 2,
@@ -117,6 +118,35 @@ const roofEntries = {
 };
 /** seconds somebody waits for something */
 const pause = v.pipe(finite, v.minValue(0), v.maxValue(600));
+/** of a waste pipe: a place on a surface. out: direction away from it. away: metres between them, more than usual */
+const partOfOne = v.pipe(finite, v.minValue(-1), v.maxValue(1));
+const drainPoint = v.strictObject({
+  id,
+  x: coordinate,
+  y: v.pipe(finite, v.minValue(-5), v.maxValue(100)),
+  z: coordinate,
+  out: v.strictTuple([partOfOne, partOfOne, partOfOne]),
+  away: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(5)), 0),
+  /** it comes out of the wall, or goes into the ground, here */
+  hole: v.optional(v.boolean(), false),
+});
+/** net of dots and straight runs between them. Where more than two runs meet pipes are joined */
+const drain = v.strictObject({
+  id,
+  color: v.optional(hex, DEFAULT_DRAIN.color),
+  points: v.pipe(v.array(drainPoint), v.minLength(2), v.maxLength(200)),
+  runs: v.pipe(
+    v.array(
+      v.strictObject({
+        ...{ id, from: id, to: id },
+        /** from side to side, metres */
+        size: v.optional(v.pipe(finite, v.minValue(0.03), v.maxValue(0.4)), DEFAULT_DRAIN.size),
+      }),
+    ),
+    v.minLength(1),
+    v.maxLength(300),
+  ),
+});
 /** of a path of a bird. y: metres above the ground, missing = on what is there: roof, lawn, car */
 const stop = v.strictObject({
   id,
@@ -471,6 +501,7 @@ export const designSchema = v.strictObject({
   events: v.array(eventName),
   /** missing = none */
   birds: v.optional(v.array(bird)),
+  drains: v.optional(v.array(drain)),
 });
 
 const elevation = v.pipe(finite, v.minValue(0), v.maxValue(90));

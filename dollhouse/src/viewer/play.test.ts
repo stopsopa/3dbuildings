@@ -355,6 +355,61 @@ describe("bin", () => {
     });
   }
 
+  const fence = (z: number): Yard["obstacles"][number] => ({
+    ring: [
+      { x: -5, z: z - 0.05 },
+      { x: -5, z: z + 0.05 },
+      { x: 5, z: z + 0.05 },
+      { x: 5, z: z - 0.05 },
+    ],
+    top: 0.9,
+  });
+
+  it("a fence right in front of it: it hits it, comes back and falls to the other side with all that is in it", () => {
+    const { play, run, placed, things } = binOf("grey", { ...FLAT, obstacles: [fence(-0.6)] });
+    play.poke(found("falls"), AWAY);
+    let [nearest, farthest] = [0, 0];
+    for (let time = 0; time < 6000; time += 32) {
+      run(32);
+      const { middle } = placed("toy");
+      [nearest, farthest] = [Math.min(nearest, middle[2]), Math.max(farthest, middle[2])];
+    }
+    assert.ok(nearest < placed("toy").middle[2] - 0.3 && farthest > 0.4);
+    assert.ok(placed("toy").high < 0.85 && Math.abs(placed("toy").low) < 0.02, "it lies");
+    for (const label of things) {
+      const { middle, low } = placed(label);
+      assert.ok(middle[2] > 1.4 && low > -0.03, `${label} ${middle.join()}`);
+    }
+    play.poke(found("falls"), AWAY);
+    run(8000);
+    assert.ok(placed("toy").high > 0.9 && !play.moving());
+  });
+
+  it("between two fences it falls on its side, closed in on all sides it only rocks", () => {
+    const both = [fence(-0.6), fence(0.6)];
+    const aside = binOf("blue", { ...FLAT, obstacles: both });
+    aside.play.poke(found("falls"), AWAY);
+    aside.run(6000);
+    assert.ok(Math.abs(aside.placed("toy").middle[0]) > 0.4 && aside.placed("toy").high < 0.75);
+    const posts = [-0.5, 0.5].map((x) => ({
+      ring: [
+        { x: x - 0.05, z: -0.5 },
+        { x: x - 0.05, z: 0.5 },
+        { x: x + 0.05, z: 0.5 },
+        { x: x + 0.05, z: -0.5 },
+      ],
+      top: 1,
+    }));
+    const closed = binOf("blue", { ...FLAT, obstacles: [...both, ...posts] });
+    const before = closed.placed("toy").middle;
+    closed.play.poke(found("falls"), AWAY);
+    closed.run(100);
+    assert.ok(closed.play.moving());
+    closed.run(4000);
+    assert.ok(!closed.play.moving());
+    assert.ok(Math.hypot(...closed.placed("toy").middle.map((v, axis) => v - (before[axis] as number))) < 1e-6);
+  });
+
   it("nothing goes through a wall in front of it", () => {
     const wall = [
       { x: -5, z: -1.9 },

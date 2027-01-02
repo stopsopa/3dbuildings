@@ -63,6 +63,8 @@ import type { ElementEditor } from "../plugin-api/editor.ts";
 import { EDITORS } from "../plugins/editors.generated.ts";
 import type { BirdActions } from "./bird-form.ts";
 import { birdForm, shapeOfBird } from "./bird-form.ts";
+import type { DrainActions } from "./drain-form.ts";
+import { drainForm, shapeOfDrain } from "./drain-form.ts";
 
 type Inspected = {
   design: Design;
@@ -111,7 +113,8 @@ export function createInspector(
     iconOwner: (name: string) => string | null;
     /** new one, for all projects. null = it did not work, the user was told */
     addIcon: (fileName: string, file: Blob) => Promise<string | null>;
-  } & BirdActions,
+  } & BirdActions &
+    DrainActions,
 ) {
   const element = h("div", { class: "dh-inspector", "data-testid": "inspector" });
   let shown = "";
@@ -325,6 +328,17 @@ export function createInspector(
         "Draw the lawn first, then paths and drives on it. Trees, cars, a bicycle and more are in the list on the left. Everything can be drawn and placed on the plan or right in the picture of the house.",
       ),
       north(),
+    ];
+  }
+
+  function pipes(): HTMLElement[] {
+    return [
+      h("h2", {}, "Pipes"),
+      h(
+        "p",
+        {},
+        "Waste pipes on the walls. Press Lead a pipe on the left, then click on a wall in the picture of the house: there it comes out. Every next click leads it on, around corners too. A click on another pipe joins them. To split one, pick a dot and press Lead on from here.",
+      ),
     ];
   }
 
@@ -1170,6 +1184,8 @@ export function createInspector(
         ];
       case "icon":
         return iconFields(selection.iconId);
+      case "drain":
+        return drainForm(ui, selection, actions, numberField, (fillIn) => fillers.push(fillIn));
       case "bird":
         return birdForm(ui, selection, actions, numberField, (fillIn) => fillers.push(fillIn));
       case "furniture":
@@ -1382,10 +1398,12 @@ export function createInspector(
             ? inspected.design.site.fences.find(({ id }) => id === selection.fenceId)?.type
             : selection?.kind === "bird"
               ? shapeOfBird(inspected.design, selection)
-              : undefined;
+              : selection?.kind === "drain"
+                ? shapeOfDrain(inspected.design, selection)
+                : undefined;
       const next = selection
         ? JSON.stringify([shape, kind])
-        : inspected.layer === "garden" || inspected.layer === "birds"
+        : inspected.layer === "garden" || inspected.layer === "birds" || inspected.layer === "pipes"
           ? inspected.layer
           : `floor-${inspected.levelId}`;
       if (next !== shown) {
@@ -1399,7 +1417,9 @@ export function createInspector(
               ? garden()
               : inspected.layer === "birds"
                 ? birds()
-                : [...floor(inspected.levelId), ...house()]),
+                : inspected.layer === "pipes"
+                  ? pipes()
+                  : [...floor(inspected.levelId), ...house()]),
         );
       }
       fillers.forEach((fillIn) => fillIn(inspected));

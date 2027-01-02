@@ -39,7 +39,8 @@ export type Part = {
   indices: number[];
   /**
    * A visitor of the viewer can play with it. rolls: a ball, at = its middle. falls: stands on two wheels and can be
-   * pushed over sideways, axis = its front, blocked = a wall is on that side (1 = right). bends: a tree,
+   * pushed over sideways, axis = its front, blocked = a wall is on that side (1 = right).
+   * tips: a bin, falls to any of its four sides, axis = its left. bends: a tree,
    * needles: they come off it, not leaves.
    * lid: of a bin (of = label of the part which falls), opened with a click. spills: it lies in a bin, and on the ground
    * when the bin was pushed over. at, turn: as it is in the bin. to, lies: as it ends on the ground
@@ -47,7 +48,7 @@ export type Part = {
    */
   play?:
     | { kind: "rolls"; at: Vec3; radius: number }
-    | { kind: "falls"; at: Vec3; axis: Vec3; blocked?: 1 | -1; pivot?: number }
+    | { kind: "falls"; at: Vec3; axis: Vec3; blocked?: 1 | -1; tips?: true }
     | { kind: "lid"; of: string; at: Vec3; axis: Vec3; degrees: number }
     | { kind: "spills"; of: string; order: number; at: Vec3; turn: Turn; to: Vec3; lies: Turn; rolls?: true }
     | { kind: "bends"; at: Vec3; height: number; needles?: true }

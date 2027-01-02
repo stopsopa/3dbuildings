@@ -37,7 +37,9 @@ export type Selection =
   /** aim: where its camera looks is held */
   | { kind: "icon"; roomId: null; iconId: string; aim?: true }
   /** actionId: one thing it does. stopId: one dot of its path */
-  | { kind: "bird"; roomId: null; birdId: string; actionId?: string; stopId?: string };
+  | { kind: "bird"; roomId: null; birdId: string; actionId?: string; stopId?: string }
+  /** waste pipe, one dot of it, or one piece between two dots */
+  | { kind: "drain"; roomId: null; drainId: string; pointId?: string; runId?: string };
 
 export function endsOf(room: Room, edgeId: string): [Point, Point] | null {
   const index = room.footprint.findIndex(({ id }) => id === edgeId);
@@ -153,6 +155,14 @@ export function stillThere(design: Design, selection: Selection | null): Selecti
   }
   if (selection?.kind === "furniture") {
     return design.furniture.some(({ id }) => id === selection.furnitureId) ? selection : null;
+  }
+  if (selection?.kind === "drain") {
+    const { drainId, pointId, runId } = selection;
+    const drain = (design.drains ?? []).find(({ id }) => id === drainId);
+    const isWhole =
+      (pointId === undefined || drain?.points.some(({ id }) => id === pointId)) &&
+      (runId === undefined || drain?.runs.some(({ id }) => id === runId));
+    return drain ? (isWhole ? selection : { kind: "drain", roomId: null, drainId }) : null;
   }
   if (selection?.kind === "bird") {
     const { birdId, actionId, stopId } = selection;

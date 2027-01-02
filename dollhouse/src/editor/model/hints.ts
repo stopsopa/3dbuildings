@@ -84,6 +84,13 @@ function selected(kind: Selection["kind"]): Hint[] {
         remove,
         leave,
       ];
+    case "drain":
+      return [
+        { press: "Click", text: "a dot or a piece of it" },
+        { press: "Double click", text: "on it in the picture of the house: a dot to bend it" },
+        remove,
+        leave,
+      ];
     case "bird":
       return [
         { press: "Drag", text: "its dots, on the plan or in the picture of the house" },
@@ -244,6 +251,13 @@ export function hintsFor(
           { button: "tool-cancel", text: "unselect" },
         ];
       }
+      if (selection?.kind === "drain" && selection.pointId !== undefined) {
+        return [
+          { press: "Drag", text: "in the picture of the house: move this dot, on another pipe it is joined to it" },
+          { button: "selected-delete", text: "remove this dot", main: true },
+          { button: "tool-cancel", text: "unselect" },
+        ];
+      }
       if (selection?.kind === "bird" && selection.stopId !== undefined) {
         return [
           { press: "Drag", text: "move this dot, its arrow in the picture of the house makes it higher" },
@@ -259,15 +273,32 @@ export function hintsFor(
             {
               press: "Click",
               text:
-                layer === "birds"
-                  ? "pick a bird by its path, or add one on the left"
-                  : layer === "garden"
-                    ? "pick ground, a fence, a thing"
-                    : layer === "roof"
-                      ? "pick a roof, chimney, window, downpipe"
-                      : "pick a room, wall, corner, door, stairs",
+                layer === "pipes"
+                  ? "pick a pipe, or press Lead a pipe on the left and click on a wall in the picture of the house"
+                  : layer === "birds"
+                    ? "pick a bird by its path, or add one on the left"
+                    : layer === "garden"
+                      ? "pick ground, a fence, a thing"
+                      : layer === "roof"
+                        ? "pick a roof, chimney, window, downpipe"
+                        : "pick a room, wall, corner, door, stairs",
             },
             { press: "Drag", text: "move it, or the plan on an empty place" },
           ];
   }
 }
+
+/** a pipe is led over the house. begun: it has come out of a wall already */
+export const leadingHints = (begun: boolean): Hint[] =>
+  begun
+    ? [
+        { press: "Click", text: "on a wall, a roof or the ground: lead it there, around corners too", main: true },
+        { press: "Click", text: "on a pipe: join it" },
+        { press: "Drag", text: "turn the house" },
+        { button: "tool-cancel", text: "done. A click on the last dot too" },
+      ]
+    : [
+        { press: "Click", text: "on a wall: it comes out there. On a pipe: it goes on from there", main: true },
+        { press: "Drag", text: "turn the house" },
+        { button: "tool-cancel", text: "not now" },
+      ];

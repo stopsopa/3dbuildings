@@ -400,7 +400,7 @@ export const TOUR: Record<string, TourPage> = {
       ["hose", "Take Garden hose, click a wall, then lead it over the lawn and press Enter."],
       [
         "bird",
-        "Choose Birds below Garden and press Add a bird, then Play. Drag the dots of its path, in the picture of the house too, and let it walk along the roof before it flies away.",
+        "Choose Birds below Garden and press Add a bird, then Play. Drag the dots of its path, in the picture of the house too, and let it walk along the roof before it flies away. Below Birds are Pipes: press Lead a pipe and click over the walls.",
       ],
       ["neighbour", "Choose Ground floor, click House next door and mark it as the neighbour's. Do the same upstairs."],
     ],

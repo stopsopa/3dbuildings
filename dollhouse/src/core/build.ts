@@ -17,6 +17,7 @@ import { buildFurniture } from "./interior/furnish.ts";
 import { paintRooms } from "./interior/paint.ts";
 import type { PlacedStairs } from "./interior/floors.ts";
 import { buildFloors } from "./interior/floors.ts";
+import { buildDrains } from "./drains.ts";
 import type { PlacedOpening } from "./geometry/openings.ts";
 import { buildOpening, buildWall, wallLabel } from "./geometry/wall-parts.ts";
 import { buildAnnex } from "./roof/annexes.ts";
@@ -176,7 +177,12 @@ function build(input: unknown): SceneDescription {
     ...annexes.flatMap((annex) => buildAnnex(annex, builtRooms, walls, design.walls.exteriorThickness)),
   ]);
   const marked = markGhosts(design, house, new Map(dressed.map(({ wall, label }) => [label, wall])));
-  const parts = [...marked, ...furniture.flatMap(buildFurniture), ...buildSite(site)];
+  const parts = [
+    ...marked,
+    ...buildDrains(design, new Set(marked.filter(({ roof }) => roof).map(({ level }) => level))),
+    ...furniture.flatMap(buildFurniture),
+    ...buildSite(site),
+  ];
   // every part is measured once, things which stay from the last build not even that
   const around = (some: readonly Part[]): Bounds | null => {
     const corners = some.flatMap((part) => {
@@ -191,7 +197,11 @@ function build(input: unknown): SceneDescription {
     : allBounds;
   const icons = placeIcons(design, { parts, walls, openings: inPlace, furniture, site });
   // they count nowhere in the measures of the house
-  const { cameras, parts: cameraParts } = buildCameras(icons, parts);
+  const { cameras, parts: cameraParts } = buildCameras(
+    icons,
+    parts,
+    new Map(design.levels.map(({ id, elevation }) => [id, elevation])),
+  );
   return {
     parts: [...parts, ...cameraParts],
     bounds: around(parts.filter(({ ghost, level }) => !ghost && level !== SITE)) ?? siteBounds,

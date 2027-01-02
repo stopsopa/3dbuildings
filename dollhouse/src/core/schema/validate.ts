@@ -223,6 +223,20 @@ function checkReferences(design: Design): Finding[] {
       path.forEach((stop, step) => unique(stop.id, `birds[${index}].actions[${at}].path[${step}].id`));
     });
   });
+  (design.drains ?? []).forEach(({ id, points, runs }, index) => {
+    const path = `drains[${index}]`;
+    unique(id, `${path}.id`);
+    points.forEach((point, at) => unique(point.id, `${path}.points[${at}].id`));
+    runs.forEach((run, at) => {
+      unique(run.id, `${path}.runs[${at}].id`);
+      for (const end of ["from", "to"] as const) {
+        if (!points.some((point) => point.id === run[end])) {
+          const message = `"${run[end]}" not found in "${id}"`;
+          findings.push(finding("unknown-reference", `${path}.runs[${at}].${end}`, message, id));
+        }
+      }
+    });
+  });
   return findings;
 }
 

@@ -3,6 +3,7 @@
  * Coordinates are metres on the plan. A tool keeps only what is unfinished, the document lives in the context.
  */
 import { createBirdTool } from "./bird-tool.ts";
+import { createDrainTool } from "./drain-tool.ts";
 import { along, directionOf, distance, dot, nearestOnSegment, rightOf, subtract } from "../../core/geometry/plane.ts";
 import type { PlannedWall } from "../../core/geometry/walls.ts";
 import type { SceneDescription } from "../../core/build.ts";
@@ -76,7 +77,7 @@ export type ToolName =
   | "icon";
 
 /** which plan is shown: a floor, all roofs, or what is around the house */
-export type Layer = "floor" | "roof" | "garden" | "birds";
+export type Layer = "floor" | "roof" | "garden" | "birds" | "pipes";
 
 const FLOOR_TOOLS: ToolName[] = [
   "select",
@@ -98,6 +99,7 @@ export const TOOLS_OF: Record<Layer, readonly ToolName[]> = {
   roof: ["select", "roof", "plane", "chimney", "roof-window", "pipe", "icon"],
   garden: ["select", "ground", "ground-shape", "fence", "prop", "hose", "street", "icon"],
   birds: ["select"],
+  pipes: ["select"],
 };
 
 export type ToolContext = {
@@ -1160,6 +1162,10 @@ export function createTool(name: ToolName, context: ToolContext): Tool {
     case "roof-window":
       return createOnRoofTool(context, name);
     default:
-      return context.layer() === "birds" ? createBirdTool(context) : createSelectTool(context);
+      return context.layer() === "birds"
+        ? createBirdTool(context)
+        : context.layer() === "pipes"
+          ? createDrainTool(context)
+          : createSelectTool(context);
   }
 }

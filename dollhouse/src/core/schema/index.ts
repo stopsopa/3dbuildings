@@ -66,6 +66,7 @@ export function idsOf(design: Design): string[] {
     site,
     icons,
     birds = [],
+    drains = [],
   } = design;
   return [
     ...levels,
@@ -86,6 +87,7 @@ export function idsOf(design: Design): string[] {
     ...site.fences.flatMap((fence) => [fence, ...fence.path]),
     ...site.props,
     ...icons,
+    ...drains.flatMap((drain) => [drain, ...drain.points, ...drain.runs]),
     ...birds.flatMap((bird) => [bird, ...bird.actions]),
     ...birds.flatMap(({ actions }) => actions.flatMap((action) => ("path" in action ? action.path : []))),
   ]

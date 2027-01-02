@@ -97,6 +97,7 @@ describe("canonical form", () => {
       assert.strictEqual(stringifyDocument(canonicalizeDesign(once)), stringifyDocument(once));
       const shuffled: Design = {
         ...(design.birds ? { birds: [...design.birds].reverse() } : {}),
+        ...(design.drains ? { drains: [...design.drains].reverse() } : {}),
         site: design.site,
         rooms: [...design.rooms].reverse(),
         levels: [...design.levels].reverse(),

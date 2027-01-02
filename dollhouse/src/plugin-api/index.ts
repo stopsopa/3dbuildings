@@ -147,7 +147,8 @@ export type PropRuntime<P extends Params = Params> = Base<P> & {
   paint?: (params: P) => Partial<Record<SlotName, string>>;
   /** what a visitor can do with it: kick it (a ball, as wide as high), push it over, tip it out, bend it (a tree) */
   plays?: "rolls" | "falls" | "bends" | "tips";
-  /** "tips": a bin. lid: opened with a click. Pushed it falls on its front, and what it holds comes out */
+  /** "tips": a bin. lid: opened with a click. Pushed it falls on its front, or to another side when something
+   * is in the way, and what it holds comes out there */
   lid?: (params: P) => Leaf;
   contents?: (params: P, random: () => number) => Content[];
   /** what comes off a shaken tree. Missing = leaves */

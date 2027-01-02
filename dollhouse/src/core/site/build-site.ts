@@ -244,9 +244,9 @@ function playOf({ prop, size, height }: PlacedProp, params: Params): Pick<Part, 
         play: { kind: "bends", at, height: size.height, ...(runtime.sheds === "needles" ? { needles: true } : {}) },
       };
     case "tips": {
-      // always on its front: behind it is a wall, most of the time
+      // best on its front: behind it is a wall, most of the time
       const axis = placing({ at, turnDeg: prop.rotationDeg, scale: [1, 1, 1] }).direction([-1, 0, 0]);
-      return { play: { kind: "falls", at, axis, blocked: -1, pivot: size.depth / 2 } };
+      return { play: { kind: "falls", at, axis, tips: true } };
     }
     case "falls": {
       const { lean } = params;

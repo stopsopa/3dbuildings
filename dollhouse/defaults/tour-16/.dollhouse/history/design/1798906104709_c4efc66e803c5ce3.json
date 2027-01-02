@@ -1429,6 +1429,17 @@
     ],
     "props": [
       {
+        "id": "prop-0k56hstexr",
+        "type": "prop.bin",
+        "x": 0.4,
+        "z": 16.4,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {
+          "color": "blue"
+        }
+      },
+      {
         "id": "prop-1",
         "type": "prop.car",
         "x": 8.2,
@@ -1511,6 +1522,28 @@
         "params": {
           "seats": "two"
         }
+      },
+      {
+        "id": "prop-e3jgm75m36",
+        "type": "prop.bin",
+        "x": -0.4,
+        "z": 16.4,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {
+          "color": "blue"
+        }
+      },
+      {
+        "id": "prop-ku16oqs2nw",
+        "type": "prop.bin",
+        "x": 1.2,
+        "z": 16.4,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {
+          "color": "blue"
+        }
       }
     ]
   },
@@ -1519,9 +1552,9 @@
       "id": "icon-1",
       "anchor": {
         "entityId": "room-3",
-        "x": 1.176,
+        "x": 1.0848,
         "y": 2.65,
-        "z": -1.6721,
+        "z": -1.2826,
         "normal": [
           0,
           1,
@@ -1534,12 +1567,12 @@
       "event": "contact.open",
       "camera": {
         "towards": [
-          -0.5774,
-          0.2921,
-          0.7624
+          -0.6645,
+          -0.4548,
+          0.5929
         ],
         "angleDeg": 70,
-        "reach": 4
+        "reach": 5.5
       }
     },
     {
@@ -1580,10 +1613,10 @@
     {
       "id": "icon-4",
       "anchor": {
-        "entityId": "furniture-2",
-        "x": 0,
-        "y": 1.1,
-        "z": 0,
+        "entityId": "room-1",
+        "x": -0.8448,
+        "y": 0.01,
+        "z": -0.1865,
         "normal": [
           0,
           1,
@@ -1598,9 +1631,9 @@
       "id": "icon-5",
       "anchor": {
         "entityId": "furniture-8",
-        "x": 0,
+        "x": -1.511,
         "y": 2.35,
-        "z": 0,
+        "z": 0.0109,
         "normal": [
           0,
           1,
@@ -1609,7 +1642,16 @@
       },
       "picture": "kitchen",
       "label": "Kitchen",
-      "event": "kitchen.open"
+      "event": "kitchen.open",
+      "camera": {
+        "towards": [
+          0.742,
+          -0.4203,
+          -0.5223
+        ],
+        "angleDeg": 70,
+        "reach": 4.9
+      }
     },
     {
       "id": "icon-6",

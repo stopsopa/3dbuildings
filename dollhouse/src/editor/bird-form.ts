@@ -37,7 +37,7 @@ export type BirdActions = {
   birdState: () => { times: BirdTimes; playing: boolean; now: string | null };
 };
 
-type NumberField = (options: {
+export type NumberField = (options: {
   testId: string;
   label: string;
   min: number;

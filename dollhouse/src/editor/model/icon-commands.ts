@@ -48,8 +48,8 @@ export const EVENT_NAME = /^[a-zA-Z][a-zA-Z0-9_.:-]{0,99}$/;
 /** icons which belong to the plan which is shown */
 export const iconsOn = (icons: readonly PlacedIcon[], layer: Layer, levelId: string): PlacedIcon[] =>
   icons.filter(({ level, roof }) =>
-    // birds fly everywhere: icons would only be in the way
-    layer === "birds"
+    // birds fly everywhere, pipes go everywhere: icons would only be in the way
+    layer === "birds" || layer === "pipes"
       ? false
       : layer === "garden"
         ? level === SITE

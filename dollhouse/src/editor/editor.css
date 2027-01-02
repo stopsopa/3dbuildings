@@ -639,6 +639,18 @@
       }
     }
 
+    .dh-pipe-run {
+      fill: none;
+      stroke: #5f6368;
+      stroke-width: 4;
+      stroke-linejoin: round;
+      vector-effect: non-scaling-stroke;
+
+      &.dh-selected {
+        stroke: var(--gcp-css-primary);
+      }
+    }
+
     .dh-bird-path {
       fill: none;
       stroke: #9aa0a6;

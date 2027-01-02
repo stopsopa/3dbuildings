@@ -64,6 +64,45 @@ export const EDITOR_HELP: HelpRegistry = {
     what: "What it is made of. A narrow frame leaves more glass.",
     how: "Click one. The next one you put down gets it too.",
   },
+  "pipes-layer": {
+    name: "Pipes",
+    what: "Waste pipes which run over the walls.",
+    how: "Click to see and change them.",
+  },
+  pipes: { name: "Pipes", what: "What is joined is one pipe.", how: "Click one to change it." },
+  "drain-add": {
+    name: "Lead a pipe",
+    what: "The first click on a wall is where it comes out. Every next click leads it on: along the wall, around a corner, down into the ground. A click on another pipe joins them.",
+    how: "Click in the picture of the house. Escape, or a click on the last dot: done.",
+  },
+  "drain-color": { name: "Colour", what: "Of the whole pipe.", how: "Pick one, or any other." },
+  "drain-size": {
+    name: "Thickness",
+    what: "0.11 from a toilet, 0.05 from a basin. A thin one can go into a thick one.",
+    how: "Metres from side to side, 0.03 to 0.4. Pick one piece to change only that.",
+  },
+  "drain-bend": {
+    name: "Add a dot",
+    what: "In the middle of this piece, to bend it there.",
+    how: "Click, then drag the dot.",
+  },
+  "drain-cut": {
+    name: "Take this piece away",
+    what: "What is left on both sides stays. When nothing holds it together it is two pipes then.",
+    how: "Click.",
+  },
+  "drain-lead-on": {
+    name: "Lead on from here",
+    what: "Goes on from this dot. In the middle of a pipe it splits there.",
+    how: "Click, then click on the wall in the picture of the house.",
+  },
+  "drain-hole": {
+    name: "Goes into the wall here",
+    what: "With a ring around the hole. Off: its end is open.",
+    how: "Switch it on or off.",
+  },
+  "drain-height": { name: "Height", what: "Of this dot over the ground.", how: "Metres." },
+  "drain-away": { name: "Further from the wall", what: "0 = it touches the wall.", how: "Metres, 0 to 5." },
   "bird-add": {
     name: "Add a bird",
     what: "A pigeon or a crow which flies in, sits on the roof and flies away. All of it can be changed.",

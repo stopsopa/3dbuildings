@@ -3,8 +3,9 @@
  * houses where an icon stands for a real camera: a visitor sees at once what it covers.
  *
  * 1. the direction is kept as the icon is: measured from what it sits on, so a camera on a wall turns with the wall
- * 2. the beam ends where a wall, a door, a floor, a roof or the ground is, from whichever side it comes. Windows let it
- *    through, furniture, stairs and things in the garden do not count
+ * 2. the beam ends where a wall, a door, a roof, the floor or the ground is, from whichever side it comes. Windows let it
+ *    through, furniture, stairs and things in the garden do not count. Nor do the ceiling and the floors above: in an
+ *    opened house they are not seen, and a camera on top of a wall is inside of them
  * 3. neither camera nor beam is ever in the way of the pointer, of an icon, or of the measures of the house
  */
 import { directionOf } from "../geometry/plane.ts";
@@ -101,6 +102,16 @@ export function startCamera([x, , z]: Vec3): Omit<IconCamera, "towards"> & { tow
 /** of a door only its leaf: frames and bars are too thin for the rays, they would only tear the beam */
 const isSolid = (kind: string, slot: string): boolean =>
   kind === "opening" ? slot === "door.leaf.primary" || slot === "garage.leaf" : SOLID.has(kind) && slot !== "glass";
+
+/** what is over a camera on this floor, seen by nobody while the floor is open */
+const isOverhead = (part: Part, own: string, elevations: ReadonlyMap<string, number>): boolean => {
+  const height = elevations.get(own);
+  return (
+    height !== undefined &&
+    (part.kind === "ceiling" || part.kind === "slab") &&
+    (elevations.get(part.level) ?? 0) >= height + (part.kind === "slab" ? SHORTEST : 0)
+  );
+};
 
 type Lens = { eye: Vec3; right: Vec3; up: Vec3; forward: Vec3; half: number; reach: number };
 
@@ -228,6 +239,8 @@ function beamOf(
 export function buildCameras(
   icons: readonly PlacedIcon[],
   house: readonly Part[],
+  /** of floors, by id */
+  elevations: ReadonlyMap<string, number> = new Map(),
 ): { cameras: PlacedCamera[]; parts: Part[] } {
   const cameras: PlacedCamera[] = [];
   const parts: Part[] = [];
@@ -242,7 +255,10 @@ export function buildCameras(
     const right = unitOf(crossed(forward, Math.hypot(forward[0], forward[2]) < SHORTEST ? [0, 0, -1] : [0, 1, 0]));
     const up = crossed(right, forward);
     const half = Math.tan(radians(angleDeg) / 2);
-    const depths = depthsOf({ eye, right, up, forward, half, reach }, house);
+    const depths = depthsOf(
+      { eye, right, up, forward, half, reach },
+      house.filter((part) => !isOverhead(part, level, elevations)),
+    );
     const ends = Array.from({ length: (RAYS + 1) ** 2 }, (_, index) => {
       const [x, y] = [index % (RAYS + 1), Math.floor(index / (RAYS + 1))].map((step) => (step / RAYS) * 2 - 1) as [
         number,

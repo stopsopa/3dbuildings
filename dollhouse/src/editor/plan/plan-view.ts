@@ -5,6 +5,8 @@
  * x to the right, z down, the same as in the design. Wheel zooms around the pointer, middle button or a drag of empty
  * space moves the plan.
  */
+import { centreOf, lineOf } from "../../core/drains.ts";
+import { drainsOf } from "../model/drain-commands.ts";
 import type { Leaf, Params } from "../../plugin-api/index.ts";
 import { completeParams } from "../../plugin-api/index.ts";
 import { findRuntime, frameProfile } from "../../plugins/registry.ts";
@@ -630,6 +632,38 @@ export function createPlanView(
     ];
   }
 
+  function drawPipes(shown: PlanContent): SVGElement[] {
+    const { design, selection, walls } = shown;
+    const lowest = [...design.levels].sort((a, b) => a.elevation - b.elevation)[0];
+    const chosen = selection?.kind === "drain" ? selection : null;
+    return [
+      ...walls.map(({ outline, level }) =>
+        svg("polygon", { class: level === lowest?.id ? "dh-house" : "dh-below", points: list(outline) }),
+      ),
+      ...drainsOf(design).flatMap((drain) => {
+        const isOurs = drain.id === chosen?.drainId;
+        return [
+          ...drain.runs.map((run) =>
+            svg("polyline", {
+              class: `dh-pipe-run${isOurs && (chosen.runId ?? run.id) === run.id ? " dh-selected" : ""}`,
+              "data-testid": `plan-drain:${drain.id}:${run.id}`,
+              points: list(lineOf(drain, run).map(([x, , z]) => ({ x, z }))),
+            }),
+          ),
+          ...(isOurs
+            ? drain.points.map((point) => {
+                const [x, , z] = centreOf(drain, point);
+                return svg("circle", {
+                  class: `dh-corner${chosen.pointId === point.id ? " dh-active" : ""}`,
+                  ...{ "data-testid": `plan-drain-dot:${point.id}`, cx: x, cy: z, r: px(5.5) },
+                });
+              })
+            : []),
+        ];
+      }),
+    ];
+  }
+
   /** over everything else, as in the picture of the house */
   /** the plan under it has to stay readable */
   const ON_PLAN = 0.4;
@@ -736,9 +770,11 @@ export function createPlanView(
         ...(garden ? [] : [grid(left, top, width, height)]),
         ...(content.layer === "birds"
           ? drawBirds(content)
-          : content.layer === "garden"
-            ? drawGarden(content)
-            : drawRoofs(content)),
+          : content.layer === "pipes"
+            ? drawPipes(content)
+            : content.layer === "garden"
+              ? drawGarden(content)
+              : drawRoofs(content)),
         ...drawIcons(content),
         ...(garden ? [grid(left, top, width, height), drawNorth(left, top, width, design.site.northDeg)] : []),
         ...(draft ? drawDraft(draft, halfWall) : []),

@@ -52,6 +52,7 @@ export function emphasize(
       (selection?.kind === "prop" && part.entityId === selection.propId) ||
       (selection?.kind === "furniture" && part.entityId === selection.furnitureId) ||
       (selection?.kind === "pipe" && part.kind === "pipe" && part.label.endsWith(`/${selection.pipeId}`)) ||
+      (selection?.kind === "drain" && part.entityId === selection.drainId) ||
       (selection?.kind === "chimney" && part.entityId === selection.chimneyId);
     const owner =
       selection?.kind === "roof" ? selection.roofId : selection?.kind === "annex" ? selection.annexId : null;

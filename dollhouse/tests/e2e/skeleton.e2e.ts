@@ -1838,3 +1838,73 @@ test("bins are opened and pushed over, a hoop hangs on the wall, two more trees"
   await page.waitForTimeout(5000);
   await expectPicture(canvas, "bins.png", info);
 });
+
+test("pipes: led over the walls with clicks, around a corner, joined, split, bent", async ({ page }, info) => {
+  test.slow();
+  const key = "pipe-house";
+  const headers = { "X-Dollhouse": "1", "Content-Type": "application/json" };
+  const project = `/api/dollhouse/projects/${key}/design.json`;
+  await page.request.post("/api/dollhouse/projects", { headers, data: { key, name: "Pipes" } });
+  const source = await page.request.get("/api/dollhouse/projects/example-cottage/design.json");
+  const empty = (await source.json()) as Design;
+  const plain: Design = { ...empty, icons: [], site: { ...empty.site, props: [], fences: [] } };
+  await page.request.put(project, { headers, data: plain });
+  const saved = async () => {
+    const answer = await page.request.get(project);
+    return ((await answer.json()) as Design).drains ?? [];
+  };
+  await page.goto(`/editor?project=${key}`);
+  await expectHouse(page);
+  await page.getByTestId("layer:pipes").click();
+  await page.getByTestId("view-house").click();
+  await page.waitForTimeout(700);
+  const canvas = page.getByTestId("editor-preview").getByTestId("viewer-canvas");
+  const box = await boxOf(canvas);
+  await canvas.screenshot({ path: info.outputPath("before.png") });
+  const click = async (x: number, y: number) => {
+    await page.mouse.move(box.x + x * box.width, box.y + y * box.height, { steps: 3 });
+    await page.waitForTimeout(120);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+  };
+  // out of the front wall, down, along, around the corner to the gable, into the ground
+  await page.getByTestId("drain-add").click();
+  await click(0.5, 0.667);
+  await click(0.5, 0.752);
+  await click(0.604, 0.79);
+  await click(0.674, 0.743);
+  await click(0.72, 0.83);
+  await page.getByTestId("tool-cancel").click();
+  await expect.poll(async () => (await saved())[0]?.runs.length).toBe(4);
+  const [first] = await saved();
+  expect(first?.points.filter(({ hole }) => hole).length).toBe(2);
+  // another one from higher up on the gable is led into its dot: three meet there
+  await page.getByTestId("drain-add").click();
+  await click(0.7, 0.62);
+  await canvas.screenshot({ path: info.outputPath("led.png") });
+  const corner = first?.points.find(({ out }) => Math.abs(out[0]) > 0.9);
+  await click(0.674, 0.743);
+  await expect.poll(async () => (await saved()).map(({ runs }) => runs.length)).toEqual([5]);
+  const [joined] = await saved();
+  expect(joined?.runs.filter(({ from, to }) => [from, to].includes(corner?.id ?? "")).length).toBe(3);
+  await page.screenshot({ path: info.outputPath("editor.png") });
+
+  // twice on a piece: a dot, pulled aside it bends the pipe
+  const way = { x: box.x + 0.5 * box.width, y: box.y + 0.705 * box.height };
+  await page.mouse.dblclick(way.x, way.y, { delay: 40 });
+  await expect.poll(async () => (await saved())[0]?.runs.length).toBe(6);
+  const before = (await saved())[0]?.points ?? [];
+  await page.mouse.move(way.x, way.y);
+  await page.mouse.down();
+  await page.mouse.move(way.x - 20, way.y - 6, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => JSON.stringify((await saved())[0]?.points) === JSON.stringify(before)).toBe(false);
+  await page.mouse.click(box.x + 8, box.y + box.height - 8);
+  await page.waitForTimeout(400);
+  await canvas.screenshot({ path: info.outputPath("bent.png") });
+
+  await page.goto(`/viewer?project=${key}`);
+  const shown = await expectHouse(page);
+  await shown.screenshot({ path: info.outputPath("viewer.png") });
+});

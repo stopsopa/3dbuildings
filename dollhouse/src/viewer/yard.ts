@@ -52,7 +52,7 @@ export function yardOf({ site, walls, levels, allBounds }: SceneDescription): Ya
       return [{ ring: square(at, TRUNK / 2), top: height + size.height }];
     }
     if (runtime?.plays === "tips") {
-      return [{ ring: outline, top: height + size.height }];
+      return [{ id: prop.id, ring: outline, top: height + size.height }];
     }
     // one can go through a swing, and balls and bicycles are toys themselves
     return runtime?.plays || runtime?.hanging ? [] : [{ ring: outline, top: height + size.height }];
