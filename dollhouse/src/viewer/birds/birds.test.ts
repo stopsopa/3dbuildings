@@ -18,7 +18,7 @@ const stop = (id: string, x: number, z: number, y?: number): BirdStop => ({
 /** a roof with its ridge along x, 6 m high, over a flat garden */
 const roof = (x: number, z: number) => (Math.abs(z) < 3.6 && Math.abs(x) < 5 ? 6 - Math.abs(z) * 0.84 : 0);
 const bird: Bird = {
-  ...{ id: "bird-1", coat: "grey", size: 2, delaySec: 3 },
+  ...{ id: "bird-1", coat: "grey", size: 2, delaySec: 3, againSec: 15 },
   actions: [
     {
       ...{ id: "a", type: "arrive", stepSec: 1.1 },
@@ -47,7 +47,7 @@ const times = function* (from: number, to: number, step = 1 / 60) {
 
 describe("body of a pigeon", () => {
   it("the same corners in every pose, all of them somewhere, none far from the bird", () => {
-    for (const coat of COATS) {
+    for (const coat of Object.values(COATS).flat()) {
       const { colors, indices, corners } = birdMesh(coat);
       assert.strictEqual(colors.length, corners * 3);
       assert.ok(indices.every((index) => index < corners) && indices.length / 3 < 4000);
@@ -224,9 +224,9 @@ describe("birds of a house", () => {
     assert.strictEqual(surface(500, 500), 0);
   });
 
-  it("each comes at its time, and again when it was told to", () => {
+  it("each comes at its time, and again after its last wait", () => {
     const birds = createBirds();
-    birds.set([bird, { ...bird, id: "bird-2", delaySec: 100, againSec: 10 }], house.parts);
+    birds.set([{ ...bird, againSec: 600 }, { ...bird, id: "bird-2", delaySec: 100, againSec: 10 }], house.parts);
     assert.deepStrictEqual([birds.at(0).birds.length, birds.at(0).next], [0, 3]);
     const flying = birds.at(5);
     assert.ok(flying.birds.length === 1 && flying.isFast);
@@ -236,9 +236,26 @@ describe("birds of a house", () => {
     const gone = birds.at(100 + long + 4);
     assert.ok(gone.birds.length === 0 && Math.abs(gone.next - 6) < 0.01);
     assert.strictEqual(birds.at(100 + long + 12).birds.length, 1);
-    // the first one is gone for ever
-    birds.set([bird], house.parts);
-    assert.strictEqual(birds.at(1000).next, Infinity);
+    // no wait at all: it comes in the moment it has gone
+    birds.set([{ ...bird, delaySec: 0, againSec: 0 }], house.parts);
+    assert.ok(far(birds.at(2).birds[0]?.pose.at ?? [0, 0, 0], birds.at(long + 2).birds[0]?.pose.at ?? [9, 9, 9]) < 0.01);
+  });
+
+  it("one which does not fly away waits where it is, vanishes softly and begins again", () => {
+    const birds = createBirds();
+    birds.set([{ ...bird, delaySec: 0, againSec: 8, actions: bird.actions.slice(0, 2) }], house.parts);
+    const ends = birds.filmOf("bird-1")?.staysFrom as number;
+    assert.strictEqual(birds.at(ends + 6).birds[0]?.seen, 1);
+    assert.ok((birds.at(ends + 7.9).birds[0]?.seen ?? 1) < 0.2);
+    assert.ok((birds.at(ends + 8.1).birds[0]?.seen ?? 1) < 0.2);
+    assert.ok((birds.at(ends + 8.1).birds[0]?.pose.air ?? 0) > 0.9, "flying in");
+  });
+
+  it("a crow is bigger than a pigeon of the same size", () => {
+    const birds = createBirds();
+    birds.set([bird, { ...bird, id: "bird-2", coat: "crow" }], house.parts);
+    const [pigeon, crow] = birds.at(3 + sceneOf("w").from + 3).birds;
+    assert.ok((crow?.pose.size ?? 0) > (pigeon?.pose.size ?? 9) * 1.3);
   });
 
   it("its shadow is dark under its feet and gone when it is high", () => {

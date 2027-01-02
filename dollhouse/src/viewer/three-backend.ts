@@ -766,7 +766,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       birds.set(key, own);
       const { mesh, shade } = own;
       const places = mesh.geometry.getAttribute("position") as BufferAttribute;
-      birdPlaces(pose, places.array as Float32Array);
+      birdPlaces(pose, places.array as Float32Array, coat);
       places.needsUpdate = true;
       mesh.geometry.computeVertexNormals();
       const { material } = mesh;

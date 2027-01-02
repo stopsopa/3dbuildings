@@ -130,6 +130,23 @@
     }
   }
 
+  /* nothing to open: its field is always there */
+  .dh-bird-last {
+    padding-bottom: 8px;
+
+    .dh-bird-head {
+      cursor: default;
+
+      &:hover {
+        background: none;
+      }
+    }
+
+    .input-wrapper {
+      margin: 4px 10px 0;
+    }
+  }
+
   .dh-bird-head {
     box-sizing: border-box;
     display: grid;

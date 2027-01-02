@@ -66,13 +66,13 @@ export const EDITOR_HELP: HelpRegistry = {
   },
   "bird-add": {
     name: "Add a bird",
-    what: "A pigeon which flies in, sits on the roof and flies away. All of it can be changed.",
+    what: "A pigeon or a crow which flies in, sits on the roof and flies away. All of it can be changed.",
     how: "Click, then drag the dots of its path and choose what it does on the right.",
   },
   birds: { name: "Birds", what: "Each has its own time and its own path.", how: "Click one to change it." },
   "birds-layer": {
     name: "Birds",
-    what: "Pigeons which visit the house.",
+    what: "Pigeons and crows which visit the house.",
     how: "Click, then add one or choose one from the list.",
   },
   "bird-play": {
@@ -81,10 +81,11 @@ export const EDITOR_HELP: HelpRegistry = {
     how: "Change something while it flies: it goes on with the new path.",
   },
   "bird-play-from": { name: "Play from here", what: "Without what it does before.", how: "Click." },
+  "bird-type": { name: "Kind", what: "Its path and what it does stay the same.", how: "Pick one." },
   "bird-coat": { name: "Colour", what: "Of its feathers.", how: "Pick one." },
   "bird-size": {
     name: "Size",
-    what: "A real pigeon is hard to see beside a house, so they are made bigger.",
+    what: "A real bird is hard to see beside a house, so they are made bigger.",
     how: "0.5 to 5, 1 = as in life.",
   },
   "bird-delay": {
@@ -92,12 +93,11 @@ export const EDITOR_HELP: HelpRegistry = {
     what: "Seconds from when the house is seen until the bird appears.",
     how: "0 to 600. Give each bird another time.",
   },
-  "bird-again": {
-    name: "Comes again",
-    what: "After it flew away it comes back and does the same.",
-    how: "Switch it on or off.",
+  "bird-again-sec": {
+    name: "Waits, then all again",
+    what: "Always the last step: how long until everything above begins again. One which has flown away is not there all this time.",
+    how: "Seconds, 0 to 600. 0 = at once.",
   },
-  "bird-again-sec": { name: "After it is gone", what: "Seconds nobody is there.", how: "0 to 600." },
   "bird-seconds": {
     name: "For how long",
     what: "It looks around. From 3 seconds on it sits down.",
@@ -109,7 +109,7 @@ export const EDITOR_HELP: HelpRegistry = {
     how: "Degrees to the right, with minus to the left.",
   },
   "bird-turning": { name: "How fast", what: "Degrees in a second.", how: "10 to 720." },
-  "bird-speed": { name: "How fast", what: "A pigeon walks about 0.3 m in a second.", how: "0.05 to 2." },
+  "bird-speed": { name: "How fast", what: "A bird walks about 0.3 m in a second.", how: "0.05 to 2." },
   "bird-step": {
     name: "From dot to dot",
     what: "It takes always the same time from one dot to the next. Dots far from each other: it flies fast.",

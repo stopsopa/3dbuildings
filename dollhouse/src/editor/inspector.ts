@@ -334,7 +334,7 @@ export function createInspector(
       h(
         "p",
         {},
-        "Pigeons which come, sit on the roof, walk a little and fly away. Add one on the left: it has a path already. Drag its dots on the plan or in the picture of the house, and say on the right what it does one after another.",
+        "Pigeons and crows which come, sit on the roof, walk a little and fly away. Add one on the left: it has a path already. Drag its dots on the plan or in the picture of the house, and say on the right what it does one after another.",
       ),
     ];
   }

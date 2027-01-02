@@ -1,17 +1,54 @@
 /*
- * Body of a pigeon as a mesh which is built again for every picture: same corners in the same order, other places. Pure.
+ * Body of a pigeon or a crow as a mesh which is built again for every picture: same corners in the same order, other places. Pure.
  *
  * Every feather is a strip of its own, held by bones (upper arm, forearm, hand). A wing is folded and opened by turning
  * the bones, so feathers slide over each other as real ones do, and nothing has to be stretched. Feet are put where the
  * ground is and the legs follow.
  *
- * Measures are those of a real pigeon, in metres. In its own space x is to its left, y up, z forwards. Headings as on the
+ * Measures are those of a real pigeon, in metres. A crow is the same body with other shares (see SHAPES), made bigger. In its own space x is to its left, y up, z forwards. Headings as on the
  * plan: 0 = up (towards -z), clockwise.
  */
 import type { Vec3 } from "../../core/parts.ts";
+import type { Bird } from "../../core/schema/types.ts";
 
-export type Coat = "grey" | "white" | "brown";
-export const COATS = ["grey", "white", "brown"] as const satisfies readonly Coat[];
+export type Coat = Bird["coat"];
+export type BirdType = "pigeon" | "crow";
+/** which colours each can have. The first one is the usual one */
+export const COATS = {
+  pigeon: ["grey", "white", "brown"],
+  crow: ["crow", "crow-hooded"],
+} as const satisfies Record<BirdType, readonly Coat[]>;
+export const typeOfCoat = (coat: Coat): BirdType => (coat === "crow" || coat === "crow-hooded" ? "crow" : "pigeon");
+
+/** what differs between them, as shares of a pigeon */
+type Shape = {
+  /** how much bigger it is in life */
+  life: number;
+  head: number;
+  neck: number;
+  beak: { long: number; thick: number };
+  slim: number;
+  tail: number;
+  hand: number;
+  arm: number;
+  /** feathers of the hand stand apart like fingers */
+  fingers: number;
+  legs: number;
+  /** how quickly it beats its wings, how far its head jerks when it walks */
+  beats: number;
+  bobs: number;
+};
+export const SHAPES: Record<BirdType, Shape> = {
+  pigeon: {
+    ...{ life: 1, head: 1, neck: 1, beak: { long: 1, thick: 1 }, slim: 1, tail: 1, hand: 1, arm: 1, fingers: 0 },
+    ...{ legs: 1, beats: 1, bobs: 1 },
+  },
+  crow: {
+    ...{ life: 1.4, head: 1.16, neck: 1.14, beak: { long: 1.75, thick: 1.75 }, slim: 0.93, tail: 1.1, hand: 1.08 },
+    ...{ arm: 1.16, fingers: 1, legs: 1.25, beats: 0.72, bobs: 0.3 },
+  },
+};
+export const shapeOf = (coat: Coat): Shape => SHAPES[typeOfCoat(coat)];
 
 export type Pose = {
   /** middle of its body */
@@ -90,6 +127,16 @@ const PAINTS: Record<Coat, Paint> = {
     ...{ body: "#a8795a", belly: "#b98e70", rump: "#d8c3b0", neck: "#7d5240", shine: "#8f5a62", head: "#85583f" },
     ...{ wing: "#c0977a", bar: "#6b432f", tips: "#8d6650", tail: "#a87e62" },
   }),
+  crow: paint({
+    ...{ body: "#24262d", belly: "#212329", rump: "#23252c", neck: "#272a35", shine: "#2e2f40", head: "#22242b" },
+    ...{ wing: "#262933", bar: "#21242d", tips: "#191b21", tail: "#20222a", beak: "#1d1d20", cere: "#222329" },
+    ...{ leg: "#1c1c1f", eye: "#3a281a", pupil: "#0c0b0c" },
+  }),
+  "crow-hooded": paint({
+    ...{ body: "#a3a29f", belly: "#a9a8a4", rump: "#a5a4a1", neck: "#24262d", shine: "#8f8e8d", head: "#22242b" },
+    ...{ wing: "#262933", bar: "#21242d", tips: "#191b21", tail: "#20222a", beak: "#1d1d20", cere: "#222329" },
+    ...{ leg: "#1c1c1f", eye: "#3a281a", pupil: "#0c0b0c" },
+  }),
 };
 
 // ---- small sums
@@ -112,6 +159,7 @@ const mid = (a: Vec3, b: Vec3, share: number): Vec3 => [
   between(a[2], b[2], share),
 ];
 const DEG = PI / 180;
+const soft1 = (share: number): number => share * share * (3 - 2 * share);
 
 /** three directions: to the left, up, forwards */
 type Frame = { x: Vec3; y: Vec3; z: Vec3 };
@@ -230,6 +278,8 @@ type Feather = {
   /** metres its tip is bent out of its surface */
   bend: number;
   color: (share: number) => Color;
+  /** 1 = narrow from its middle on */
+  finger?: number;
 };
 /** share of its length, share of its width */
 const VANE = [
@@ -242,11 +292,11 @@ const VANE = [
   [1, 0.18],
 ] as const;
 
-function feather(pen: Pen, { root, along, side, up, long, wide, bend, color }: Feather): void {
+function feather(pen: Pen, { root, along, side, up, long, wide, bend, color, finger = 0 }: Feather): void {
   let before: [number, number] | null = null;
   for (const [share, width] of VANE) {
     const middle = add(add(root, along, long * share), up, bend * share * share);
-    const half = (wide * width) / 2;
+    const half = (wide * width * (1 - (share > 0.45 ? 0.42 * finger : 0))) / 2;
     const own = color(share);
     // a little arched, so that light runs over it
     const edge = add(middle, up, -half * 0.12);
@@ -314,7 +364,7 @@ function beatOf({ beat, phase, raise, spread }: Pose) {
   };
 }
 
-function wing(pen: Pen, body: Frame, at: Vec3, pose: Pose, side: 1 | -1, colors: Paint, scale: number): void {
+function wing(pen: Pen, body: Frame, at: Vec3, pose: Pose, side: 1 | -1, colors: Paint, scale: number, shape: Shape): void {
   const { arm, hand, folded: f, twist, bend } = beatOf(pose);
   const closed = f * f * (3 - 2 * f);
   /** a wing at the body lies on its side like a roof, its tip over the tail */
@@ -353,6 +403,7 @@ function wing(pen: Pen, body: Frame, at: Vec3, pose: Pose, side: 1 | -1, colors:
     out: number,
     flex: number,
     color: (share: number) => Color,
+    finger = 0,
   ) => {
     const along = way(frame, angle);
     feather(pen, {
@@ -364,6 +415,7 @@ function wing(pen: Pen, body: Frame, at: Vec3, pose: Pose, side: 1 | -1, colors:
       wide: wide * scale,
       bend: flex * long * scale,
       color,
+      finger,
     });
   };
 
@@ -373,7 +425,7 @@ function wing(pen: Pen, body: Frame, at: Vec3, pose: Pose, side: 1 | -1, colors:
     const share = index / (PRIMARIES - 1);
     const open = between(10, 74, share ** 0.9) * DEG;
     const angle = between(open, between(91, 88, share) * DEG, closed);
-    const long = between(0.142, 0.1, share ** 1.3) * (index === 0 ? 0.94 : 1);
+    const long = between(0.142, 0.1, share ** 1.3) * (index === 0 ? 0.94 : 1) * shape.hand;
     put(
       outer,
       mid(tip, wrist, share * 0.94),
@@ -383,6 +435,8 @@ function wing(pen: Pen, body: Frame, at: Vec3, pose: Pose, side: 1 | -1, colors:
       layer(index * 0.6),
       bend * (1.1 - share * 0.5),
       (at_) => mixed(colors.wing, colors.tips, min(1, 0.35 + at_ * 0.75)),
+      // folded they lie on each other
+      shape.fingers * (1 - closed) * soft1(1 - share),
     );
   }
   // forearm: from the wrist to the elbow, two dark bars run over them
@@ -390,7 +444,7 @@ function wing(pen: Pen, body: Frame, at: Vec3, pose: Pose, side: 1 | -1, colors:
     const share = index / (SECONDARIES - 1);
     const open = between(78, 96, share) * DEG;
     const angle = between(open, between(91, 99, share) * DEG, closed);
-    const long = between(0.096, 0.088, share);
+    const long = between(0.096, 0.088, share) * shape.arm;
     put(inner, mid(wrist, elbow, share), angle, long, 0.024, layer(5 + index * 0.6), bend * 0.35, (at_) =>
       isDark(at_, 0.75, 0.9) ? colors.bar : colors.wing,
     );
@@ -403,7 +457,7 @@ function wing(pen: Pen, body: Frame, at: Vec3, pose: Pose, side: 1 | -1, colors:
       inner,
       mid(elbow, shoulder, share),
       angle,
-      between(0.088, 0.082, share),
+      between(0.088, 0.082, share) * shape.arm,
       0.026,
       layer(11.5 + index * 0.5),
       0,
@@ -447,7 +501,7 @@ function wing(pen: Pen, body: Frame, at: Vec3, pose: Pose, side: 1 | -1, colors:
   );
 }
 
-function legs(pen: Pen, body: Frame, at: Vec3, pose: Pose, colors: Paint, scale: number): void {
+function legs(pen: Pen, body: Frame, at: Vec3, pose: Pose, colors: Paint, scale: number, thick: number): void {
   const { feet, tucked, reaching, air } = pose;
   const level = frameOf({ heading: pose.heading, pitch: 0, roll: 0 });
   ([1, -1] as const).forEach((side, index) => {
@@ -480,9 +534,9 @@ function legs(pen: Pen, body: Frame, at: Vec3, pose: Pose, colors: Paint, scale:
     bar(
       pen,
       [
-        { at: mid(hip, heel, 0.8), radius: 0.0038 * scale, color: colors.leg },
-        { at: heel, radius: 0.0036 * scale, color: colors.leg },
-        { at: end, radius: 0.0031 * scale, color: colors.leg },
+        { at: mid(hip, heel, 0.8), radius: 0.0038 * thick * scale, color: colors.leg },
+        { at: heel, radius: 0.0036 * thick * scale, color: colors.leg },
+        { at: end, radius: 0.0031 * thick * scale, color: colors.leg },
       ],
       6,
     );
@@ -520,7 +574,7 @@ function legs(pen: Pen, body: Frame, at: Vec3, pose: Pose, colors: Paint, scale:
   });
 }
 
-function draw(pen: Pen, pose: Pose, colors: Paint): void {
+function draw(pen: Pen, pose: Pose, colors: Paint, shape: Shape): void {
   const { at, size, air, rest, look } = pose;
   const scale = size;
   const body = frameOf(pose);
@@ -533,8 +587,8 @@ function draw(pen: Pen, pose: Pose, colors: Paint): void {
       at: world([0, y, z]),
       x: body.x,
       y: body.y,
-      wide: wide * scale * loose,
-      high: high * scale * loose,
+      wide: wide * scale * loose * shape.slim,
+      high: high * scale * loose * shape.slim,
       color: (around: number) =>
         index < 3
           ? mixed(colors.body, colors.rump, around > 0 ? 0.9 : 0.5)
@@ -583,8 +637,8 @@ function draw(pen: Pen, pose: Pose, colors: Paint): void {
         at: onNeck(t),
         x,
         y: cross(along, x),
-        wide: radius * scale * (1 + rest * 0.12),
-        high: radius * scale * (1.06 + rest * 0.12),
+        wide: radius * shape.neck * scale * (1 + rest * 0.12),
+        high: radius * shape.neck * scale * (1.06 + rest * 0.12),
         color: (around: number) =>
           t < 0.26
             ? mixed(colors.body, colors.shine, 0.35)
@@ -597,10 +651,14 @@ function draw(pen: Pen, pose: Pose, colors: Paint): void {
     }),
     12,
   );
-  const inHead = (place: Vec3): Vec3 => inFrame(gaze, middle, times(place, scale));
+  const inHead = (place: Vec3): Vec3 => inFrame(gaze, middle, times(place, scale * shape.head));
   const ring = (z: number, y: number, wide: number, high: number, color: Color): Ring => ({
-    ...{ at: inHead([0, y, z]), x: gaze.x, y: gaze.y, wide: wide * scale, high: high * scale, color },
+    ...{ at: inHead([0, y, z]), x: gaze.x, y: gaze.y, wide: wide * scale * shape.head },
+    ...{ high: high * scale * shape.head, color },
   });
+  const { long: far, thick } = shape.beak;
+  const beak = (z: number, y: number, wide: number, high: number, color: Color) =>
+    ring(0.016 + (z - 0.016) * far, y, wide * (1 + (thick - 1) * 0.45), high * thick, color);
   loft(
     pen,
     [
@@ -616,10 +674,10 @@ function draw(pen: Pen, pose: Pose, colors: Paint): void {
   loft(
     pen,
     [
-      ring(0.016, -0.0035, 0.0052, 0.0055, colors.beak),
-      ring(0.024, -0.005, 0.0036, 0.0041, colors.beak),
-      ring(0.032, -0.0072, 0.0021, 0.0027, colors.beak),
-      ring(0.0375, -0.0102, 0.0006, 0.0008, colors.beak),
+      beak(0.016, -0.0035, 0.0052, 0.0055, colors.beak),
+      beak(0.024, -0.005, 0.0036, 0.0041, colors.beak),
+      beak(0.032, -0.0072, 0.0021, 0.0027, colors.beak),
+      beak(0.0375, -0.0102, 0.0006, 0.0008, colors.beak),
     ],
     8,
   );
@@ -645,8 +703,8 @@ function draw(pen: Pen, pose: Pose, colors: Paint): void {
           at: inHead([side * far, 0.0035, 0.0065]),
           x: times(x, -side),
           y,
-          wide: wide * scale,
-          high: wide * scale,
+          wide: wide * scale * shape.head,
+          high: wide * scale * shape.head,
           color,
         },
       });
@@ -673,15 +731,15 @@ function draw(pen: Pen, pose: Pose, colors: Paint): void {
       along: inFrame(body, [0, 0, 0], along),
       side: inFrame(body, [0, 0, 0], away),
       up: inFrame(body, [0, 0, 0], bentDown.y),
-      long: (0.122 - Math.abs(aside) * 0.01) * scale,
+      long: (0.122 - Math.abs(aside) * 0.01) * shape.tail * scale,
       wide: 0.0245 * scale,
       bend: -0.006 * scale * pose.fan,
       color: (share) => (share > 0.72 && share < 0.95 ? colors.bar : colors.tail),
     });
   }
-  wing(pen, body, at, pose, 1, colors, scale);
-  wing(pen, body, at, pose, -1, colors, scale);
-  legs(pen, body, at, pose, colors, scale);
+  wing(pen, body, at, pose, 1, colors, scale, shape);
+  wing(pen, body, at, pose, -1, colors, scale, shape);
+  legs(pen, body, at, pose, colors, scale, shape.legs);
 }
 
 export const STILL: Pose = {
@@ -705,7 +763,7 @@ export function birdMesh(coat: Coat): BirdMesh {
     return known;
   }
   const pen = new Pen(null);
-  draw(pen, STILL, PAINTS[coat]);
+  draw(pen, STILL, PAINTS[coat], shapeOf(coat));
   const made = {
     colors: Float32Array.from(pen.colors),
     indices: Uint16Array.from(pen.indices),
@@ -716,6 +774,6 @@ export function birdMesh(coat: Coat): BirdMesh {
 }
 
 /** places of all corners in this pose, three numbers each */
-export function birdPlaces(pose: Pose, out: Float32Array): void {
-  draw(new Pen(out), pose, PAINTS.grey);
+export function birdPlaces(pose: Pose, out: Float32Array, coat: Coat = "grey"): void {
+  draw(new Pen(out), pose, PAINTS[coat], shapeOf(coat));
 }

@@ -1,5 +1,6 @@
 /*
- * Which bird is where now: each has its own time to come, and may come again. Pure, except of what it remembers.
+ * Which bird is where now: each has its own time to come, and after the last thing it does and a wait of its own all of it
+ * begins again. Pure, except of what it remembers.
  * A film (see flight.ts) is made when its bird is about to come, and again when the house under it has changed.
  */
 import type { Part, Vec3 } from "../../core/parts.ts";
@@ -31,6 +32,8 @@ const AROUND = 2.5;
 /** the shadow is gone when the bird is this high above something, metres */
 const SHADE_TO = 1.8;
 const SHADE = 0.42;
+/** one which did not fly away is gone this softly before it comes again, seconds */
+const VANISHING = 0.7;
 
 export const stopsOf = ({ actions }: Bird) => actions.flatMap((action) => ("path" in action ? action.path : []));
 
@@ -58,12 +61,13 @@ export function createBirds() {
     }
     const { pose, seen, ground, isFast } = moment;
     const [x, y, z] = pose.at;
-    const step = 0.06 * bird.size;
+    const size = pose.size;
+    const step = 0.06 * size;
     const [dx, dz] = [surface(x + step, z) - surface(x - step, z), surface(x, z + step) - surface(x, z - step)];
     // at an edge there is no slope, only a hole beside it
     const isSlope = Math.abs(dx) < step * 4 && Math.abs(dz) < step * 4;
     const long = Math.hypot(dx, 2 * step, dz);
-    const above = Math.max(0, y - ground - 0.1 * bird.size);
+    const above = Math.max(0, y - ground - 0.1 * size);
     return {
       isFast,
       bird: {
@@ -71,7 +75,7 @@ export function createBirds() {
         shade: {
           at: [x, ground + 0.012, z],
           normal: isSlope ? [-dx / long, (2 * step) / long, -dz / long] : [0, 1, 0],
-          radius: bird.size * (0.14 + pose.spread * 0.12 + above * 0.1),
+          radius: size * (0.14 + pose.spread * 0.12 + above * 0.1),
           strength: SHADE * seen * Math.max(0, 1 - above / SHADE_TO) ** 1.5,
         },
       },
@@ -102,14 +106,19 @@ export function createBirds() {
           continue;
         }
         const { film } = filmFor(bird);
-        const comesAgain = bird.againSec !== undefined && film.staysFrom === null;
-        const round = film.seconds + (bird.againSec ?? 0);
-        const own = comesAgain ? since % round : since;
+        const round = (film.staysFrom ?? film.seconds) + bird.againSec;
+        const own = since % round;
         const now = drawn(bird, own);
         if (now) {
-          birds.push(now.bird);
-          isFast ||= now.isFast;
-        } else if (comesAgain) {
+          const vanishing = film.staysFrom === null ? 1 : Math.min(1, (round - own) / VANISHING);
+          const { seen, shade } = now.bird;
+          birds.push({
+            ...now.bird,
+            seen: seen * vanishing,
+            shade: { ...shade, strength: shade.strength * vanishing },
+          });
+          isFast ||= now.isFast || vanishing < 1;
+        } else {
           next = Math.min(next, round - own);
         }
       }

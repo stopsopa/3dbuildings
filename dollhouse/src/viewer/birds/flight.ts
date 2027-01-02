@@ -13,7 +13,7 @@
 import type { Vec3 } from "../../core/parts.ts";
 import type { Bird, BirdAction, BirdStop } from "../../core/schema/types.ts";
 import type { Pose } from "./pigeon.ts";
-import { BODY_ABOVE } from "./pigeon.ts";
+import { BODY_ABOVE, shapeOf } from "./pigeon.ts";
 import type { Surface } from "./surface.ts";
 
 const { abs, atan2, cos, exp, hypot, max, min, PI, sin } = Math;
@@ -192,7 +192,8 @@ type Foot = { at: Vec3; from: Vec3; to: Vec3; gone: number; seconds: number; hea
 
 /** surface: what is under a place. seconds of waiting, and everything else, are kept exactly */
 export function filmOf(bird: Bird, surface: Surface): Film {
-  const { size } = bird;
+  const { life, beats, bobs } = shapeOf(bird.coat);
+  const size = bird.size * life;
   const random = randomOf(bird.id);
   const frames: number[] = [];
   const scenes: Scene[] = [];
@@ -397,8 +398,8 @@ export function filmOf(bird: Bird, surface: Surface): Film {
       const now = (gone - before) / TICK;
       before = gone;
       // the head stays where it is in the world, until the body has passed it, then it jerks forwards
-      const far = 0.021 * size;
-      s.reach += jerks ? (0.62 * size - now) * TICK : -now * TICK;
+      const far = 0.021 * size * bobs;
+      s.reach += jerks ? (0.62 * size * bobs - now * bobs) * TICK : -now * bobs * TICK;
       jerks = jerks ? s.reach < far : s.reach < -far;
       closeWings();
       lookAround(0, 1);
@@ -583,7 +584,7 @@ export function filmOf(bird: Bird, surface: Surface): Film {
         s.raise = 0;
       }
       const quick = between(between(4.6, 6.4, effort), 8, max(flare, soft(launched, 0.9, 0.4) * 0.5));
-      s.phase += 2 * PI * (quick / size ** 0.35) * TICK;
+      s.phase += 2 * PI * ((quick * beats) / size ** 0.35) * TICK;
       // gliding they are held a little up, diving they are drawn in
       ease("raise", between(10, 4, s.beat) * DEG, 0.12);
       const steep = soft(slope, -18 * DEG, -46 * DEG) * (1 - flare);

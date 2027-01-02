@@ -17,6 +17,8 @@ import {
   updateAction,
   updateBird,
 } from "./model/bird-commands.ts";
+import type { BirdType } from "../viewer/birds/pigeon.ts";
+import { COATS, typeOfCoat } from "../viewer/birds/pigeon.ts";
 import type { Selection } from "./model/selection.ts";
 
 export type ChosenBird = Extract<Selection, { kind: "bird" }>;
@@ -62,7 +64,11 @@ const ADDED: Record<ActionType, string> = {
   fly: "Fly on",
   leave: "Fly away",
 };
-const COAT_LABELS: Record<Bird["coat"], string> = { grey: "Grey", white: "White", brown: "Brown" };
+const TYPE_LABELS: Record<BirdType, string> = { pigeon: "Pigeon", crow: "Crow" };
+const COAT_LABELS: Record<Bird["coat"], string> = {
+  ...{ grey: "Grey", white: "White", brown: "Brown" },
+  ...{ crow: "Black", "crow-hooded": "Hooded" },
+};
 
 const clock = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${Math.floor(seconds % 60)
@@ -83,9 +89,12 @@ function detailOf(action: BirdAction): string {
   }
 }
 
-/** ids and kinds of all actions: when they change the form is made again */
+/** kind of the bird, ids and kinds of all actions: when they change the form is made again */
 export const shapeOfBird = (design: Design, { birdId }: ChosenBird): string =>
-  (findBird(design, birdId)?.actions ?? []).map(({ id, type }) => `${id}:${type}`).join();
+  {
+  const bird = findBird(design, birdId);
+  return bird ? [typeOfCoat(bird.coat), ...bird.actions.map(({ id, type }) => `${id}:${type}`)].join() : "";
+};
 
 export function birdForm(
   ui: Ui,
@@ -131,30 +140,37 @@ export function birdForm(
   });
   const title = h("h2", { class: "dh-bird-title" }, h("span", {}, birdName(actions.current(), bird)), play);
 
+  const type = ui.radios(
+    "bird-type",
+    "Kind",
+    Object.entries(TYPE_LABELS).map(([value, label]) => ({ value, label })),
+    (value) =>
+      actions.apply(
+        updateBird(actions.current(), birdId, { coat: COATS[value as BirdType][0] }),
+        `bird-type-${birdId}`,
+      ),
+  );
+  follow(({ design }) => type.set(typeOfCoat(birdOf(design)?.coat ?? "grey")));
   const coat = ui.radios(
     "bird-coat",
     "Colour",
-    Object.entries(COAT_LABELS).map(([value, label]) => ({ value, label })),
+    COATS[typeOfCoat(bird.coat)].map((value) => ({ value, label: COAT_LABELS[value] })),
     (value) =>
       actions.apply(updateBird(actions.current(), birdId, { coat: value as Bird["coat"] }), `bird-coat-${birdId}`),
   );
   follow(({ design }) => coat.set(birdOf(design)?.coat ?? ""));
-  const again = ui.toggle("bird-again", "Comes again", "checkbox");
-  again.input.addEventListener("input", () =>
-    actions.apply(
-      updateBird(actions.current(), birdId, { againSec: again.input.checked ? 15 : undefined }),
-      "bird-again",
+  // always there, always the last: how long until all of it begins again
+  const last = h(
+    "li",
+    { class: "dh-bird-action dh-bird-last" },
+    h(
+      "div",
+      { class: "dh-bird-head" },
+      h("span", { class: "gcp-icon", "data-icon": "bird-wait", "aria-hidden": "true" }),
+      h("strong", {}, "Waits, then all again"),
     ),
+    field("bird-again-sec", "For how long (s)", { min: 0, max: 600, step: 1 }, "againSec"),
   );
-  const pause = field("bird-again-sec", "After it is gone (s)", { min: 0, max: 600, step: 1 }, "againSec");
-  follow(({ design }) => {
-    const own = birdOf(design);
-    again.input.checked = own?.againSec !== undefined;
-    // one which stays has no reason to come
-    const leaves = own?.actions.at(-1)?.type === "leave";
-    again.element.hidden = !leaves;
-    pause.hidden = !leaves || !again.input.checked;
-  });
 
   const openAction = (action: BirdAction): HTMLElement[] => {
     const path = pathOf(action);
@@ -290,12 +306,11 @@ export function birdForm(
 
   return [
     title,
+    type.element,
     coat.element,
-    field("bird-size", "Size (1 = a real pigeon)", { min: 0.5, max: 5, step: 0.1 }, "size"),
+    field("bird-size", "Size (1 = as in life)", { min: 0.5, max: 5, step: 0.1 }, "size"),
     field("bird-delay", "Comes after (s)", { min: 0, max: 600, step: 0.5 }, "delaySec"),
-    again.element,
-    pause,
     h("h2", {}, "What it does"),
-    h("ol", { class: "dh-bird-actions", "data-testid": "bird-actions" }, ...rows),
+    h("ol", { class: "dh-bird-actions", "data-testid": "bird-actions" }, ...rows, last),
   ];
 }

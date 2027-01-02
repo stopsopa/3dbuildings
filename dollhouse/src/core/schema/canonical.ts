@@ -314,8 +314,7 @@ function canonicalBird(bird: Bird): Bird {
   return {
     id,
     ...(name ? { name } : {}),
-    ...{ coat, size: snap(size), delaySec: snap(delaySec) },
-    ...(againSec === undefined ? {} : { againSec: snap(againSec) }),
+    ...{ coat, size: snap(size), delaySec: snap(delaySec), againSec: snap(againSec) },
     actions: bird.actions.map((action): BirdAction => {
       const path = "path" in action ? action.path.map(canonicalStop) : [];
       switch (action.type) {

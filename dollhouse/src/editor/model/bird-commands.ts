@@ -11,6 +11,7 @@ import type { Part, Vec3 } from "../../core/parts.ts";
 import { DEFAULT_BIRD } from "../../core/schema/schemas.ts";
 import type { Bird, BirdAction, BirdStop, Design, Point } from "../../core/schema/types.ts";
 import { snap } from "../../core/tolerances.ts";
+import { typeOfCoat } from "../../viewer/birds/pigeon.ts";
 import type { Surface } from "../../viewer/birds/surface.ts";
 import { surfaceOf } from "../../viewer/birds/surface.ts";
 
@@ -28,8 +29,8 @@ export const pathOf = (action: BirdAction | undefined): readonly BirdStop[] =>
   action && "path" in action ? action.path : [];
 
 /** "Pigeon 2", or the name somebody gave it */
-export const birdName = (design: Design, { id, name }: Bird): string =>
-  name || `Pigeon ${birdsOf(design).findIndex((bird) => bird.id === id) + 1}`;
+export const birdName = (design: Design, { id, name, coat }: Bird): string =>
+  name || `${typeOfCoat(coat) === "crow" ? "Crow" : "Pigeon"} ${birdsOf(design).findIndex((bird) => bird.id === id) + 1}`;
 
 const changeBird = (design: Design, birdId: string, change: (bird: Bird) => Bird): Design => ({
   ...design,
@@ -197,7 +198,7 @@ export function addBird(
     coat: DEFAULT_BIRD.coat,
     size: DEFAULT_BIRD.size,
     delaySec: DEFAULT_BIRD.delaySec + count * 4,
-    againSec: 15,
+    againSec: DEFAULT_BIRD.againSec,
     actions: [
       {
         ...{ id: ids("action"), type: "arrive", stepSec: DEFAULT_BIRD.stepSec },

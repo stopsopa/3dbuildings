@@ -56,7 +56,7 @@ const eventName = v.pipe(
 const direction = v.pipe(finite, v.minValue(-1), v.maxValue(1));
 const params = v.optional(v.record(v.string(), v.union([finite, v.string(), v.boolean()])), {});
 const pluginVersion = v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 1);
-export const DEFAULT_BIRD = { coat: "grey", size: 2, delaySec: 3, stepSec: 1.2, speed: 0.35, turning: 120 } as const;
+export const DEFAULT_BIRD = { coat: "grey", size: 2, delaySec: 3, againSec: 15, stepSec: 1.2, speed: 0.35, turning: 120 } as const;
 export const EMPTY_SITE = { northDeg: 0, ground: [], fences: [], props: [] };
 
 /** custom = planes drawn by hand */
@@ -125,13 +125,14 @@ const stepSec = v.optional(v.pipe(finite, v.minValue(0.2), v.maxValue(20)), DEFA
 const bird = v.strictObject({
   id,
   name: v.optional(v.pipe(v.string(), v.maxLength(100))),
-  coat: v.optional(v.picklist(["grey", "white", "brown"]), DEFAULT_BIRD.coat),
+  /** the first three are pigeons */
+  coat: v.optional(v.picklist(["grey", "white", "brown", "crow", "crow-hooded"]), DEFAULT_BIRD.coat),
   /** 1 = as big as a real one */
   size: v.optional(v.pipe(finite, v.minValue(0.5), v.maxValue(5)), DEFAULT_BIRD.size),
   /** from when the house is seen until it comes */
   delaySec: v.optional(pause, DEFAULT_BIRD.delaySec),
-  /** after it left it comes again. Missing = it does not */
-  againSec: v.optional(pause),
+  /** the last thing always: after all it does this long passes, then it begins again */
+  againSec: v.optional(pause, DEFAULT_BIRD.againSec),
   actions: v.pipe(
     v.array(
       v.variant("type", [
