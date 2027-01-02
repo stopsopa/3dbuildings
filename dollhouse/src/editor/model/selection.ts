@@ -35,7 +35,9 @@ export type Selection =
   | { kind: "prop"; roomId: null; propId: string }
   /** on any of the plans */
   /** aim: where its camera looks is held */
-  | { kind: "icon"; roomId: null; iconId: string; aim?: true };
+  | { kind: "icon"; roomId: null; iconId: string; aim?: true }
+  /** actionId: one thing it does. stopId: one dot of its path */
+  | { kind: "bird"; roomId: null; birdId: string; actionId?: string; stopId?: string };
 
 export function endsOf(room: Room, edgeId: string): [Point, Point] | null {
   const index = room.footprint.findIndex(({ id }) => id === edgeId);
@@ -151,6 +153,17 @@ export function stillThere(design: Design, selection: Selection | null): Selecti
   }
   if (selection?.kind === "furniture") {
     return design.furniture.some(({ id }) => id === selection.furnitureId) ? selection : null;
+  }
+  if (selection?.kind === "bird") {
+    const { birdId, actionId, stopId } = selection;
+    const action = (design.birds ?? []).find(({ id }) => id === birdId)?.actions.find(({ id }) => id === actionId);
+    const isThere = (design.birds ?? []).some(({ id }) => id === birdId);
+    const hasStop = action !== undefined && "path" in action && action.path.some(({ id }) => id === stopId);
+    return isThere && ((actionId !== undefined && !action) || (stopId !== undefined && !hasStop))
+      ? { kind: "bird", roomId: null, birdId, ...(action ? { actionId: action.id } : {}) }
+      : isThere
+        ? selection
+        : null;
   }
   if (selection?.kind === "icon") {
     return design.icons.some(({ id }) => id === selection.iconId) ? selection : null;

@@ -65,6 +65,7 @@ export function idsOf(design: Design): string[] {
     conservatories,
     site,
     icons,
+    birds = [],
   } = design;
   return [
     ...levels,
@@ -85,6 +86,8 @@ export function idsOf(design: Design): string[] {
     ...site.fences.flatMap((fence) => [fence, ...fence.path]),
     ...site.props,
     ...icons,
+    ...birds.flatMap((bird) => [bird, ...bird.actions]),
+    ...birds.flatMap(({ actions }) => actions.flatMap((action) => ("path" in action ? action.path : []))),
   ]
     .map(({ id }) => id)
     .concat(roofs.flatMap(({ group }) => group ?? []));

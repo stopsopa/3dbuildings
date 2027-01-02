@@ -383,6 +383,10 @@ export const TOUR: Record<string, TourPage> = {
         "Take Street from the list of things, click along the front of the plot and press Enter: both ends fade away. Drag the corners of its driveway on the plan, with Shift only one of them.",
       ],
       ["tree", "Click Tree in the list of things and put a few down."],
+      [
+        "kinds",
+        "Select the fence and choose another Kind, for example Hedge. Then put down a Shed and click its door in the picture of the house.",
+      ],
       ["carry", "In the picture of the house take the tree with the mouse and put it somewhere else."],
       ["paint", "Put down a car, turn it with T and give it another paint."],
       ["lean", "Take a bicycle from the list and put it beside a wall: it leans against it."],
@@ -391,12 +395,15 @@ export const TOUR: Record<string, TourPage> = {
         "Put down a swing and click its seat in the picture of the house: it swings for a while. In the viewer there is more to play with: balls, hose, bicycle, trees, doors of cars.",
       ],
       ["hose", "Take Garden hose, click a wall, then lead it over the lawn and press Enter."],
+      [
+        "bird",
+        "Choose Birds below Garden and press Add a bird, then Play. Drag the dots of its path, in the picture of the house too, and let it walk along the roof before it flies away.",
+      ],
       ["neighbour", "Choose Ground floor, click House next door and mark it as the neighbour's. Do the same upstairs."],
     ],
     judge:
       "Is it quick to make a garden? Does the neighbour stay in the background as you want it? Do the tree and the car fit to the house? What is missing to show your plot?",
-    limits:
-      "One fence and one tree so far: more of them and a shed are made after the counting gate. No gates in fences (leave a gap). Ground is flat.",
+    limits: "No gates in fences (leave a gap). Ground is flat.",
     load: "editor",
     example: `<div class="fill">${component("editor", "tour-09")}</div>`,
     project: "tour-09",
@@ -588,7 +595,7 @@ export const TOUR: Record<string, TourPage> = {
   },
   "18": {
     heading: "Catalogue",
-    note: "One house in which every element there is stands at least once: every door, window, roof, fence, vehicle, toy and piece of furniture. Doors, windows, frames and furniture come in all their kinds, the rest in one.",
+    note: "One house in which every element there is stands at least once: every door, window, roof, fence, vehicle, toy and piece of furniture. Everything comes in all its kinds.",
     tips: [
       ["plans", "Go through the plans on the left: floors, Roof, Garden."],
       ["change", "Click anything and change something in its form on the right."],

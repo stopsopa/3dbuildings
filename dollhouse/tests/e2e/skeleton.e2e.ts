@@ -1068,6 +1068,13 @@ test("tour-09: lawn, path, fence, tree, painted car, neighbour", async ({ page }
   await done("fence");
   await page.waitForTimeout(500);
   await page.getByTestId("editor-preview").screenshot({ path: info.outputPath("selected-fence.png") });
+  await page.getByTestId("fence-kind:fence.hedge").check();
+  await expect(page.getByTestId("param-slim")).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: info.outputPath("hedge.png") });
+  await page.getByTestId("thing:prop.shed").click();
+  await page.mouse.click(...at(0.84, 0.16));
+  await done("kinds");
   await page.getByTestId("thing:prop.tree").click();
   await page.mouse.click(...at(0.15, 0.85));
   await done("tree");
@@ -1636,6 +1643,78 @@ test("kinds of doors and windows: all in one wall, closed and open, chosen in th
   await page.getByTestId("opening-frame:frame.timber").check();
   await page.waitForTimeout(600);
   await page.screenshot({ path: info.outputPath("kind.png") });
+});
+
+test("birds: put together in the editor, pulled in the picture of the house, seen by a visitor", async ({
+  page,
+}, info) => {
+  test.slow();
+  const key = "bird-house";
+  const headers = { "X-Dollhouse": "1", "Content-Type": "application/json" };
+  const project = `/api/dollhouse/projects/${key}/design.json`;
+  await page.request.post("/api/dollhouse/projects", { headers, data: { key, name: "Birds" } });
+  const source = await page.request.get("/api/dollhouse/projects/example-cottage/design.json");
+  const empty = (await source.json()) as object;
+  await page.request.put(project, { headers, data: { ...empty, birds: [] } });
+  await page.goto(`/editor?project=${key}`);
+  await expectHouse(page);
+  await page.getByTestId("layer:birds").click();
+  await page.getByTestId("bird-add").click();
+  await expect(page.getByTestId("bird-actions").locator("li")).toHaveCount(3);
+  await page.getByTestId("bird-action:wait").click();
+  await page.getByTestId("bird-seconds").fill("1");
+  await page.getByTestId("bird-then:walk").click();
+  await expect(page.getByTestId("bird-actions").locator("li")).toHaveCount(4);
+  // the last dot in the air before it lands: sideways on the plan, then higher by its arrow in the picture
+  await page.getByTestId("bird-action:arrive").click();
+  const dot = await boxOf(page.locator('[data-testid^="plan-bird-dot:"]').nth(2));
+  const from = { x: dot.x + dot.width / 2, y: dot.y + dot.height / 2 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 12, from.y + 8, { steps: 4 });
+  await page.mouse.up();
+  const height = page.getByTestId("bird-height");
+  const before = Number(await height.inputValue());
+  const preview = page.getByTestId("editor-preview");
+  const canvas = preview.getByTestId("viewer-canvas");
+  await page.waitForTimeout(700);
+  const picture = await boxOf(canvas);
+  // looked for with the hand: the arrow is the only thing with this cursor
+  let arrow: { x: number; y: number } | null = null;
+  for (let y = 0.15; y < 0.7 && !arrow; y += 0.025) {
+    for (let x = 0.1; x < 0.7 && !arrow; x += 0.025) {
+      const at = { x: picture.x + x * picture.width, y: picture.y + y * picture.height };
+      await page.mouse.move(at.x, at.y);
+      if ((await canvas.evaluate((element) => element.style.cursor)) === "ns-resize") {
+        arrow = at;
+      }
+    }
+  }
+  expect(arrow).not.toBeNull();
+  await page.mouse.down();
+  await page.mouse.move(arrow?.x ?? 0, (arrow?.y ?? 0) - 30, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => Number(await height.inputValue())).toBeGreaterThan(before + 0.3);
+  await page.screenshot({ path: info.outputPath("editor.png") });
+  await page.getByTestId("bird-play").click();
+  await expect(page.getByTestId("bird-play")).toHaveAttribute("aria-label", "Stop");
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-state", "saved");
+
+  const saved = (await (await page.request.get(project)).json()) as { birds: { actions: { type: string }[] }[] };
+  expect(saved.birds[0]?.actions.map(({ type }) => type)).toEqual(["arrive", "wait", "walk", "leave"]);
+  // a visitor: the picture changes although nobody touches it
+  await page.request.put(project, {
+    headers,
+    data: { ...saved, birds: saved.birds.map((bird) => ({ ...bird, delaySec: 12, size: 5 })) },
+  });
+  await page.goto(`/viewer?project=${key}`);
+  const visitor = await expectHouse(page);
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(500);
+  const empty_ = await visitor.screenshot();
+  const isSame = async () => empty_.equals(await visitor.screenshot({ path: info.outputPath("bird.png") }));
+  expect(await isSame(), "nobody is there yet").toBe(true);
+  await expect.poll(isSame, { timeout: 30_000, intervals: [1000] }).toBe(false);
 });
 
 /** not compared with anything: pictures of whole pages in the report, for looking */

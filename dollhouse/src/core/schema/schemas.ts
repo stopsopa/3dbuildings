@@ -56,6 +56,7 @@ const eventName = v.pipe(
 const direction = v.pipe(finite, v.minValue(-1), v.maxValue(1));
 const params = v.optional(v.record(v.string(), v.union([finite, v.string(), v.boolean()])), {});
 const pluginVersion = v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 1);
+export const DEFAULT_BIRD = { coat: "grey", size: 2, delaySec: 3, stepSec: 1.2, speed: 0.35, turning: 120 } as const;
 export const EMPTY_SITE = { northDeg: 0, ground: [], fences: [], props: [] };
 
 /** custom = planes drawn by hand */
@@ -106,6 +107,63 @@ const roofEntries = {
     {},
   ),
 };
+/** seconds somebody waits for something */
+const pause = v.pipe(finite, v.minValue(0), v.maxValue(600));
+/** of a path of a bird. y: metres above the ground, missing = on what is there: roof, lawn, car */
+const stop = v.strictObject({
+  id,
+  x: coordinate,
+  z: coordinate,
+  y: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(100))),
+});
+/** from one point of a path to the next one it is always as long: far ones are flown to quickly */
+const stepSec = v.optional(v.pipe(finite, v.minValue(0.2), v.maxValue(20)), DEFAULT_BIRD.stepSec);
+/**
+ * A bird and what it does, one after another. Every path goes on where the last one ended. It is in the picture from
+ * "arrive" to "leave"
+ */
+const bird = v.strictObject({
+  id,
+  name: v.optional(v.pipe(v.string(), v.maxLength(100))),
+  coat: v.optional(v.picklist(["grey", "white", "brown"]), DEFAULT_BIRD.coat),
+  /** 1 = as big as a real one */
+  size: v.optional(v.pipe(finite, v.minValue(0.5), v.maxValue(5)), DEFAULT_BIRD.size),
+  /** from when the house is seen until it comes */
+  delaySec: v.optional(pause, DEFAULT_BIRD.delaySec),
+  /** after it left it comes again. Missing = it does not */
+  againSec: v.optional(pause),
+  actions: v.pipe(
+    v.array(
+      v.variant("type", [
+        v.strictObject({ id, type: v.literal("arrive"), path: v.pipe(v.array(stop), v.minLength(2)), stepSec }),
+        v.strictObject({ id, type: v.literal("fly"), path: v.pipe(v.array(stop), v.minLength(1)), stepSec }),
+        v.strictObject({ id, type: v.literal("leave"), path: v.pipe(v.array(stop), v.minLength(1)), stepSec }),
+        v.strictObject({
+          ...{ id, type: v.literal("walk"), path: v.pipe(v.array(stop), v.minLength(1)) },
+          /** metres in a second */
+          speed: v.optional(v.pipe(finite, v.minValue(0.05), v.maxValue(2)), DEFAULT_BIRD.speed),
+        }),
+        v.strictObject({ id, type: v.literal("wait"), seconds: pause }),
+        v.strictObject({
+          ...{ id, type: v.literal("turn") },
+          /** clockwise as seen from above */
+          degrees: v.pipe(finite, v.minValue(-720), v.maxValue(720)),
+          /** degrees in a second */
+          speed: v.optional(v.pipe(finite, v.minValue(10), v.maxValue(720)), DEFAULT_BIRD.turning),
+        }),
+      ]),
+    ),
+    v.minLength(1),
+    v.maxLength(60),
+    v.check(([first]) => first?.type === "arrive", "a bird has to arrive first"),
+    v.check((all) => all.every(({ type }, index) => type !== "arrive" || index === 0), "a bird arrives only once"),
+    v.check(
+      (all) => all.every(({ type }, index) => type !== "leave" || index === all.length - 1),
+      "nothing comes after leaving",
+    ),
+  ),
+});
+
 const annexRoof = v.strictObject({ type: v.picklist(["flat", "mono", "gable", "hip"]), ...roofEntries });
 
 export const WALL_TEXTURES = ["primary", "secondary", "accent"] as const;
@@ -402,6 +460,8 @@ export const designSchema = v.strictObject({
   ),
   /** all names icons can send. One may wait here for its icon */
   events: v.array(eventName),
+  /** missing = none */
+  birds: v.optional(v.array(bird)),
 });
 
 const elevation = v.pipe(finite, v.minValue(0), v.maxValue(90));

@@ -8,6 +8,7 @@ import type { Camera } from "../../src/viewer/camera.ts";
 import type { Look, Style } from "../../src/viewer/dress/look.ts";
 import type { DrawnToy, Lighting, RenderBackend } from "../../src/viewer/render-backend.ts";
 import type { Brick } from "../../src/viewer/slam.ts";
+import type { DrawnBird } from "../../src/viewer/birds/birds.ts";
 import type { Puff } from "../../src/viewer/smoke.ts";
 
 export function createFakeEnvironment(size: Size = { width: 800, height: 600 }) {
@@ -86,6 +87,7 @@ export function createNullBackend() {
     leaves: [] as (readonly Brick[])[],
     toys: new Map() as ReadonlyMap<string, DrawnToy>,
     smoke: [] as (readonly Puff[])[],
+    birds: [] as (readonly DrawnBird[])[],
     looks: [] as Look[],
     styles: [] as (Style | undefined)[],
     lightings: [] as Lighting[],
@@ -113,6 +115,7 @@ export function createNullBackend() {
           log.toys = toys;
         },
         setSmoke: (puffs) => log.smoke.push(puffs),
+        setBirds: (birds) => log.birds.push(birds),
         setSize: (...size) => log.sizes.push(size),
         render: (camera) => log.cameras.push(camera),
         dispose: () => {

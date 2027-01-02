@@ -1613,5 +1613,185 @@
     "kitchen.open",
     "living.open",
     "parking.open"
+  ],
+  "birds": [
+    {
+      "id": "bird-8g4jshdfmi",
+      "coat": "grey",
+      "size": 2,
+      "delaySec": 3,
+      "againSec": 15,
+      "actions": [
+        {
+          "id": "action-nmwt1c8ehc",
+          "type": "arrive",
+          "path": [
+            {
+              "id": "stop-h6muvl49a3",
+              "x": -11.17,
+              "z": 12.49,
+              "y": 13.9
+            },
+            {
+              "id": "stop-tl0jegxio3",
+              "x": -4.17,
+              "z": 8.99,
+              "y": 11.7
+            },
+            {
+              "id": "stop-npljtuctdd",
+              "x": 1.23,
+              "z": 5.09,
+              "y": 9.6
+            },
+            {
+              "id": "stop-4o1xs5qmsb",
+              "x": 4.83,
+              "z": 2.49
+            }
+          ],
+          "stepSec": 1.2
+        },
+        {
+          "id": "action-67h6vtlatn",
+          "type": "wait",
+          "seconds": 5
+        },
+        {
+          "id": "action-61gcw51a5o",
+          "type": "walk",
+          "path": [
+            {
+              "id": "stop-nt8gssz5e3",
+              "x": 1.129,
+              "z": 2.4969
+            }
+          ],
+          "speed": 0.35
+        },
+        {
+          "id": "action-v5jydsrlx7",
+          "type": "wait",
+          "seconds": 3
+        },
+        {
+          "id": "action-zow4ug5sth",
+          "type": "fly",
+          "path": [
+            {
+              "id": "stop-zb2euoh22j",
+              "x": 1.464,
+              "z": 6.2678,
+              "y": 7.4
+            },
+            {
+              "id": "stop-9ickblhxl7",
+              "x": 1.4947,
+              "z": 8.9628
+            }
+          ],
+          "stepSec": 1.2
+        },
+        {
+          "id": "action-emjlskq1kd",
+          "type": "wait",
+          "seconds": 5
+        },
+        {
+          "id": "action-aaqqbvj7nr",
+          "type": "leave",
+          "path": [
+            {
+              "id": "stop-r1k7o9714h",
+              "x": 6.7146,
+              "z": 7.5075,
+              "y": 4
+            },
+            {
+              "id": "stop-1jjgqcigae",
+              "x": 15.4108,
+              "z": 12.3843,
+              "y": 2.6
+            },
+            {
+              "id": "stop-0vtn4kki8v",
+              "x": 27.2576,
+              "z": 26.5621,
+              "y": 2
+            }
+          ],
+          "stepSec": 1.2
+        }
+      ]
+    },
+    {
+      "id": "bird-a9w7ul4qeg",
+      "coat": "grey",
+      "size": 2,
+      "delaySec": 7,
+      "againSec": 15,
+      "actions": [
+        {
+          "id": "action-wx9j74gxpz",
+          "type": "arrive",
+          "path": [
+            {
+              "id": "stop-owaf7sgjk4",
+              "x": -0.3604,
+              "z": -15.8837,
+              "y": 13.9
+            },
+            {
+              "id": "stop-1h3pst7lbq",
+              "x": 0.6858,
+              "z": -8.0907,
+              "y": 11.7
+            },
+            {
+              "id": "stop-m79asybjue",
+              "x": 7.7524,
+              "z": -2.7303,
+              "y": 9.6
+            },
+            {
+              "id": "stop-njtwn6nykw",
+              "x": 9.597,
+              "z": 2.508
+            }
+          ],
+          "stepSec": 1.2
+        },
+        {
+          "id": "action-2dzareyycf",
+          "type": "wait",
+          "seconds": 5
+        },
+        {
+          "id": "action-dqphv311hk",
+          "type": "leave",
+          "path": [
+            {
+              "id": "stop-k8b5jlvrq1",
+              "x": -4.9071,
+              "z": -6.2549,
+              "y": 5.9
+            },
+            {
+              "id": "stop-qn9gfk84ma",
+              "x": -12.7791,
+              "z": -8.6069,
+              "y": 7.9
+            },
+            {
+              "id": "stop-1krjq988bd",
+              "x": -16.8713,
+              "z": -11.8949,
+              "y": 12.9
+            }
+          ],
+          "stepSec": 1.2
+        }
+      ]
+    }
   ]
 }

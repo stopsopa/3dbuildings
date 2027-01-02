@@ -61,6 +61,10 @@ export function tickChange(action: string, design: Design): string[] {
     ...(design.site.ground.length > 1 ? ["path"] : []),
     ...(action === "move" && design.site.props.length > 0 ? ["carry"] : []),
     ...(design.site.fences.length > 0 ? ["fence"] : []),
+    ...(design.site.fences.some(({ type }) => /^fence\.(?:hedge|picket|wall)$/.test(type)) &&
+    design.site.props.some(({ type }) => type === "prop.shed")
+      ? ["kinds"]
+      : []),
     ...(design.site.props.some(({ type }) => type === "prop.tree") ? ["tree"] : []),
     ...(design.site.props.some(({ type, params }) => type === "prop.car" && params["color"] !== CAR_PAINT)
       ? ["paint"]
@@ -69,6 +73,7 @@ export function tickChange(action: string, design: Design): string[] {
       ? ["lean"]
       : []),
     ...(design.site.fences.some(({ type }) => type === "hose.garden") ? ["hose"] : []),
+    ...(design.birds?.length ? ["bird"] : []),
     ...(design.site.fences.some(({ type }) => type.startsWith("street.")) ? ["street"] : []),
     ...(design.rooms.some(({ ghost }) => ghost) ? ["neighbour"] : []),
     ...(design.rooms.some(

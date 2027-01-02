@@ -39,12 +39,12 @@
         },
         {
           "id": "v-3",
-          "x": 5.9,
+          "x": 6,
           "z": 5
         },
         {
           "id": "v-4",
-          "x": 5.9,
+          "x": 6,
           "z": 0
         }
       ],
@@ -75,12 +75,12 @@
       "footprint": [
         {
           "id": "v-5",
-          "x": 5.9,
+          "x": 6,
           "z": 0
         },
         {
           "id": "v-6",
-          "x": 5.9,
+          "x": 6,
           "z": 5
         },
         {
@@ -162,12 +162,12 @@
         },
         {
           "id": "v-15",
-          "x": 5.9,
+          "x": 6,
           "z": 9
         },
         {
           "id": "v-16",
-          "x": 5.9,
+          "x": 6,
           "z": 5
         }
       ],
@@ -766,8 +766,6 @@
       "frame": "frame.upvc-white",
       "pluginVersion": 1,
       "params": {
-        "hinges": "right",
-        "opens": "inside",
         "panels": 4
       }
     },
@@ -777,18 +775,14 @@
         "roomId": "room-4",
         "edgeId": "v-14"
       },
-      "offset": 0.2,
-      "sill": 0.7,
-      "width": 2.5,
-      "height": 1.4,
-      "type": "window.bay-segment",
-      "frame": "frame.aluminium-anthracite",
+      "offset": 0.9,
+      "sill": 0.9,
+      "width": 1.2,
+      "height": 1.2,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
       "pluginVersion": 1,
-      "params": {
-        "columns": 1,
-        "out": 0.26,
-        "rows": 1
-      }
+      "params": {}
     },
     {
       "id": "opening-11",
@@ -948,7 +942,7 @@
         "roofId": "roof-1",
         "planeId": "v-38"
       },
-      "offset": 5,
+      "offset": 6.2,
       "sill": 1.2,
       "width": 0.8,
       "height": 1.2,
@@ -1078,42 +1072,6 @@
       "frame": "frame.upvc-white",
       "pluginVersion": 1,
       "params": {}
-    },
-    {
-      "id": "opening-kon5ppaca8",
-      "host": {
-        "roofId": "roof-1",
-        "planeId": "v-40"
-      },
-      "offset": 8,
-      "sill": 0.8,
-      "width": 0.8,
-      "height": 1.2,
-      "type": "window.roof",
-      "frame": "frame.upvc-white",
-      "pluginVersion": 1,
-      "params": {
-        "bar": false,
-        "opens": "outside"
-      }
-    },
-    {
-      "id": "opening-oh45jyl0v4",
-      "host": {
-        "roofId": "roof-1",
-        "planeId": "v-40"
-      },
-      "offset": 5.5,
-      "sill": 0.8,
-      "width": 0.8,
-      "height": 1.2,
-      "type": "window.roof",
-      "frame": "frame.upvc-white",
-      "pluginVersion": 1,
-      "params": {
-        "bar": false,
-        "opens": "outside"
-      }
     }
   ],
   "stairs": [
@@ -1415,95 +1373,35 @@
           },
           {
             "id": "v-71",
-            "x": -2.6,
-            "z": 7.3
+            "x": -2.2,
+            "z": 7.6
           },
           {
             "id": "v-72",
-            "x": -1.4,
-            "z": 6.8
-          },
-          {
-            "id": "v-3biox8s55u",
-            "x": -2.9,
-            "z": 4.85
-          },
-          {
-            "id": "v-es84ghpb5f",
-            "x": -4.1,
-            "z": 6.1
-          },
-          {
-            "id": "v-5j71ljz397",
-            "x": -3.4,
-            "z": 9
-          },
-          {
-            "id": "v-jtdzr57lao",
-            "x": -1.2,
-            "z": 9.15
-          },
-          {
-            "id": "v-jx49bv9dyf",
-            "x": 1.7,
-            "z": 11.4
+            "x": -0.9,
+            "z": 8.4
           },
           {
             "id": "v-73",
-            "x": 4.8,
-            "z": 12.2
+            "x": -1.4,
+            "z": 10
           }
         ],
         "closed": false,
         "pluginVersion": 1,
         "params": {}
-      },
-      {
-        "id": "fence-i9dsjlaob1",
-        "type": "street.road",
-        "path": [
-          {
-            "id": "v-5bo229gafq",
-            "x": -17.2,
-            "z": 20.2
-          },
-          {
-            "id": "v-cs2ngo8v68",
-            "x": 32.2,
-            "z": 20.2
-          }
-        ],
-        "closed": false,
-        "pluginVersion": 1,
-        "params": {
-          "driveway": true,
-          "drivewayLength": 4,
-          "drivewayShift": 1.475,
-          "drivewaySlant": 0,
-          "drivewaySpread": 0,
-          "drivewaySurface": "blocks",
-          "drivewayTilt": 0,
-          "drivewayWidth": 6.85,
-          "fade": 5,
-          "line": true,
-          "pavement": "both",
-          "pavementWidth": 1.6,
-          "roadWidth": 5
-        }
       }
     ],
     "props": [
       {
         "id": "prop-1",
         "type": "prop.car",
-        "x": 9.8,
-        "z": 10.1,
-        "rotationDeg": 205,
+        "x": 8.2,
+        "z": 9.6,
+        "rotationDeg": 0,
         "pluginVersion": 1,
         "params": {
-          "color": "#47892f",
-          "rims": "#478e39",
-          "trim": "#2c2b26"
+          "color": "#2f5f8a"
         }
       },
       {
@@ -1551,8 +1449,8 @@
       {
         "id": "prop-6",
         "type": "prop.bicycle",
-        "x": 8.2,
-        "z": 5.467,
+        "x": 4.6,
+        "z": 9.467,
         "rotationDeg": 270,
         "pluginVersion": 1,
         "params": {
@@ -1577,6 +1475,18 @@
         "pluginVersion": 1,
         "params": {
           "seats": "two"
+        }
+      },
+      {
+        "id": "prop-m7zkoxphtt",
+        "type": "prop.basketball",
+        "x": 1.4,
+        "z": 11,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {
+          "color": "#d4691e",
+          "seams": "#1f1a17"
         }
       }
     ]
@@ -1715,5 +1625,185 @@
     "kitchen.open",
     "living.open",
     "parking.open"
+  ],
+  "birds": [
+    {
+      "id": "bird-8g4jshdfmi",
+      "coat": "grey",
+      "size": 2,
+      "delaySec": 3,
+      "againSec": 15,
+      "actions": [
+        {
+          "id": "action-nmwt1c8ehc",
+          "type": "arrive",
+          "path": [
+            {
+              "id": "stop-h6muvl49a3",
+              "x": -11.17,
+              "z": 12.49,
+              "y": 13.9
+            },
+            {
+              "id": "stop-tl0jegxio3",
+              "x": -4.17,
+              "z": 8.99,
+              "y": 11.7
+            },
+            {
+              "id": "stop-npljtuctdd",
+              "x": 1.23,
+              "z": 5.09,
+              "y": 9.6
+            },
+            {
+              "id": "stop-4o1xs5qmsb",
+              "x": 4.83,
+              "z": 2.49
+            }
+          ],
+          "stepSec": 1.2
+        },
+        {
+          "id": "action-67h6vtlatn",
+          "type": "wait",
+          "seconds": 5
+        },
+        {
+          "id": "action-61gcw51a5o",
+          "type": "walk",
+          "path": [
+            {
+              "id": "stop-nt8gssz5e3",
+              "x": 1.129,
+              "z": 2.4969
+            }
+          ],
+          "speed": 0.35
+        },
+        {
+          "id": "action-v5jydsrlx7",
+          "type": "wait",
+          "seconds": 3
+        },
+        {
+          "id": "action-zow4ug5sth",
+          "type": "fly",
+          "path": [
+            {
+              "id": "stop-zb2euoh22j",
+              "x": 1.464,
+              "z": 6.2678,
+              "y": 7.4
+            },
+            {
+              "id": "stop-9ickblhxl7",
+              "x": 1.4947,
+              "z": 8.9628
+            }
+          ],
+          "stepSec": 1.2
+        },
+        {
+          "id": "action-emjlskq1kd",
+          "type": "wait",
+          "seconds": 5
+        },
+        {
+          "id": "action-aaqqbvj7nr",
+          "type": "leave",
+          "path": [
+            {
+              "id": "stop-r1k7o9714h",
+              "x": 6.7146,
+              "z": 7.5075,
+              "y": 4
+            },
+            {
+              "id": "stop-1jjgqcigae",
+              "x": 15.4108,
+              "z": 12.3843,
+              "y": 2.6
+            },
+            {
+              "id": "stop-0vtn4kki8v",
+              "x": 27.2576,
+              "z": 26.5621,
+              "y": 2
+            }
+          ],
+          "stepSec": 1.2
+        }
+      ]
+    },
+    {
+      "id": "bird-a9w7ul4qeg",
+      "coat": "grey",
+      "size": 2,
+      "delaySec": 7,
+      "againSec": 15,
+      "actions": [
+        {
+          "id": "action-wx9j74gxpz",
+          "type": "arrive",
+          "path": [
+            {
+              "id": "stop-owaf7sgjk4",
+              "x": -0.3604,
+              "z": -15.8837,
+              "y": 13.9
+            },
+            {
+              "id": "stop-1h3pst7lbq",
+              "x": 0.6858,
+              "z": -8.0907,
+              "y": 11.7
+            },
+            {
+              "id": "stop-m79asybjue",
+              "x": 7.7524,
+              "z": -2.7303,
+              "y": 9.6
+            },
+            {
+              "id": "stop-njtwn6nykw",
+              "x": 9.597,
+              "z": 2.508
+            }
+          ],
+          "stepSec": 1.2
+        },
+        {
+          "id": "action-2dzareyycf",
+          "type": "wait",
+          "seconds": 5
+        },
+        {
+          "id": "action-dqphv311hk",
+          "type": "leave",
+          "path": [
+            {
+              "id": "stop-k8b5jlvrq1",
+              "x": -4.9071,
+              "z": -6.2549,
+              "y": 5.9
+            },
+            {
+              "id": "stop-qn9gfk84ma",
+              "x": -12.7791,
+              "z": -8.6069,
+              "y": 7.9
+            },
+            {
+              "id": "stop-1krjq988bd",
+              "x": -16.8713,
+              "z": -11.8949,
+              "y": 12.9
+            }
+          ],
+          "stepSec": 1.2
+        }
+      ]
+    }
   ]
 }

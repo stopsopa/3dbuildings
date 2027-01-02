@@ -18,6 +18,7 @@ import type { Environment } from "../component/environment.ts";
 import { browserEnvironment } from "../component/environment.ts";
 import { outlineArea } from "../core/geometry/plane.ts";
 import type { SceneDescription } from "../core/build.ts";
+import type { Vec3 } from "../core/parts.ts";
 import { NAMES as ROOF_NAMES } from "../core/roof/roofs.ts";
 import { buildScene, InvalidDesignError } from "../core/build.ts";
 import type { IdGenerator } from "../core/ids.ts";
@@ -50,7 +51,28 @@ import { DRIVEWAY, dragSite, pickSite, removeDriveway, selectionOf, withDraft } 
 import type { CodeEditor, CreateCodeEditor } from "./code-editor.ts";
 import { createAceCodeEditor } from "./code-editor.ts";
 import { EDITOR_HELP } from "./help.ts";
+import { levelIcon, roomIcon } from "./list-icons.ts";
+import { arrowAt, BIRD_PATH, birdParts, pathPartOf } from "./bird-parts.ts";
+import type { BirdTimes, ChosenBird } from "./bird-form.ts";
 import { createInspector } from "./inspector.ts";
+import {
+  addAction,
+  addBird,
+  birdName,
+  canRemoveStop,
+  deleteBird,
+  findAction,
+  findBird,
+  insertStop,
+  isPerch,
+  moveStop,
+  pathOf,
+  pathsOf,
+  removeAction,
+  removeStop,
+  surfaceFor,
+} from "./model/bird-commands.ts";
+import { pullDot } from "./model/bird-tool.ts";
 import { emphasize } from "./emphasis.ts";
 import {
   addLevel,
@@ -64,6 +86,7 @@ import {
   levelBelow,
   moveRoom,
   removeCorner,
+  removeWall,
   removeLevel,
   splitEdge,
   updateOpening,
@@ -95,6 +118,7 @@ import {
   turnProp,
   updateGround,
   updateProp,
+  FENCE,
   usualGround,
 } from "./model/site-commands.ts";
 import { addPipe, deletePipe, movePipe, pipesOf } from "./model/pipe-commands.ts";
@@ -161,6 +185,9 @@ const withoutGrip = (selection: Selection): Selection => {
   return rest;
 };
 type GroundTool = Extract<ToolName, "ground" | "ground-shape">;
+/** false: that side of the room is open already */
+const hasWall = ({ rooms }: Design, { roomId, edgeId }: { roomId: string; edgeId: string }): boolean =>
+  rooms.find(({ id }) => id === roomId)?.walls[edgeId]?.kind !== "none";
 const isGroundTool = (name: ToolName): name is GroundTool => name === "ground" || name === "ground-shape";
 const siteIdOf = (selection: Extract<Selection, { kind: "ground" | "fence" | "prop" }>): string =>
   selection.kind === "ground" ? selection.groundId : selection.kind === "fence" ? selection.fenceId : selection.propId;
@@ -173,7 +200,7 @@ const PREVIEW: ConfigLayer = {
   // one which is behind a wall can still be taken
   icons: { occlusion: "dim" },
 };
-const LAYER_NAMES = { roof: "Roof", garden: "Garden" } as const;
+const LAYER_NAMES = { roof: "Roof", garden: "Garden", birds: "Birds" } as const;
 type View = "plan" | "house" | "split" | "raw";
 
 /** text -> design, or the reasons why it is not one */
@@ -341,6 +368,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     /** the next door or window is of the kind which was chosen last, by "door" and "window" */
     const openingTypes = new Map<string, string>();
     let lastFrame: string = DEFAULT_FRAME;
+    let lastFence: string = FENCE;
     let alone = false;
     let wholeHouse = false;
     let snapped: Snapped | null = null;
@@ -434,7 +462,13 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         halfWall: design.walls.exteriorThickness / 2,
         snapped,
       });
+      if (fitsPlan) {
+        // all of the new path has to be seen
+        fitsPlan = false;
+        plan.fit();
+      }
       drawHouse(design);
+      followBird();
       drawLevels(design);
       drawCatalogue(design);
       inspector.show({ design, levelId, layer, selection, walls: scene.walls });
@@ -463,7 +497,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         selection?.kind !== "prop" &&
         selection?.kind !== "furniture" &&
         (!selection?.roomId || selection.kind === "opening");
-      buttons.remove.disabled = selection === null || selection.kind === "wall";
+      buttons.remove.disabled = selection === null || (selection.kind === "wall" && !hasWall(design, selection));
       for (const [name, button] of Object.entries({
         ...toolButtons,
         grid: buttons.grid,
@@ -538,6 +572,10 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
           const type = [...ground, ...fences, ...props].find(({ id }) => id === chosenId)?.type ?? "";
           return (findEditor(type)?.label ?? type).toLowerCase();
         }
+        case "bird": {
+          const bird = findBird(design, selection.birdId);
+          return bird ? birdName(design, bird).toLowerCase() : null;
+        }
         default:
           return selection?.kind ?? null;
       }
@@ -551,9 +589,18 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     let groundTool: GroundTool = "ground";
     /** the last thing was done in the picture of the house, not on the plan */
     let handOnHouse = false;
+    /** metres of a pixel, in steps: dots and arrows of birds are as big in every picture */
+    let birdScale = 0.05;
+    function followZoom(): void {
+      const next = 2 ** (Math.round(Math.log2(viewer.metresPerPixel()) * 3) / 3);
+      if (layer === "birds" && next !== birdScale) {
+        birdScale = next;
+        scheduleDraw();
+      }
+    }
     function drawHouse(design: Design): void {
       const draft = layer === "garden" || toolName === "furniture" ? tool.draft() : null;
-      const input = [scene, levelId, selection, wholeHouse, layer, JSON.stringify(draft)];
+      const input = [scene, levelId, selection, wholeHouse, layer, JSON.stringify(draft), birdScale];
       if (input.every((value, index) => value === drawnHouse[index])) {
         return;
       }
@@ -562,7 +609,14 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         draft?.kind === "outline" && draft.furniture
           ? { ...design, furniture: [...design.furniture, draft.furniture] }
           : withDraft(design, toolName, draft, groundType);
-      const built = placing ? buildScene(placing) : scene;
+      const house = placing ? buildScene(placing) : scene;
+      const built =
+        layer === "birds"
+          ? {
+              ...{ ...house, icons: [], cameras: [] },
+              parts: [...house.parts, ...birdParts(design, surfaceFor(design, scene), selection, birdScale)],
+            }
+          : house;
       const [chosen_, whole] = [selection, wholeHouse];
       const markOnly = layer !== "floor";
       // called again when a model arrives
@@ -589,12 +643,15 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       label: string,
       selected: boolean,
       choose: () => void,
-      picture: HTMLElement | null = null,
+      /** name of an icon, or a picture of a material */
+      picture: string | HTMLElement,
     ): HTMLElement {
       const item = h(
         "li",
         { "data-testid": testId, tabindex: 0, role: "option", "aria-selected": String(selected) },
-        picture,
+        typeof picture === "string"
+          ? h("span", { class: "gcp-icon", "data-icon": picture, "aria-hidden": "true" })
+          : picture,
         label,
       );
       item.addEventListener("click", choose);
@@ -612,14 +669,23 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       for (const [name, list] of [
         ["roof", roofLayer],
         ["garden", gardenLayer],
+        ["birds", birdsLayer],
       ] as const) {
-        list.replaceChildren(listItem(`layer:${name}`, LAYER_NAMES[name], layer === name, () => show(name)));
+        list.replaceChildren(
+          listItem(`layer:${name}`, LAYER_NAMES[name], layer === name, () => show(name), `layer-${name}`),
+        );
       }
       levels.replaceChildren(
         ...[...all]
           .sort((a, b) => b.elevation - a.elevation)
           .map(({ id, name }) =>
-            listItem(`level:${id}`, name || id, layer === "floor" && id === levelId, () => show("floor", id)),
+            listItem(
+              `level:${id}`,
+              name || id,
+              layer === "floor" && id === levelId,
+              () => show("floor", id),
+              levelIcon(all, id),
+            ),
           ),
       );
       levelRemove.button.disabled = all.length < 2 || layer !== "floor";
@@ -635,22 +701,46 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       const patchId = !drawing && selection?.kind === "ground" ? selection.groundId : null;
       const patch = design.site.ground.find(({ id }) => id === patchId);
       const material = patch?.type ?? groundType ?? usualGround(design);
-      const next = JSON.stringify([layer, toolName, propType, furnitureType, drawing, patchId, material]);
+      const flock = layer === "birds" ? [(design.birds ?? []).map(({ id, name }) => [id, name]), selection] : [];
+      const next = JSON.stringify([layer, toolName, propType, furnitureType, drawing, patchId, material, flock]);
       if (next === shownCatalogue) {
         return;
       }
       shownCatalogue = next;
       swatches.forget();
+      birdAdd.hidden = layer !== "birds";
+      if (layer === "birds") {
+        const chosen = selection?.kind === "bird" ? selection.birdId : null;
+        catalogueTitle.textContent = "Birds";
+        catalogue.replaceChildren(
+          ...(design.birds ?? []).map((bird) =>
+            listItem(
+              `bird:${bird.id}`,
+              birdName(design, bird),
+              bird.id === chosen,
+              () => selectBird({ kind: "bird", roomId: null, birdId: bird.id }),
+              "bird",
+            ),
+          ),
+        );
+        return;
+      }
       catalogueTitle.textContent = layer === "floor" ? "Furniture" : drawing || patch ? "Ground" : "Things";
       if (layer === "floor") {
         catalogue.replaceChildren(
           ...EDITORS.filter(({ id }) => ["furniture", "living"].includes(findRuntime(id)?.kind ?? ""))
             .sort((a, b) => a.label.localeCompare(b.label))
             .map(({ id, label }) =>
-              listItem(`furniture:${id}`, label, toolName === "furniture" && id === furnitureType, () => {
-                furnitureType = id;
-                use("furniture");
-              }),
+              listItem(
+                `furniture:${id}`,
+                label,
+                toolName === "furniture" && id === furnitureType,
+                () => {
+                  furnitureType = id;
+                  use("furniture");
+                },
+                id,
+              ),
             ),
         );
         return;
@@ -681,10 +771,16 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
             const kind = findRuntime(id)?.kind;
             const name = kind === "hose" || kind === "street" ? kind : "prop";
             const chosen = toolName === name && (name !== "prop" || id === propType);
-            return listItem(`thing:${id}`, label, chosen, () => {
-              propType = name === "prop" ? id : propType;
-              use(name);
-            });
+            return listItem(
+              `thing:${id}`,
+              label,
+              chosen,
+              () => {
+                propType = name === "prop" ? id : propType;
+                use(name);
+              },
+              id,
+            );
           }),
       );
     }
@@ -698,7 +794,13 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
           .rooms.filter((room) => room.level === levelId)
           .sort((a, b) => (a.name ?? a.id).localeCompare(b.name ?? b.id, undefined, { numeric: true }))
           .map(({ id, name }) =>
-            listItem(`room:${id}`, name || id, selection?.roomId === id, () => select({ kind: "room", roomId: id })),
+            listItem(
+              `room:${id}`,
+              name || id,
+              selection?.roomId === id,
+              () => select({ kind: "room", roomId: id }),
+              roomIcon(name),
+            ),
           ),
       );
     }
@@ -735,8 +837,14 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         if (!stay) {
           viewer.setConfig({
             ...PREVIEW,
-            view: { targetOffset: MIDDLE, frame: layer === "garden" ? "site" : "house" },
+            view: {
+              ...{ targetOffset: MIDDLE, frame: layer === "garden" || layer === "birds" ? "site" : "house" },
+            },
           });
+          if (layer === "birds") {
+            // the sky around it too
+            viewer.setView({ ...viewer.getView(), distance: 1.5 });
+          }
         }
         // each of the plans has its own tools
         use("select");
@@ -747,7 +855,80 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
 
     function select(next: Selection | null): void {
       selection = next;
+      if (next?.kind !== "bird") {
+        stopBird();
+      }
       scheduleDraw();
+    }
+
+    // ---- birds: when what happens, and seeing it
+
+    let birdTimes: BirdTimes = new Map();
+    let birdNow: string | null = null;
+    let birdPlays = false;
+    let fitsPlan = false;
+    let cancelBird: (() => void) | null = null;
+    closing.signal.addEventListener("abort", () => cancelBird?.());
+
+    function stopBird(): void {
+      birdPlays = false;
+      birdNow = null;
+      viewer.showBird(null);
+    }
+    function selectBird(chosen: ChosenBird): void {
+      if (layer !== "birds") {
+        show("birds", levelId, chosen, true);
+      } else {
+        select(chosen);
+      }
+    }
+    /** how long everything takes is known only after the whole flight was worked out: not while a dot is pulled */
+    function followBird(): void {
+      cancelBird?.();
+      const chosen = selection?.kind === "bird" && layer === "birds" ? selection : null;
+      if (!chosen) {
+        return;
+      }
+      cancelBird = environment.after(120, () => {
+        cancelBird = null;
+        const film = viewer.birdFilm(chosen.birdId);
+        const scenes = film?.scenes ?? [];
+        birdTimes = new Map(scenes.map(({ id, from, to }) => [id, { from, to }]));
+        if (!birdPlays && film) {
+          // it stands where the chosen action ends. Gone at the end: where it flew up
+          const own = scenes.find(({ id }) => id === chosen.actionId) ?? scenes[0];
+          const isLast = film.staysFrom === null && own === scenes.at(-1);
+          viewer.showBird(chosen.birdId, own ? (isLast ? own.from : Math.max(own.from, own.to - 0.05)) : 0);
+        }
+        showForm();
+      });
+    }
+    const showForm = () => inspector.show({ design: undo.current(), levelId, layer, selection, walls: scene.walls });
+
+    function playBird(from: string | null): void {
+      const chosen = selection?.kind === "bird" ? selection : null;
+      if (!chosen || (birdPlays && from === null)) {
+        stopBird();
+        followBird();
+        showForm();
+        return;
+      }
+      const film = viewer.birdFilm(chosen.birdId);
+      birdPlays = true;
+      viewer.showBird(chosen.birdId, film?.scenes.find(({ id }) => id === from)?.from ?? 0, (second) => {
+        const scenes = viewer.birdFilm(chosen.birdId)?.scenes ?? [];
+        const now = second === null ? null : (scenes.find(({ to }) => second < to)?.id ?? null);
+        const ended = second === null;
+        if (now !== birdNow || ended) {
+          birdNow = now;
+          birdPlays = !ended;
+          if (ended) {
+            followBird();
+          }
+          showForm();
+        }
+      });
+      showForm();
     }
 
     // ---- tools
@@ -768,6 +949,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         groundType: () => groundType,
         openingType: (usual) => openingTypes.get(usual.split(".")[0] as string) ?? usual,
         frame: () => lastFrame,
+        fenceType: () => lastFence,
         scene: () => scene,
         reach: () => plan.metres(REACH_PX),
         attraction: () => plan.metres(ATTRACTION_PX),
@@ -857,6 +1039,13 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
           } else if (selection?.kind === "icon") {
             const { iconId } = selection;
             apply(moveIconBy(undo.current(), scene, iconId, by, 0), `nudge-${iconId}`);
+          } else if (selection?.kind === "bird") {
+            const { birdId, actionId, stopId } = selection;
+            const stop = pathOf(findAction(findBird(undo.current(), birdId), actionId)).find(({ id }) => id === stopId);
+            if (stop && actionId) {
+              const moved = { x: stop.x + by.x, z: stop.z + by.z };
+              apply(moveStop(undo.current(), birdId, actionId, stop.id, moved), `nudge-${stop.id}`);
+            }
           } else if (selection?.kind === "furniture") {
             const { furnitureId } = selection;
             const place = undo.current().furniture.find(({ id }) => id === furnitureId)?.place;
@@ -927,7 +1116,131 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         (ground && anchorInAir(undo.current(), scene, "garden", levelId, [ground.x, GROUND_TOP, ground.z]))
       );
     };
-    const inHouse: HouseTool = {
+    /** the same dots in the air: pulled sideways as high as they are, by their arrow up and down */
+    let pulled: { chosen: ChosenBird; design: Design; up: number | null; height: number; merge: string } | null = null;
+    let pressedPath: { action: string; time: number } | null = null;
+    const isPath = ({ kind }: { kind: string }) => kind === BIRD_PATH;
+    /** how high on an upright line through a place the pointer is */
+    const heightAt = ({ from, towards }: Spot, { x, z }: Point): number => {
+      const flat = { x: x - from[0], z: z - from[2] };
+      const along = towards[0] ** 2 + towards[2] ** 2;
+      return from[1] + (along > 1e-9 ? (flat.x * towards[0] + flat.z * towards[2]) / along : 0) * towards[1];
+    };
+    /** a hand catches dots and the arrow from a few pixels away, the line only when it is on it */
+    const pathAt = (spot: Spot): ReturnType<typeof pathPartOf> => {
+      const CATCH = 11;
+      const design = undo.current();
+      const chosen = selection?.kind === "bird" ? selection : null;
+      const bird = findBird(design, chosen?.birdId ?? "");
+      const surface = surfaceFor(design, scene);
+      const handles = (bird?.actions ?? []).flatMap((action) =>
+        pathOf(action).flatMap(({ id, x, z, y }) => {
+          const stands = isPerch(action, id) || y === undefined;
+          const at: Vec3 = [x, stands ? surface(x, z) + 0.1 : y, z];
+          const found = { birdId: bird?.id ?? "", actionId: action.id, stopId: id };
+          const own = action.id === chosen?.actionId ? 2 : 0;
+          return [
+            { ...found, up: false, off: spot.near(at) - own },
+            ...(id === chosen?.stopId && !stands
+              ? [0.6, 1, 1.35].map((share) => {
+                  const middle = arrowAt(at, birdScale);
+                  const place: Vec3 = [x, at[1] + (middle[1] - at[1]) * share, z];
+                  return { ...found, up: true, off: spot.near(place) };
+                })
+              : []),
+          ];
+        }),
+      );
+      const [near] = handles.sort((a, b) => a.off - b.off);
+      if (near && near.off <= CATCH) {
+        const { off: _pixels, ...found } = near;
+        return found;
+      }
+      return spot.hit ? pathPartOf(spot.hit.part) : null;
+    };
+    const birdHand: HouseTool = {
+      down(spot) {
+        const found = pathAt(spot);
+        if (!found) {
+          return false;
+        }
+        const { birdId, actionId, stopId, up } = found;
+        const design = undo.current();
+        const surface = surfaceFor(design, scene);
+        if (stopId === undefined && spot.hit) {
+          // twice on a line: another dot right there
+          const again = pressedPath?.action === actionId && environment.now() - pressedPath.time < 500;
+          pressedPath = { action: actionId, time: environment.now() };
+          const [x, y, z] = spot.hit.at;
+          const bird = findBird(design, birdId);
+          const points = bird ? (pathsOf(bird).find((path) => path.actionId === actionId)?.points ?? []) : [];
+          const near = points
+            .slice(1)
+            .map((to, index) => {
+              const from = points[index] as Point;
+              const long = Math.hypot(to.x - from.x, to.z - from.z) || 1;
+              return { index, off: (Math.hypot(x - from.x, z - from.z) + Math.hypot(x - to.x, z - to.z)) / long };
+            })
+            .sort((a, b) => a.off - b.off)[0];
+          const added =
+            again && near ? insertStop(design, ids, surface, birdId, actionId, near.index, { x, z, y }) : null;
+          if (added) {
+            pressedPath = null;
+            apply(added.design);
+            select({ kind: "bird", roomId: null, birdId, actionId, stopId: added.stopId });
+          } else {
+            select({ kind: "bird", roomId: null, birdId, actionId });
+          }
+          return true;
+        }
+        const chosen: ChosenBird = { kind: "bird", roomId: null, birdId, actionId, ...(stopId ? { stopId } : {}) };
+        const stop = pathOf(findAction(findBird(design, birdId), actionId)).find(({ id }) => id === stopId);
+        if (stop) {
+          select(chosen);
+          carries += 1;
+          const height = stop.y ?? surface(stop.x, stop.z);
+          pulled = {
+            ...{ chosen, design, height, merge: `drag-house-${carries}` },
+            up: up ? heightAt(spot, stop) - height : null,
+          };
+        }
+        return true;
+      },
+      move(spot) {
+        if (!pulled) {
+          return;
+        }
+        const { chosen, design, up, height, merge } = pulled;
+        const { birdId, actionId = "", stopId = "" } = chosen;
+        const action = findAction(findBird(design, birdId), actionId);
+        const stop = pathOf(action).find(({ id }) => id === stopId);
+        if (up !== null && stop) {
+          apply(
+            moveStop(design, birdId, actionId, stopId, { y: Math.round((heightAt(spot, stop) - up) * 10) / 10 }),
+            merge,
+          );
+          return;
+        }
+        const on = isPerch(action, stopId) ? spot.behind(isPath) : null;
+        const point = on ? { x: on.at[0], z: on.at[2] } : spot.on(isPerch(action, stopId) ? GROUND_TOP : height);
+        if (point) {
+          apply(pullDot(design, scene, chosen, point, free), merge);
+        }
+      },
+      up() {
+        pulled = null;
+      },
+      click: () => true,
+      hover(spot) {
+        const found = pathAt(spot);
+        return found ? (found.up ? "ns-resize" : found.stopId ? "move" : "pointer") : null;
+      },
+    };
+    const byLayer =
+      <K extends keyof HouseTool>(name: K) =>
+      (spot: Spot): ReturnType<HouseTool[K]> =>
+        (layer === "birds" ? birdHand : onHouse)[name](spot) as ReturnType<HouseTool[K]>;
+    const onHouse: HouseTool = {
       down(spot) {
         handOnHouse = true;
         if (toolName === "icon") {
@@ -1093,6 +1406,16 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         return found?.kind === "pipe" || canCarry(found) ? "move" : found ? "pointer" : null;
       },
     };
+    const inHouse: HouseTool = {
+      down(spot) {
+        handOnHouse = true;
+        return byLayer("down")(spot);
+      },
+      move: byLayer("move"),
+      up: byLayer("up"),
+      click: byLayer("click"),
+      hover: byLayer("hover"),
+    };
 
     // ---- screen
 
@@ -1187,6 +1510,26 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
             ui.confirm(source, `Delete the icon "${nameOfSelected(undo.current())}"?`, "Delete", () =>
               apply(deleteIcon(undo.current(), chosen.iconId)),
             );
+          } else if (chosen?.kind === "bird") {
+            const { birdId, actionId, stopId } = chosen;
+            const design = undo.current();
+            const bird = findBird(design, birdId);
+            const action = findAction(bird, actionId);
+            if (action && stopId !== undefined && canRemoveStop(action)) {
+              apply(removeStop(design, birdId, action.id, stopId));
+              select({ kind: "bird", roomId: null, birdId, actionId: action.id });
+            } else if (action && action.type !== "arrive") {
+              ui.confirm(
+                source,
+                "Delete this action? What comes after it goes on from where the bird is then.",
+                "Delete",
+                () => apply(removeAction(undo.current(), birdId, action.id)),
+              );
+            } else if (bird) {
+              ui.confirm(source, `Delete ${birdName(design, bird).toLowerCase()}?`, "Delete", () =>
+                apply(deleteBird(undo.current(), birdId)),
+              );
+            }
           } else if (chosen?.kind === "pipe") {
             apply(deletePipe(undo.current(), chosen, chosen.pipeId));
             select(null);
@@ -1210,6 +1553,14 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
             ui.confirm(source, "Delete this opening? It closes.", "Delete", () =>
               apply(deleteOpening(undo.current(), chosen.openingId)),
             );
+          } else if (chosen?.kind === "wall") {
+            const { design, things } = removeWall(undo.current(), scene.openings, chosen.roomId, chosen.edgeId);
+            if (things === 0) {
+              apply(design);
+              return;
+            }
+            const also = `With ${things} ${things === 1 ? "thing" : "things"} in it or on it.`;
+            ui.confirm(source, `Delete this wall? ${also} The floor stays.`, "Delete", () => apply(design));
           } else if (chosen?.kind === "corner") {
             apply(removeCorner(undo.current(), chosen.roomId, chosen.edgeId));
           } else if (chosen) {
@@ -1298,7 +1649,6 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         "bricks",
       ),
       fence: button("tool-fence", "Fence", () => use("fence"), "fence"),
-      prop: button("tool-prop", "Thing", () => use("prop"), "thing"),
       icon: button("tool-icon", "Icon", () => use("icon"), "icon"),
     };
     const toolButtons = Object.fromEntries(
@@ -1328,6 +1678,17 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       });
     const roofLayer = list("roof-layer", "Roof");
     const gardenLayer = list("garden-layer", "Garden");
+    const birdsLayer = list("birds-layer", "Birds");
+    const birdAdd = h(
+      "div",
+      { class: "dh-levels gcp-small" },
+      button("bird-add", "Add a bird", () => {
+        const added = addBird(undo.current(), ids, scene);
+        apply(added.design);
+        fitsPlan = true;
+        select({ kind: "bird", roomId: null, birdId: added.birdId });
+      }),
+    );
     const levels = list("levels", "Floors");
     const catalogueTitle = h("h2", {}, "Things");
     const groundDraw = ui.radios(
@@ -1472,6 +1833,49 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         openingTypes.set(type.split(".")[0] as string, type);
         lastFrame = frame;
       },
+      choseFence(type) {
+        lastFence = type;
+      },
+      selectBird,
+      addAction(after, type) {
+        const chosen = selection?.kind === "bird" ? selection : null;
+        const design = undo.current();
+        const added = chosen && addAction(design, ids, surfaceFor(design, scene), chosen.birdId, after, type);
+        if (chosen && added) {
+          apply(added.design);
+          select({ kind: "bird", roomId: null, birdId: chosen.birdId, actionId: added.actionId });
+        }
+      },
+      addStop() {
+        if (selection?.kind !== "bird" || selection.actionId === undefined) {
+          return;
+        }
+        const { birdId, actionId, stopId } = selection;
+        const design = undo.current();
+        const bird = findBird(design, birdId);
+        const points = bird ? (pathsOf(bird).find((path) => path.actionId === actionId)?.points ?? []) : [];
+        const held = points.findIndex(({ id }) => id === stopId);
+        const long = (index: number) => {
+          const [a, b] = [points[index], points[index + 1]];
+          return a && b ? Math.hypot(b.x - a.x, b.z - a.z) : 0;
+        };
+        const longest = points.reduce((best, _point, index) => (long(index) > long(best) ? index : best), 0);
+        const segment = held === -1 ? longest : Math.min(held, points.length - 2);
+        const added = insertStop(design, ids, surfaceFor(design, scene), birdId, actionId, segment);
+        if (added) {
+          apply(added.design);
+          select({ kind: "bird", roomId: null, birdId, actionId, stopId: added.stopId });
+        }
+      },
+      removeStop() {
+        if (selection?.kind === "bird" && selection.actionId !== undefined && selection.stopId !== undefined) {
+          const { birdId, actionId, stopId } = selection;
+          apply(removeStop(undo.current(), birdId, actionId, stopId));
+          select({ kind: "bird", roomId: null, birdId, actionId });
+        }
+      },
+      playBird,
+      birdState: () => ({ times: birdTimes, playing: birdPlays, now: birdNow }),
       eventsGuide: hasEndpoint(settings, "readEventsGuide") ? client.eventsGuideUrl(key) : null,
       chooseIcon(iconId) {
         const placed = scene.icons.find(({ icon }) => icon.id === iconId);
@@ -1514,11 +1918,13 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         roofLayer,
         levels,
         gardenLayer,
+        birdsLayer,
         h("div", { class: "dh-levels gcp-small" }, levelAdd, levelRemove),
         roomsTitle,
         rooms,
         catalogueTitle,
         groundDraw.element,
+        birdAdd,
         catalogue,
       ),
       plan_,
@@ -1640,6 +2046,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       design: undo.current(),
       config: PREVIEW,
       tool: inHouse,
+      onDraw: () => followZoom(),
       onLook(look) {
         inspector.setLook(look);
         swatches.setLook(look);

@@ -12,6 +12,7 @@ import {
   addGround,
   addPointAfter,
   addPointAt,
+  changeFenceType,
   removePoint,
   addProp,
   deleteFromSite,
@@ -44,6 +45,28 @@ const drive = made(addGround(lawn.design, ids, box(8, 2, 3, 8)));
 const fence = made(addFence(drive.design, ids, [at(-5, 10), at(-5, -5), at(15, -5)], false));
 const car = addProp(fence.design, ids, { type: "prop.car", x: 9.5, z: 6, rotationDeg: 0 });
 const garden: Design = car.design;
+
+describe("kinds of fences, things with doors", () => {
+  it("a hedge along the same line: height is kept, what it does not know is gone, a street is no fence", () => {
+    const { design, fenceId } = fence;
+    const hedge = changeFenceType(design, fenceId, "fence.hedge");
+    const [before, after] = [design, hedge].map(({ site }) => site.fences.find(({ id }) => id === fenceId));
+    assert.strictEqual(after?.type, "fence.hedge");
+    assert.deepStrictEqual(after?.path, before?.path);
+    assert.deepStrictEqual([after?.params["height"], after?.params["ownColor"]], [before?.params["height"], undefined]);
+    assert.ok(validateDesign(hedge).ok);
+    assert.strictEqual(changeFenceType(design, fenceId, "street.road"), design);
+    assert.strictEqual(changeFenceType(design, fenceId, "fence.nobody"), design);
+  });
+
+  it("the door of a shed opens to the outside", () => {
+    const shed = addProp(house, ids, { type: "prop.shed", x: 12, z: 2, rotationDeg: 0 });
+    const [door, ...more] = buildScene(shed.design).parts.filter(({ kind, swing }) => kind === "prop" && swing);
+    assert.ok(door?.swing && more.length === 0);
+    assert.strictEqual(door.swing.kind, "opens");
+    assert.ok(door.swing.degrees > 90);
+  });
+});
 
 describe("lines stick to horizontal and vertical", () => {
   const drag = (type: string, path: Point[], index: number, to: Point, more: object = {}) => {

@@ -11,7 +11,7 @@ import type { Shape, Vec3 } from "../core/parts.ts";
 import type { SlotName } from "../theme-api/slots.ts";
 export type { SlotName } from "../theme-api/slots.ts";
 
-export { ball, blob, box, leaned, photo, softBox, tube, turnedBody } from "../core/parts.ts";
+export { ball, blob, box, leaned, photo, profile, softBox, tube, turnedBody } from "../core/parts.ts";
 export type { Shape, Vec3 } from "../core/parts.ts";
 
 export { PASTEL, WOOD } from "../core/interior/palette.ts";

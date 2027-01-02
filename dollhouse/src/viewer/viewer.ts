@@ -69,6 +69,7 @@ import { sunLight, turnBetween } from "./sun.ts";
 import { yardOf } from "./yard.ts";
 import { createSlam } from "./slam.ts";
 import { createSmoke } from "./smoke.ts";
+import { createBirds } from "./birds/birds.ts";
 import type { IconLayout } from "./icons/layout.ts";
 import { facing, layoutIcons, NO_LAYOUT } from "./icons/layout.ts";
 import { createIconOverlay } from "./icons/overlay.ts";
@@ -96,6 +97,10 @@ export type Spot = {
   /** the camera of this icon, or what it sees, is under it */
   onCamera: (iconId: string) => boolean;
   on: (height: number) => Point | null;
+  /** pixels between the pointer and a place, as they are seen */
+  near: (place: Vec3) => number;
+  /** the first thing under it which is not one of these */
+  behind: (passed: (part: Part) => boolean) => Hit | null;
 };
 
 /** the editor works on the house itself. Everything it does not take turns the house, as always */
@@ -124,6 +129,8 @@ const SUN_STEP_DEG = 0.25;
 const CLEAR_SKY = 30;
 /** smoke is slow: 30 pictures in a second are enough for it, and leave the battery alone */
 const SMOKE_FRAME_MS = 32;
+/** birds vanish this quickly when the roof is lifted from under them */
+const BIRDS_GO_MS = 350;
 
 export type ViewerOptions = MountOptions & {
   /** internal, for the editor */
@@ -206,6 +213,14 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   const smoke = createSmoke();
   let cancelSmoke: (() => void) | null = null;
   let smokeDrawn = -Infinity;
+  const birds = createBirds();
+  let cancelBirds: (() => void) | null = null;
+  /** when their time began. It stands still while nobody sees the house */
+  let birdsFrom: number | null = null;
+  let birdsHidden: number | null = null;
+  let birdsDrawn = -Infinity;
+  /** 1 = there, 0 = gone because the roof they sit on is off */
+  let birdsThere = 1;
   const play = createPlay();
   const leaves = createLeaves();
   let yard = yardOf(scene);
@@ -680,6 +695,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       backend?.setBricks([]);
       requestDraw();
       startSmoke();
+      flutter();
       return;
     }
     flights.change(scene.levels, before, peel, environment.now());
@@ -697,6 +713,10 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
         }
       }
       backend?.setLifts(inside(flights.at(scene.levels, peel, now, flightHeight())));
+      if (!flights.moving()) {
+        startSmoke();
+        flutter();
+      }
     }
     backend?.setBricks(slam.bricks(now));
     requestDraw();
@@ -705,7 +725,8 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
 
   // ---- smoke of chimneys
 
-  /** goes on as long as there is smoke and somebody can see it. A roof which is off, or flies, does not smoke */
+  /** goes on as long as there is smoke and somebody can see it. A roof which is off, or flies, does not smoke,
+   * and it ends here then: fly() starts it again when the roof is back */
   function smoulder(): void {
     cancelSmoke?.();
     cancelSmoke = null;
@@ -716,15 +737,15 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     if (now - smokeDrawn >= SMOKE_FRAME_MS) {
       const lifts = flights.at(scene.levels, peel, now, 1);
       const chimneys = shown.filter((part) => part.smoke && !part.ghost);
+      const lit = chimneys.filter((part) => lifts.get(keyOfPart(part)) === 0);
       smoke.set(
-        chimneys
-          .filter((part) => lifts.get(keyOfPart(part)) === 0)
-          .map(({ label, smoke: mouths = [] }) => ({ key: label, mouths })),
+        lit.map(({ label, smoke: mouths = [] }) => ({ key: label, mouths })),
         now,
+        environment.reducedMotion(),
       );
       const puffs = smoke.at(now);
       const was = smokeDrawn;
-      smokeDrawn = puffs.length > 0 || chimneys.length > 0 ? now : -Infinity;
+      smokeDrawn = puffs.length > 0 || lit.length > 0 ? now : -Infinity;
       if (smokeDrawn === -Infinity) {
         if (was !== -Infinity) {
           backend.setSmoke([]);
@@ -743,6 +764,104 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   function startSmoke(): void {
     smokeDrawn = smokeDrawn === -Infinity ? smokeDrawn : 0;
     smoulder();
+  }
+
+  // ---- birds
+
+  /** the editor shows one alone: standing still at a second of its film, or from there on */
+  let watched: { id: string; from: number; since: number | null; each?: (second: number | null) => void } | null = null;
+
+  function showWatched(): void {
+    if (!backend || !watched) {
+      return;
+    }
+    const { id, from, since, each } = watched;
+    const film = birds.filmOf(id);
+    const second = from + (since === null ? 0 : (environment.now() - since) / 1000);
+    const isOver = !film || second >= (film.staysFrom === null ? film.seconds : film.staysFrom + 4);
+    const bird = isOver ? null : birds.alone(id, second);
+    backend.setBirds(bird ? [bird] : []);
+    requestDraw();
+    if (since !== null) {
+      if (isOver) {
+        watched = null;
+      } else {
+        cancelBirds = environment.nextFrame(flutter);
+      }
+      each?.(isOver ? null : second);
+    }
+  }
+
+  /** goes on as long as one of them is in the picture, and waits quietly for the next one */
+  function flutter(): void {
+    cancelBirds?.();
+    cancelBirds = null;
+    if (options.tool) {
+      // in the editor they fly only when somebody wants to see it
+      showWatched();
+      return;
+    }
+    if (!backend || !visible) {
+      return;
+    }
+    if (!birds.any()) {
+      if (birdsDrawn !== -Infinity) {
+        birdsDrawn = -Infinity;
+        backend.setBirds([]);
+      }
+      return;
+    }
+    const now = environment.now();
+    birdsFrom ??= now;
+    const isOpen = peel > 0 || flights.moving();
+    if (environment.reducedMotion()) {
+      backend.setBirds(isOpen ? [] : birds.resting());
+      requestDraw();
+      return;
+    }
+    const passed = birdsDrawn === -Infinity ? 0 : now - birdsDrawn;
+    const flock = birds.at((now - birdsFrom) / 1000);
+    const isGoing = isOpen && birdsThere > 0;
+    if (flock.isFast || isGoing || passed >= SMOKE_FRAME_MS || birdsDrawn === -Infinity) {
+      birdsThere = isOpen ? Math.max(0, birdsThere - passed / BIRDS_GO_MS) : 1;
+      birdsDrawn = now;
+      const there = birdsThere;
+      backend.setBirds(
+        there === 0
+          ? []
+          : flock.birds.map((bird) => ({
+              ...bird,
+              seen: bird.seen * there,
+              shade: { ...bird.shade, strength: bird.shade.strength * there },
+            })),
+      );
+      requestDraw();
+    }
+    if (isOpen && birdsThere === 0) {
+      // fly() calls them back when the roof is on again. Then they come as at the beginning
+      birdsFrom = null;
+      birdsDrawn = -Infinity;
+      return;
+    }
+    if (flock.birds.length > 0 || isGoing) {
+      cancelBirds = environment.nextFrame(flutter);
+    } else {
+      birdsDrawn = -Infinity;
+      cancelBirds = flock.next < Infinity ? environment.after(flock.next * 1000 + 1, flutter) : null;
+    }
+  }
+
+  /** nobody looks: time does not pass for them */
+  function pauseBirds(): void {
+    const now = environment.now();
+    if (!visible) {
+      birdsHidden ??= now;
+    } else if (birdsHidden !== null) {
+      birdsFrom = birdsFrom === null ? null : birdsFrom + now - birdsHidden;
+      birdsHidden = null;
+      birdsDrawn = -Infinity;
+    }
+    flutter();
   }
 
   // ---- doors and windows
@@ -896,6 +1015,25 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       towards: ray.towards,
       onCamera: (iconId) => isOnCamera(shown, ray, iconId),
       on: (height) => onHeight(ray, height),
+      near(place) {
+        const camera = currentCamera();
+        const to = place.map((value, axis) => value - (ray.from[axis as 0] as number)) as Vec3;
+        const [tx, ty, tz] = ray.towards;
+        const long = Math.hypot(tx, ty, tz);
+        const ahead = (to[0] * tx + to[1] * ty + to[2] * tz) / long;
+        if (ahead <= 0) {
+          return Infinity;
+        }
+        const aside = Math.sqrt(Math.max(0, to[0] ** 2 + to[1] ** 2 + to[2] ** 2 - ahead ** 2));
+        return aside / ahead / ((2 * Math.tan((camera.fovDeg * Math.PI) / 360)) / size.height);
+      },
+      behind: (passed) =>
+        pickPart(
+          still.filter((part) => !passed(part)),
+          ray,
+          inside(restingLifts(scene.levels, peel)),
+          swings.at(environment.now()),
+        ),
     };
   }
 
@@ -1036,6 +1174,8 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     drawToys();
     requestDraw();
     startSmoke();
+    birds.set(scene.birds, parts);
+    flutter();
     void loadModels();
   }
 
@@ -1415,6 +1555,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
         visible = next;
         requestDraw();
         startSmoke();
+        pauseBirds();
         touch();
       }),
     );
@@ -1426,6 +1567,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     cancelLift?.();
     cancelSwing?.();
     cancelSmoke?.();
+    cancelBirds?.();
     cancelPlay?.();
     turnings.forEach(({ cancel }) => cancel?.());
     cancelGlide?.();
@@ -1573,6 +1715,29 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       showing = show;
       canvas.setAttribute("aria-label", describe(name, scene));
       showParts();
+    },
+    /** internal, for the editor: metres a pixel is wide in the middle of the picture */
+    metresPerPixel(): number {
+      const { position, target, fovDeg } = currentCamera();
+      const far = Math.hypot(...position.map((value, axis) => value - (target[axis as 0] as number)));
+      return (2 * Math.tan((fovDeg * Math.PI) / 360) * far) / Math.max(1, size.height);
+    },
+    /** internal, for the editor: when everything of this bird happens */
+    birdFilm: (id: string) => birds.filmOf(id),
+    /**
+     * internal, for the editor: this bird alone. each: called with every picture while it flies, null = the end.
+     * Missing = it stands still at this second. id null = none
+     */
+    showBird(id: string | null, from = 0, each?: (second: number | null) => void): void {
+      watched = id === null ? null : { id, from, since: each ? environment.now() : null, ...(each ? { each } : {}) };
+      if (id === null) {
+        cancelBirds?.();
+        cancelBirds = null;
+        backend?.setBirds([]);
+        requestDraw();
+        return;
+      }
+      flutter();
     },
     destroy: () => base.destroy(),
   };

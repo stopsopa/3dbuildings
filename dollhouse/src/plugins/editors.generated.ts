@@ -5,7 +5,10 @@ import doorGarageEditorTs from "./door/garage/editor.ts";
 import doorGlazedEditorTs from "./door/glazed/editor.ts";
 import doorPanelEditorTs from "./door/panel/editor.ts";
 import doorSlidingEditorTs from "./door/sliding/editor.ts";
+import fenceHedgeEditorTs from "./fence/hedge/editor.ts";
+import fencePicketEditorTs from "./fence/picket/editor.ts";
 import fenceTimberPanelEditorTs from "./fence/timber-panel/editor.ts";
+import fenceWallEditorTs from "./fence/wall/editor.ts";
 import frameAluminiumAnthraciteEditorTs from "./frame/aluminium-anthracite/editor.ts";
 import frameTimberEditorTs from "./frame/timber/editor.ts";
 import frameUpvcWhiteEditorTs from "./frame/upvc-white/editor.ts";
@@ -39,6 +42,7 @@ import groundConcreteEditorTs from "./ground/concrete/editor.ts";
 import groundGrassEditorTs from "./ground/grass/editor.ts";
 import groundGravelEditorTs from "./ground/gravel/editor.ts";
 import groundPoolEditorTs from "./ground/pool/editor.ts";
+import groundWaterEditorTs from "./ground/water/editor.ts";
 import hoseGardenEditorTs from "./hose/garden/editor.ts";
 import livingCatEditorTs from "./living/cat/editor.ts";
 import livingFigureEditorTs from "./living/figure/editor.ts";
@@ -46,12 +50,17 @@ import openingPassageEditorTs from "./opening/passage/editor.ts";
 import propBallEditorTs from "./prop/ball/editor.ts";
 import propBasketballEditorTs from "./prop/basketball/editor.ts";
 import propBicycleEditorTs from "./prop/bicycle/editor.ts";
+import propBushEditorTs from "./prop/bush/editor.ts";
 import propCarEditorTs from "./prop/car/editor.ts";
 import propCombiEditorTs from "./prop/combi/editor.ts";
 import propMotorcycleEditorTs from "./prop/motorcycle/editor.ts";
 import propSedanEditorTs from "./prop/sedan/editor.ts";
+import propShedEditorTs from "./prop/shed/editor.ts";
 import propSoccerBallEditorTs from "./prop/soccer-ball/editor.ts";
 import propSwingEditorTs from "./prop/swing/editor.ts";
+import propTankEditorTs from "./prop/tank/editor.ts";
+import propTreeConiferEditorTs from "./prop/tree-conifer/editor.ts";
+import propTreeSmallEditorTs from "./prop/tree-small/editor.ts";
 import propTreeEditorTs from "./prop/tree/editor.ts";
 import propVanEditorTs from "./prop/van/editor.ts";
 import streetRoadEditorTs from "./street/road/editor.ts";
@@ -67,7 +76,10 @@ export const EDITORS: readonly ElementEditor[] = [
   doorGlazedEditorTs,
   doorPanelEditorTs,
   doorSlidingEditorTs,
+  fenceHedgeEditorTs,
+  fencePicketEditorTs,
   fenceTimberPanelEditorTs,
+  fenceWallEditorTs,
   frameAluminiumAnthraciteEditorTs,
   frameTimberEditorTs,
   frameUpvcWhiteEditorTs,
@@ -101,6 +113,7 @@ export const EDITORS: readonly ElementEditor[] = [
   groundGrassEditorTs,
   groundGravelEditorTs,
   groundPoolEditorTs,
+  groundWaterEditorTs,
   hoseGardenEditorTs,
   livingCatEditorTs,
   livingFigureEditorTs,
@@ -108,12 +121,17 @@ export const EDITORS: readonly ElementEditor[] = [
   propBallEditorTs,
   propBasketballEditorTs,
   propBicycleEditorTs,
+  propBushEditorTs,
   propCarEditorTs,
   propCombiEditorTs,
   propMotorcycleEditorTs,
   propSedanEditorTs,
+  propShedEditorTs,
   propSoccerBallEditorTs,
   propSwingEditorTs,
+  propTankEditorTs,
+  propTreeConiferEditorTs,
+  propTreeSmallEditorTs,
   propTreeEditorTs,
   propVanEditorTs,
   streetRoadEditorTs,

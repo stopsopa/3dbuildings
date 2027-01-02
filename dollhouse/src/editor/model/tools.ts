@@ -2,6 +2,7 @@
  * Tools of the plan: how presses and moves of the pointer become commands. Pure logic around a small context, no DOM.
  * Coordinates are metres on the plan. A tool keeps only what is unfinished, the document lives in the context.
  */
+import { createBirdTool } from "./bird-tool.ts";
 import { along, directionOf, distance, dot, nearestOnSegment, rightOf, subtract } from "../../core/geometry/plane.ts";
 import type { PlannedWall } from "../../core/geometry/walls.ts";
 import type { SceneDescription } from "../../core/build.ts";
@@ -75,7 +76,7 @@ export type ToolName =
   | "icon";
 
 /** which plan is shown: a floor, all roofs, or what is around the house */
-export type Layer = "floor" | "roof" | "garden";
+export type Layer = "floor" | "roof" | "garden" | "birds";
 
 const FLOOR_TOOLS: ToolName[] = [
   "select",
@@ -96,6 +97,7 @@ export const TOOLS_OF: Record<Layer, readonly ToolName[]> = {
   floor: FLOOR_TOOLS,
   roof: ["select", "roof", "plane", "chimney", "roof-window", "pipe", "icon"],
   garden: ["select", "ground", "ground-shape", "fence", "prop", "hose", "street", "icon"],
+  birds: ["select"],
 };
 
 export type ToolContext = {
@@ -110,6 +112,8 @@ export type ToolContext = {
   openingType?(usual: string): string;
   /** frame which was chosen last */
   frame?(): string;
+  /** the same for fences */
+  fenceType?(): string;
   /** what ground is made of, null = nobody chose */
   groundType(): string | null;
   /** as it was last built */
@@ -262,7 +266,7 @@ function finishGround(context: ToolContext, points: readonly Point[]): boolean {
 }
 
 function finishFence(context: ToolContext, points: readonly Point[], closed: boolean): boolean {
-  const added = addFence(context.design(), context.ids, points, closed);
+  const added = addFence(context.design(), context.ids, points, closed, context.fenceType?.());
   if (!added) {
     return false;
   }
@@ -1156,6 +1160,6 @@ export function createTool(name: ToolName, context: ToolContext): Tool {
     case "roof-window":
       return createOnRoofTool(context, name);
     default:
-      return createSelectTool(context);
+      return context.layer() === "birds" ? createBirdTool(context) : createSelectTool(context);
   }
 }

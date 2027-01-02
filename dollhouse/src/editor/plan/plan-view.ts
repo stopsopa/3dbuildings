@@ -21,6 +21,9 @@ import type { PlacedRoof } from "../../core/roof/roofs.ts";
 import { houseMiddle, streetDriveway } from "../../core/site/place.ts";
 import type { Design, Fence, Opening, Point, Vertex } from "../../core/schema/types.ts";
 import { svg } from "../../ui/dom.ts";
+import { stopsOf } from "../../viewer/birds/birds.ts";
+import { lineThrough } from "../../viewer/birds/flight.ts";
+import { isPerch, pathsOf } from "../model/bird-commands.ts";
 import type { Selection } from "../model/selection.ts";
 import { endsOf } from "../model/selection.ts";
 import { outlineOfSelected } from "../model/roof-tools.ts";
@@ -549,6 +552,84 @@ export function createPlanView(
     ];
   }
 
+  /** roofs and garden pale, over them where birds fly */
+  function drawBirds(shown: PlanContent): SVGElement[] {
+    const { design, selection, site, roofs, walls } = shown;
+    const lowest = [...design.levels].sort((a, b) => a.elevation - b.elevation)[0];
+    const chosen = selection?.kind === "bird" ? selection : null;
+    const ground = site.ground.map(({ ground: { type }, regions }) =>
+      svg("path", {
+        class: `dh-ground dh-${type.replace(".", "-")}`,
+        "fill-rule": "evenodd",
+        d: regions
+          .flat()
+          .map((ring) => `M${ring.map(({ x, z }) => `${x} ${z}`).join("L")}Z`)
+          .join(""),
+      }),
+    );
+    const birds = [...(design.birds ?? [])].sort(
+      (a, b) => Number(a.id === chosen?.birdId) - Number(b.id === chosen?.birdId),
+    );
+    const paths = birds.flatMap((bird) => {
+      const isOurs = bird.id === chosen?.birdId;
+      return pathsOf(bird).flatMap(({ actionId, type, points }) => {
+        const isHere = isOurs && (chosen.actionId === undefined || chosen.actionId === actionId);
+        const state = isHere ? " dh-selected" : isOurs ? " dh-ours" : "";
+        const along_ = lineThrough(points.map(({ x, z }) => [x, 0, z]));
+        const count = (points.length - 1) * 12;
+        const line = Array.from({ length: count + 1 }, (_, index): Point => {
+          const [x, , z] = along_((index / count) * (points.length - 1));
+          return { x, z };
+        });
+        const action = bird.actions.find(({ id }) => id === actionId);
+        // where it goes: an arrow in the middle of its last piece
+        const tip = line[Math.max(1, count - 5)] as Point;
+        const way = directionOf(line[Math.max(0, count - 6)] as Point, tip);
+        const wing = (side: 1 | -1) => along(along(tip, way, -px(9)), rightOf(way), px(5) * side);
+        return [
+          svg("polyline", {
+            class: `dh-bird-path dh-${type}${state}`,
+            "data-testid": `plan-bird:${bird.id}:${actionId}`,
+            points: list(line),
+          }),
+          ...(count > 0
+            ? [svg("polyline", { class: `dh-bird-path dh-tip${state}`, points: list([wing(1), tip, wing(-1)]) })]
+            : []),
+          ...(isOurs
+            ? points
+                .filter(({ own }) => own)
+                .flatMap((stop) => {
+                  const isHeld = chosen.stopId === stop.id;
+                  const stands = isPerch(action, stop.id);
+                  return [
+                    svg("circle", {
+                      class: `dh-corner${isHeld ? " dh-active" : ""}${stands ? " dh-perch" : ""}`,
+                      "data-testid": `plan-bird-dot:${stop.id}`,
+                      ...{ cx: stop.x, cy: stop.z, r: px(isHeld ? 8 : stands ? 7 : 5.5) },
+                    }),
+                    ...(isHere && !stands && stop.y !== undefined
+                      ? [label({ x: stop.x, z: stop.z - px(16) }, `↑ ${stop.y.toFixed(1)} m`, "dh-size")]
+                      : []),
+                  ];
+                })
+            : []),
+        ];
+      });
+    });
+    return [
+      ...ground,
+      ...walls
+        .filter(({ level }) => level === lowest?.id)
+        .map(({ outline }) => svg("polygon", { class: "dh-house", points: list(outline) })),
+      svg(
+        "g",
+        { class: "dh-under-birds" },
+        ...[...roofs].sort((a, b) => a.level.elevation - b.level.elevation).map((roof) => drawRoof(roof, null)),
+      ),
+      ...paths,
+    ];
+  }
+
   /** over everything else, as in the picture of the house */
   /** the plan under it has to stay readable */
   const ON_PLAN = 0.4;
@@ -650,10 +731,14 @@ export function createPlanView(
     const [left, top] = [center.x - width / 2, center.z - height / 2];
     root.setAttribute("viewBox", `${left} ${top} ${width} ${height}`);
     if (content.layer !== "floor") {
-      const garden = content.layer === "garden";
+      const garden = content.layer !== "roof";
       root.replaceChildren(
         ...(garden ? [] : [grid(left, top, width, height)]),
-        ...(garden ? drawGarden(content) : drawRoofs(content)),
+        ...(content.layer === "birds"
+          ? drawBirds(content)
+          : content.layer === "garden"
+            ? drawGarden(content)
+            : drawRoofs(content)),
         ...drawIcons(content),
         ...(garden ? [grid(left, top, width, height), drawNorth(left, top, width, design.site.northDeg)] : []),
         ...(draft ? drawDraft(draft, halfWall) : []),
@@ -795,7 +880,9 @@ export function createPlanView(
                 ...roof.customPlanes.map(({ outline }) => ({ footprint: outline })),
               ])
             : [...shown.design.porches, ...shown.design.conservatories].filter(({ level }) => level === shown.levelId)),
-      ].flatMap(({ footprint }): Point[] => footprint);
+      ]
+        .flatMap(({ footprint }): Point[] => footprint)
+        .concat(shown.layer === "birds" ? (shown.design.birds ?? []).flatMap(stopsOf) : []);
     const area = points?.length
       ? {
           min: { x: Math.min(...points.map(({ x }) => x)) - MARGIN, z: Math.min(...points.map(({ z }) => z)) - MARGIN },

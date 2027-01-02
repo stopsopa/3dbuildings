@@ -60,7 +60,12 @@ function selected(kind: Selection["kind"]): Hint[] {
   const leave: Hint = { button: "tool-cancel", text: "unselect" };
   switch (kind) {
     case "wall":
-      return [{ press: "Drag", text: "move the wall" }, { press: "Double click", text: "add a corner" }, leave];
+      return [
+        { press: "Drag", text: "move the wall" },
+        { press: "Double click", text: "add a corner" },
+        { button: "selected-delete", text: "take the wall away, the floor stays" },
+        leave,
+      ];
     case "corner":
       return [
         { press: "Drag", text: "move it, walls keep their angles" },
@@ -76,6 +81,14 @@ function selected(kind: Selection["kind"]): Hint[] {
         ...common,
         { button: "selected-turn", text: "turn" },
         { button: "selected-duplicate", text: "duplicate" },
+        remove,
+        leave,
+      ];
+    case "bird":
+      return [
+        { press: "Drag", text: "its dots, on the plan or in the picture of the house" },
+        { press: "Double click", text: "on a line: add a dot" },
+        { button: "bird-play", text: "play" },
         remove,
         leave,
       ];
@@ -231,17 +244,28 @@ export function hintsFor(
           { button: "tool-cancel", text: "unselect" },
         ];
       }
+      if (selection?.kind === "bird" && selection.stopId !== undefined) {
+        return [
+          { press: "Drag", text: "move this dot, its arrow in the picture of the house makes it higher" },
+          { button: "selected-delete", text: "remove this dot", main: true },
+          { press: "Double click", text: "on a line: add a dot" },
+          { button: "bird-play", text: "play" },
+          { button: "tool-cancel", text: "unselect" },
+        ];
+      }
       return selection
         ? selected(selection.kind)
         : [
             {
               press: "Click",
               text:
-                layer === "garden"
-                  ? "pick ground, a fence, a thing"
-                  : layer === "roof"
-                    ? "pick a roof, chimney, window, downpipe"
-                    : "pick a room, wall, corner, door, stairs",
+                layer === "birds"
+                  ? "pick a bird by its path, or add one on the left"
+                  : layer === "garden"
+                    ? "pick ground, a fence, a thing"
+                    : layer === "roof"
+                      ? "pick a roof, chimney, window, downpipe"
+                      : "pick a room, wall, corner, door, stairs",
             },
             { press: "Drag", text: "move it, or the plan on an empty place" },
           ];

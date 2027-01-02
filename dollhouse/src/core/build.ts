@@ -60,6 +60,8 @@ export type SceneDescription = {
   gutters: PlacedGutter[];
   /** as they are in the design, also icons of things which could not be built */
   declared: Pick<Design, "icons" | "events">;
+  /** what they do is worked out by who shows the house, see viewer/birds */
+  birds: NonNullable<Design["birds"]>;
   /** those whose thing was built */
   icons: PlacedIcon[];
   /** of icons which have one */
@@ -194,10 +196,11 @@ function build(input: unknown): SceneDescription {
     parts: [...parts, ...cameraParts],
     bounds: around(parts.filter(({ ghost, level }) => !ghost && level !== SITE)) ?? siteBounds,
     siteBounds,
-    allBounds,
+    allBounds: withBirds(allBounds, design),
     site,
     gutters,
     northDeg: design.site.northDeg,
+    birds: design.birds ?? [],
     problems,
     levels: design.levels
       .filter(({ id }) => builtRooms.some(({ level }) => level === id))
@@ -217,5 +220,22 @@ function build(input: unknown): SceneDescription {
     declared: { icons: design.icons, events: design.events },
     icons,
     cameras,
+  };
+}
+
+/** they come from far away: everything has to be seen which is in the picture */
+function withBirds(bounds: Bounds | null, { birds = [] }: Design): Bounds | null {
+  const stops = birds.flatMap(({ actions }) => actions.flatMap((action) => ("path" in action ? action.path : [])));
+  if (!bounds || stops.length === 0) {
+    return bounds;
+  }
+  const { min, max } = bounds;
+  return {
+    min: [Math.min(min[0], ...stops.map(({ x }) => x)), min[1], Math.min(min[2], ...stops.map(({ z }) => z))],
+    max: [
+      Math.max(max[0], ...stops.map(({ x }) => x)),
+      Math.max(max[1], ...stops.map(({ y = 0 }) => y)),
+      Math.max(max[2], ...stops.map(({ z }) => z)),
+    ],
   };
 }

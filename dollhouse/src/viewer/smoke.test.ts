@@ -42,16 +42,23 @@ describe("smoke", () => {
     }
   });
 
-  it("covered: what is in the air flies on, no new ones come. Opened again: starts anew", () => {
+  it("its roof flies away: what is in the air is gone at once too. Back again: starts anew", () => {
     const smoke = createSmoke();
     smoke.set([chimney], 0);
     const before = smoke.at(0).length;
     smoke.set([], 0);
-    assert.ok(smoke.at(4000).length > 0 && smoke.at(4000).length < before);
+    const [full, half] = [0, 200].map((now) => Math.max(...smoke.at(now).map(({ clear }) => clear))) as [
+      number,
+      number,
+    ];
+    assert.ok(full > 0.9 && half > 0.3 && half < 0.7);
+    assert.deepStrictEqual(smoke.at(500), []);
     assert.deepStrictEqual(smoke.at(20_000), []);
     smoke.set([chimney], 20_000);
     assert.ok(smoke.at(20_100).length <= 1);
     assert.ok(smoke.at(40_000).length >= before - 1);
+    smoke.set([], 40_000, true);
+    assert.deepStrictEqual(smoke.at(40_000), []);
   });
 
   it("a puff is one skin of lumps", () => {

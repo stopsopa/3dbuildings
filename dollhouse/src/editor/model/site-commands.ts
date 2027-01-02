@@ -15,6 +15,7 @@ import { propOutline, propRuntime, sizeOfProp, wallNear } from "../../core/site/
 import type { Design, Fence, Ground, Point, Prop, Vertex } from "../../core/schema/types.ts";
 import { ANGLE_GRID, MIN_AREA, MIN_EDGE, snap } from "../../core/tolerances.ts";
 import { findRuntime } from "../../plugins/registry.ts";
+import { paramsFor } from "./kinds.ts";
 
 const LAWN = "ground.grass";
 /** what a patch drawn on another one is: usually a path or a drive on the lawn */
@@ -105,6 +106,14 @@ export function addFence(
 
 export const updateFence = (design: Design, fenceId: string, patch: Partial<Fence>): Design =>
   withSite(design, { fences: change(design.site.fences, fenceId, (fence) => ({ ...fence, ...patch })) });
+
+/** a hedge instead of a fence, along the same line */
+export function changeFenceType(design: Design, fenceId: string, type: string): Design {
+  const fence = design.site.fences.find(({ id }) => id === fenceId);
+  const kept =
+    fence && fence.type !== type && findRuntime(type)?.kind === "fence" ? paramsFor(type, fence.params) : null;
+  return kept ? updateFence(design, fenceId, { type, ...kept }) : design;
+}
 
 /** cornerId: only this point of it */
 export const moveFence = (design: Design, fenceId: string, by: Point, cornerId?: string): Design =>

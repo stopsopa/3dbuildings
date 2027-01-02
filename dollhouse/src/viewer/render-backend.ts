@@ -4,6 +4,7 @@
  */
 import type { Bounds, Part, Shape, Vec3 } from "../core/parts.ts";
 import type { ResolvedConfig } from "../core/schema/types.ts";
+import type { DrawnBird } from "./birds/birds.ts";
 import type { Camera } from "./camera.ts";
 import type { Look, Style } from "./dress/look.ts";
 import type { Bend, Pose } from "./play.ts";
@@ -39,6 +40,8 @@ export interface RenderBackend {
   setLeaves(leaves: readonly Brick[]): void;
   /** what a visitor played with, by label of its part. Everything else is where it was built */
   setToys(toys: ReadonlyMap<string, DrawnToy>): void;
+  /** birds, each as it is in this moment. Empty = none */
+  setBirds(birds: readonly DrawnBird[]): void;
   /** smoke of chimneys. Empty = none */
   setSmoke(puffs: readonly Puff[]): void;
   setSize(width: number, height: number, pixelRatio: number): void;

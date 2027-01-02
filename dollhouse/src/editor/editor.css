@@ -94,15 +94,117 @@
     margin-top: 16px;
   }
 
+  .dh-bird-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .dh-bird-actions {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .dh-bird-action {
+    border: 1px solid #dadce0;
+    border-bottom-width: 0;
+
+    &:first-child {
+      border-radius: 6px 6px 0 0;
+    }
+
+    &:last-child {
+      border-bottom-width: 1px;
+      border-radius: 0 0 6px 6px;
+    }
+
+    &.dh-open {
+      background: #f8fbff;
+      box-shadow: inset 3px 0 var(--gcp-css-primary);
+    }
+
+    /* it is what the bird does in this moment */
+    &.dh-now > .dh-bird-head {
+      background: #d2e3fc;
+    }
+  }
+
+  .dh-bird-head {
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 10px;
+    font-size: 14px;
+    cursor: pointer;
+
+    &:hover {
+      background: #f1f3f4;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--gcp-css-primary);
+      outline-offset: -2px;
+    }
+
+    .gcp-icon {
+      color: #5f6368;
+    }
+  }
+
+  .dh-bird-detail,
+  .dh-bird-time {
+    color: #5f6368;
+    font-size: 12px;
+  }
+
+  .dh-bird-time {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .dh-bird-open {
+    padding: 10px 10px 0;
+  }
+
+  .dh-bird-row,
+  .dh-bird-next {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    padding: 0 10px 8px;
+  }
+
+  .dh-bird-open .dh-bird-row {
+    padding: 0 0 8px;
+  }
+
+  .dh-bird-next {
+    padding-top: 6px;
+    border-top: 1px dashed #c6dafc;
+    font-size: 13px;
+  }
+
   .dh-list {
     margin: 0;
     padding: 0;
     list-style: none;
 
-    li:has(.dh-swatch) {
+    li:has(.dh-swatch, .gcp-icon) {
       display: flex;
       align-items: center;
       gap: 8px;
+
+      .gcp-icon {
+        color: #5f6368;
+      }
+
+      &[aria-selected="true"] .gcp-icon {
+        color: var(--gcp-css-primary);
+      }
 
       .dh-swatch {
         width: 48px;
@@ -518,6 +620,37 @@
         fill: #d2e3fc;
         stroke: #1a73e8;
       }
+    }
+
+    .dh-bird-path {
+      fill: none;
+      stroke: #9aa0a6;
+      stroke-width: 2;
+      stroke-dasharray: 7 4;
+      vector-effect: non-scaling-stroke;
+
+      &.dh-walk,
+      &.dh-tip {
+        stroke-dasharray: none;
+      }
+
+      &.dh-ours {
+        stroke: #8ab4f8;
+      }
+
+      &.dh-selected {
+        stroke: var(--gcp-css-primary);
+        stroke-width: 2.5;
+      }
+    }
+
+    .dh-perch {
+      stroke-width: 4;
+    }
+
+    .dh-under-birds {
+      opacity: 0.45;
+      pointer-events: none;
     }
 
     .dh-fence {

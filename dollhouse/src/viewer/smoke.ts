@@ -21,6 +21,8 @@ const SIZE = { first: 0.13, last: 0.75 };
 const SOLID = 0.4;
 /** it starts inside of the chimney, which hides it */
 const DEEP = 0.16;
+/** when its chimney flies away what is in the air goes too, this quickly: smoke of nothing looks wrong */
+const GONE_MS = 450;
 
 /** always the same for the same puff, from 0 to 1 */
 function chance(puff: number, what: number): number {
@@ -54,8 +56,11 @@ type Burning = { mouths: readonly Vec3[]; since: number; until: number };
 export function createSmoke() {
   const burning = new Map<string, Burning[]>();
   return {
-    /** which chimneys smoke now. One seen for the first time has been smoking for a while already */
-    set(sources: readonly Source[], now: number): void {
+    /**
+     * Which chimneys smoke now. One seen for the first time has been smoking for a while already. atOnce: smoke of the
+     * others is gone without dissolving
+     */
+    set(sources: readonly Source[], now: number, atOnce = false): void {
       for (const { key, mouths } of sources) {
         const times = burning.get(key) ?? [];
         const last = times.at(-1);
@@ -64,12 +69,15 @@ export function createSmoke() {
         } else {
           times.push({ mouths, since: last ? now : now - LIFE_MS, until: Infinity });
         }
-        burning.set(key, times);
+        burning.set(
+          key,
+          times.filter(({ until }) => until > now - GONE_MS),
+        );
       }
       for (const [key, times] of burning) {
         const last = times.at(-1);
         if (last?.until === Infinity && !sources.some((source) => source.key === key)) {
-          last.until = now;
+          last.until = atOnce ? now - GONE_MS : now;
         }
       }
     },
@@ -78,11 +86,13 @@ export function createSmoke() {
         // two chimneys do not puff at the same moment
         const shift = chimney * 617;
         return times.flatMap(({ mouths, since, until }) => {
+          const left = until === Infinity ? 1 : Math.max(0, 1 - (now - until) / GONE_MS);
           const first = Math.ceil((Math.max(since, now - LIFE_MS) - shift) / EVERY_MS);
           const last = Math.floor((Math.min(until, now) - shift) / EVERY_MS);
           return Array.from({ length: Math.max(0, last - first + 1) }, (_, count) => {
             const index = first + count;
-            return puffAt(mouths, index + chimney * 1000, now - shift - index * EVERY_MS);
+            const puff = puffAt(mouths, index + chimney * 1000, now - shift - index * EVERY_MS);
+            return { ...puff, clear: puff.clear * left };
           }).filter(({ clear }) => clear > 0);
         });
       });

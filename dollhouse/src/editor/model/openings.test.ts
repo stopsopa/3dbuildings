@@ -8,7 +8,7 @@ import { boundsOf } from "../../core/parts.ts";
 import type { Design } from "../../core/schema/types.ts";
 import { validateDesign } from "../../core/schema/validate.ts";
 import { pickPart } from "../../viewer/pick.ts";
-import { changeOpeningType, updateOpening } from "./commands.ts";
+import { changeOpeningType, removeWall, updateOpening } from "./commands.ts";
 
 const family = readDefault("example-family-house");
 const find = (design: Design, id: string) => design.openings.find((one) => one.id === id) as Design["openings"][number];
@@ -16,6 +16,29 @@ const door = family.openings.find(
   ({ type, host }) => type === "door.panel" && "edgeId" in host,
 ) as Design["openings"][number];
 const partsOf = (design: Design, id: string) => buildScene(design).parts.filter(({ entityId }) => entityId === id);
+
+describe("a wall is taken away", () => {
+  it("its doors and windows go too, from whichever side they were put in, the room keeps its floor", () => {
+    const scene = buildScene(family);
+    // a door between two rooms, taken away from the side where it was not put in
+    const shared = scene.openings.find(({ wall }) => wall.edges.length > 1);
+    const own = shared?.placed.opening.host as { roomId: string; edgeId: string };
+    const other = shared?.wall.edges.find(({ roomId }) => roomId !== own.roomId);
+    assert.ok(shared && other);
+    const { design, things } = removeWall(family, scene.openings, other.roomId, other.edgeId);
+    assert.ok(things >= 1);
+    assert.ok(!design.openings.some(({ id }) => id === shared.placed.opening.id));
+    assert.strictEqual(design.rooms.length, family.rooms.length);
+    assert.ok(validateDesign(design).ok);
+    const after = buildScene(design);
+    assert.deepStrictEqual(after.problems, scene.problems);
+    const isHere = ({ edges }: (typeof after.walls)[number]) =>
+      edges.some(({ roomId, edgeId }) => roomId === other.roomId && edgeId === other.edgeId);
+    assert.ok(!after.walls.some(isHere));
+    // nothing left to take away
+    assert.strictEqual(removeWall(design, after.openings, other.roomId, other.edgeId).design, design);
+  });
+});
 
 describe("kinds of doors, windows and frames", () => {
   it("another kind: same middle, what both know is kept, what it does not know is gone", () => {

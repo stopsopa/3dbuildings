@@ -1,10 +1,10 @@
 {
   "formatVersion": 0,
-  "key": "tour-13",
-  "name": "Tour: Tuner: view and limits",
+  "key": "tour-16",
+  "name": "Tour: Any screen",
   "createdWith": "0.0.1",
   "savedWith": "0.0.1",
-  "updatedAt": "2027-01-02T10:28:41.584Z",
+  "updatedAt": "2027-01-02T14:42:04.095Z",
   "files": {
     "design": "design.json",
     "config": "config.json",
@@ -13,8 +13,8 @@
   "assets": {
     "preview": {
       "type": "image/png",
-      "size": 339290,
-      "hash": "c3e2809d38697808",
+      "size": 336758,
+      "hash": "607c77074e49fa81",
       "file": "preview.png"
     }
   }

@@ -64,6 +64,74 @@ export const EDITOR_HELP: HelpRegistry = {
     what: "What it is made of. A narrow frame leaves more glass.",
     how: "Click one. The next one you put down gets it too.",
   },
+  "bird-add": {
+    name: "Add a bird",
+    what: "A pigeon which flies in, sits on the roof and flies away. All of it can be changed.",
+    how: "Click, then drag the dots of its path and choose what it does on the right.",
+  },
+  birds: { name: "Birds", what: "Each has its own time and its own path.", how: "Click one to change it." },
+  "birds-layer": {
+    name: "Birds",
+    what: "Pigeons which visit the house.",
+    how: "Click, then add one or choose one from the list.",
+  },
+  "bird-play": {
+    name: "Play",
+    what: "Shows the bird in the picture of the house from the beginning. Pressed again it stops.",
+    how: "Change something while it flies: it goes on with the new path.",
+  },
+  "bird-play-from": { name: "Play from here", what: "Without what it does before.", how: "Click." },
+  "bird-coat": { name: "Colour", what: "Of its feathers.", how: "Pick one." },
+  "bird-size": {
+    name: "Size",
+    what: "A real pigeon is hard to see beside a house, so they are made bigger.",
+    how: "0.5 to 5, 1 = as in life.",
+  },
+  "bird-delay": {
+    name: "Comes after",
+    what: "Seconds from when the house is seen until the bird appears.",
+    how: "0 to 600. Give each bird another time.",
+  },
+  "bird-again": {
+    name: "Comes again",
+    what: "After it flew away it comes back and does the same.",
+    how: "Switch it on or off.",
+  },
+  "bird-again-sec": { name: "After it is gone", what: "Seconds nobody is there.", how: "0 to 600." },
+  "bird-seconds": {
+    name: "For how long",
+    what: "It looks around. From 3 seconds on it sits down.",
+    how: "Seconds, 0 to 600.",
+  },
+  "bird-degrees": {
+    name: "How far",
+    what: "It turns on the spot.",
+    how: "Degrees to the right, with minus to the left.",
+  },
+  "bird-turning": { name: "How fast", what: "Degrees in a second.", how: "10 to 720." },
+  "bird-speed": { name: "How fast", what: "A pigeon walks about 0.3 m in a second.", how: "0.05 to 2." },
+  "bird-step": {
+    name: "From dot to dot",
+    what: "It takes always the same time from one dot to the next. Dots far from each other: it flies fast.",
+    how: "Seconds, 0.2 to 20. Going down it glides, climbing it beats its wings.",
+  },
+  "bird-height": {
+    name: "Height of this dot",
+    what: "Above the ground. Where it lands a dot has no height: it is on the roof or the lawn.",
+    how: "Metres, or pull its arrow in the picture of the house.",
+  },
+  "bird-stop-add": {
+    name: "Add a dot",
+    what: "Another dot after the chosen one, or in the middle of the longest piece.",
+    how: "Click, or double click on the line of the plan.",
+  },
+  "bird-stop-remove": { name: "Remove this dot", what: "The path goes straight on without it.", how: "Click." },
+  "bird-then": { name: "What comes next", what: "Put after this action, before the next one.", how: "Click one." },
+  "fence-kind": {
+    name: "Kind",
+    what: "Another fence, a hedge or a wall along the same line. The height is kept.",
+    how: "Click one. The next one you draw is of this kind too.",
+  },
   "opening-width": { name: "Width", what: "Width of the hole in the wall.", how: "Metres." },
   "opening-height": { name: "Height", what: "Height of the hole in the wall.", how: "Metres, not above the wall." },
   "opening-sill": {
@@ -216,11 +284,6 @@ export const EDITOR_HELP: HelpRegistry = {
     name: "Fence",
     what: "Draws a fence from point to point. Leave a gap where one walks in.",
     how: "Click each point, end with Enter or a double click. A click on the first point closes it.",
-  },
-  "tool-prop": {
-    name: "Thing",
-    what: "Puts down what is chosen in the list of things on the left.",
-    how: "Turn it with T, click where it should stand: on the plan, or right in the picture of the house.",
   },
   "ground-type": { name: "Made of", what: "What covers this patch.", how: "Pick one." },
   "line-add": {
@@ -407,7 +470,7 @@ export const EDITOR_HELP: HelpRegistry = {
   "tool-cancel": { name: "Cancel", what: "Drops what is unfinished, or unselects.", how: "Click it or press Escape." },
   "selected-delete": {
     name: "Delete",
-    what: "Removes what is selected.",
+    what: "Removes what is selected. Without one of its walls a room keeps its floor and is open there.",
     how: "Select something first, then click and confirm.",
   },
   "selected-duplicate": {

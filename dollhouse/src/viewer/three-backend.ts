@@ -16,6 +16,7 @@ import {
   DataTexture,
   DirectionalLight,
   DoubleSide,
+  DynamicDrawUsage,
   EdgesGeometry,
   EquirectangularReflectionMapping,
   FloatType,
@@ -62,6 +63,9 @@ import { MOST_LEAVES } from "./leaves.ts";
 import { paintLook, parseLook } from "../core/interior/patterns.ts";
 import { keyOfPart } from "./peel.ts";
 import { bentPoint } from "./play.ts";
+import type { DrawnBird } from "./birds/birds.ts";
+import type { Coat } from "./birds/pigeon.ts";
+import { birdMesh, birdPlaces } from "./birds/pigeon.ts";
 import type { Camera } from "./camera.ts";
 import { mixColors } from "./sun.ts";
 import type { BackendEvents, DrawnToy, Lighting, RenderBackend } from "./render-backend.ts";
@@ -88,6 +92,8 @@ const FLAT: ReadonlySet<SlotName> = new Set([
 /** before the neighbour, who may stand behind it */
 const FADING_ORDER = GHOST_ORDER - 0.7;
 const SMOKE_ORDER = GLASS_ORDER + 0.5;
+/** seen through windows, smoke lies over them */
+const BIRD_ORDER = GLASS_ORDER + 0.4;
 /** seen through windows too */
 const BEAM_ORDER = GLASS_ORDER + 0.3;
 
@@ -176,6 +182,42 @@ function leafGeometry(): BufferGeometry {
   ];
   const up = Array.from({ length: 6 }, () => [0, 1, 0]).flat();
   return geometryOf(corners, up, undefined, [0, 1, 5, 1, 2, 5, 2, 4, 5, 2, 3, 4]);
+}
+
+/** flat round spot, dark in the middle and nothing at its edge */
+function shadeGeometry(): BufferGeometry {
+  const AROUND = 24;
+  const RINGS = [
+    [0, 1],
+    [0.3, 0.82],
+    [0.6, 0.36],
+    [0.82, 0.1],
+    [1, 0],
+  ] as const;
+  const corners = RINGS.flatMap(([far]) =>
+    Array.from({ length: AROUND }, (_, index) => {
+      const turn = (index / AROUND) * Math.PI * 2;
+      return [Math.cos(turn) * far, 0, -Math.sin(turn) * far];
+    }),
+  );
+  const indices = RINGS.slice(1).flatMap((_ring, row) =>
+    Array.from({ length: AROUND }, (_unused, index) => {
+      const next = (index + 1) % AROUND;
+      const [a, b, c, d] = [
+        row * AROUND + index,
+        (row + 1) * AROUND + index,
+        (row + 1) * AROUND + next,
+        row * AROUND + next,
+      ];
+      return [a, b, c, a, c, d];
+    }).flat(),
+  );
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new BufferAttribute(new Float32Array(corners.flat()), 3));
+  const colors = RINGS.flatMap(([, dark]) => Array.from({ length: AROUND }, () => [0, 0, 0, dark]).flat());
+  geometry.setAttribute("color", new BufferAttribute(new Float32Array(colors), 4));
+  geometry.setIndex(indices);
+  return geometry;
 }
 
 /** lumps of smoke, one geometry for each shape */
@@ -666,6 +708,84 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     });
   }
 
+  /** birds: one mesh each, its corners are put elsewhere for every picture */
+  type OwnBird = {
+    coat: string;
+    mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
+    shade: Mesh<BufferGeometry, MeshBasicMaterial>;
+  };
+  const birds = new Map<string, OwnBird>();
+
+  function makeBird(coat: Coat): OwnBird {
+    const { colors, indices, corners } = birdMesh(coat);
+    const geometry = new BufferGeometry();
+    const places = new BufferAttribute(new Float32Array(corners * 3), 3);
+    places.setUsage(DynamicDrawUsage);
+    geometry.setAttribute("position", places);
+    geometry.setAttribute("color", new BufferAttribute(colors, 3));
+    geometry.setIndex(new BufferAttribute(indices, 1));
+    const mesh = new Mesh(
+      geometry,
+      // feathers are seen from both sides
+      new MeshStandardMaterial({ vertexColors: true, roughness: 0.78, side: DoubleSide, transparent: true }),
+    );
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    mesh.renderOrder = BIRD_ORDER;
+    const shade = new Mesh(
+      shadeGeometry(),
+      new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }),
+    );
+    Object.assign(shade.material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    shade.renderOrder = BIRD_ORDER - 0.01;
+    scene.add(shade, mesh);
+    return { coat, mesh, shade };
+  }
+
+  function freeBird(key: string): void {
+    const own = birds.get(key);
+    if (own) {
+      scene.remove(own.mesh, own.shade);
+      for (const { geometry, material } of [own.mesh, own.shade]) {
+        geometry.dispose();
+        material.dispose();
+      }
+      birds.delete(key);
+    }
+  }
+
+  function placeBirds(next: readonly DrawnBird[]): void {
+    const wanted = new Map(next.map((bird) => [bird.key, bird]));
+    for (const [key, { coat }] of [...birds]) {
+      if (wanted.get(key)?.coat !== coat) {
+        freeBird(key);
+      }
+    }
+    for (const { key, coat, pose, seen, shade: under } of next) {
+      const own = birds.get(key) ?? makeBird(coat);
+      birds.set(key, own);
+      const { mesh, shade } = own;
+      const places = mesh.geometry.getAttribute("position") as BufferAttribute;
+      birdPlaces(pose, places.array as Float32Array);
+      places.needsUpdate = true;
+      mesh.geometry.computeVertexNormals();
+      const { material } = mesh;
+      material.opacity = seen;
+      // a white model and a line drawing have birds of their own kind: of plaster, and of ink
+      const plain = style.shading === "lines" ? style.edges : style.paper;
+      if (material.vertexColors === (plain !== null)) {
+        material.vertexColors = plain === null;
+        material.needsUpdate = true;
+      }
+      material.color.set(plain ?? "#ffffff");
+      shade.visible = under.strength > 0.004 && style.shading !== "lines";
+      shade.position.set(...under.at);
+      shade.scale.setScalar(under.radius);
+      shade.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), new Vector3(...under.normal));
+      shade.material.opacity = under.strength;
+    }
+  }
+
   function kept<T extends Material>(name: string, make: () => T): T {
     const made = (materials.get(name) as unknown as T | undefined) ?? make();
     materials.set(name, made as unknown as MeshStandardMaterial);
@@ -1070,6 +1190,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     },
     setToys: placeToys,
     setSmoke: placePuffs,
+    setBirds: placeBirds,
     setSize(width, height, pixelRatio) {
       renderer.setPixelRatio(pixelRatio);
       // false: size in the page is set by css, only the drawing buffer changes
@@ -1097,6 +1218,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
         mesh?.dispose();
       }
       puffs.forEach(({ material }) => material.dispose());
+      [...birds.keys()].forEach(freeBird);
       lumps.forEach((geometry) => geometry.dispose());
       clearMaterials();
       for (const loading of textures.values()) {

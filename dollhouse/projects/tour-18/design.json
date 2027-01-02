@@ -520,6 +520,32 @@
       }
     },
     {
+      "id": "furniture-18",
+      "roomId": "room-2",
+      "type": "furniture.dining-set",
+      "place": {
+        "x": 4.35,
+        "z": 4.75,
+        "rotationDeg": 0
+      },
+      "pluginVersion": 1,
+      "params": {
+        "seats": 6
+      }
+    },
+    {
+      "id": "furniture-19",
+      "roomId": "room-2",
+      "type": "furniture.kitchen-island",
+      "place": {
+        "x": 6.1,
+        "z": 4.75,
+        "rotationDeg": 270
+      },
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
       "id": "furniture-2",
       "roomId": "room-1",
       "type": "furniture.tv",
@@ -531,6 +557,112 @@
       "pluginVersion": 1,
       "params": {
         "width": 1.2
+      }
+    },
+    {
+      "id": "furniture-20",
+      "roomId": "room-3",
+      "type": "furniture.shower",
+      "place": {
+        "x": 7.75,
+        "z": 1.62,
+        "rotationDeg": 180
+      },
+      "pluginVersion": 1,
+      "params": {
+        "walls": "left"
+      }
+    },
+    {
+      "id": "furniture-21",
+      "roomId": "room-3",
+      "type": "furniture.chest-of-drawers",
+      "place": {
+        "x": 8.8,
+        "z": 1.42,
+        "rotationDeg": 180
+      },
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "furniture-22",
+      "roomId": "room-3",
+      "type": "furniture.wall-cupboard",
+      "place": {
+        "edgeId": "v-12",
+        "offset": 1.25,
+        "up": 1.3
+      },
+      "pluginVersion": 1,
+      "params": {
+        "glass": true
+      }
+    },
+    {
+      "id": "furniture-23",
+      "roomId": "room-7",
+      "type": "furniture.cupboard",
+      "place": {
+        "x": -0.35,
+        "z": 1.25,
+        "rotationDeg": 270
+      },
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "furniture-24",
+      "roomId": "room-7",
+      "type": "furniture.coffee-table",
+      "place": {
+        "x": -1.9,
+        "z": 2.7,
+        "rotationDeg": 0
+      },
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "furniture-25",
+      "roomId": "room-7",
+      "type": "furniture.armchair",
+      "place": {
+        "x": -1.9,
+        "z": 3.8,
+        "rotationDeg": 0
+      },
+      "pluginVersion": 1,
+      "params": {
+        "back": "high",
+        "footstool": false
+      }
+    },
+    {
+      "id": "furniture-26",
+      "roomId": "room-7",
+      "type": "furniture.shelf",
+      "place": {
+        "edgeId": "v-27",
+        "offset": 3.3,
+        "up": 1.2
+      },
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "furniture-27",
+      "roomId": "room-8",
+      "type": "furniture.bedside-table",
+      "place": {
+        "x": 4.62,
+        "z": 0.4,
+        "rotationDeg": 180
+      },
+      "pluginVersion": 1,
+      "params": {
+        "drawers": 2,
+        "width": 0.4
       }
     },
     {
@@ -1428,22 +1560,22 @@
       "level": "level-1",
       "footprint": [
         {
-          "id": "v-133",
+          "id": "v-145",
           "x": -0.5,
           "z": 8
         },
         {
-          "id": "v-134",
+          "id": "v-146",
           "x": -0.5,
           "z": 11
         },
         {
-          "id": "v-135",
+          "id": "v-147",
           "x": 3.5,
           "z": 11
         },
         {
-          "id": "v-136",
+          "id": "v-148",
           "x": 3.5,
           "z": 8
         }
@@ -1455,7 +1587,7 @@
       "roof": {
         "type": "hip",
         "pitchDeg": 20,
-        "highEdgeId": "v-136",
+        "highEdgeId": "v-148",
         "overhang": {
           "eaves": 0.2,
           "gables": 0.15
@@ -1628,35 +1760,71 @@
       },
       {
         "id": "ground-7",
-        "type": "ground.pool",
+        "type": "ground.water",
         "outline": [
           {
             "id": "v-112",
+            "x": 6.9,
+            "z": -4
+          },
+          {
+            "id": "v-113",
+            "x": 6.8,
+            "z": -3.1
+          },
+          {
+            "id": "v-114",
+            "x": 7.6,
+            "z": -2.3
+          },
+          {
+            "id": "v-115",
+            "x": 8.7,
+            "z": -2.5
+          },
+          {
+            "id": "v-116",
+            "x": 9.2,
+            "z": -3.3
+          },
+          {
+            "id": "v-117",
+            "x": 8.6,
+            "z": -4.1
+          }
+        ]
+      },
+      {
+        "id": "ground-8",
+        "type": "ground.pool",
+        "outline": [
+          {
+            "id": "v-118",
             "x": -3.5,
             "z": 7
           },
           {
-            "id": "v-113",
+            "id": "v-119",
             "x": -3.5,
             "z": 8.2
           },
           {
-            "id": "v-114",
+            "id": "v-120",
             "x": -2.2,
             "z": 8.2
           },
           {
-            "id": "v-115",
+            "id": "v-121",
             "x": -2.2,
             "z": 7.6
           },
           {
-            "id": "v-116",
+            "id": "v-122",
             "x": -2.9,
             "z": 7.6
           },
           {
-            "id": "v-117",
+            "id": "v-123",
             "x": -2.9,
             "z": 7
           }
@@ -1669,27 +1837,27 @@
         "type": "fence.timber-panel",
         "path": [
           {
-            "id": "v-118",
+            "id": "v-124",
             "x": -6.5,
             "z": 12.5
           },
           {
-            "id": "v-119",
+            "id": "v-125",
             "x": -6.5,
             "z": -4.5
           },
           {
-            "id": "v-120",
+            "id": "v-126",
             "x": 3,
             "z": -4.8
           },
           {
-            "id": "v-121",
+            "id": "v-127",
             "x": 14.5,
             "z": -4.5
           },
           {
-            "id": "v-122",
+            "id": "v-128",
             "x": 14.5,
             "z": 12.5
           }
@@ -1703,22 +1871,22 @@
         "type": "hose.garden",
         "path": [
           {
-            "id": "v-123",
+            "id": "v-129",
             "x": 0,
             "z": 9
           },
           {
-            "id": "v-124",
+            "id": "v-130",
             "x": 1,
             "z": 12
           },
           {
-            "id": "v-125",
+            "id": "v-131",
             "x": 3,
             "z": 11.6
           },
           {
-            "id": "v-126",
+            "id": "v-132",
             "x": 3,
             "z": 12.4
           }
@@ -1732,17 +1900,17 @@
         "type": "fence.timber-panel",
         "path": [
           {
-            "id": "v-127",
+            "id": "v-133",
             "x": -6,
             "z": 1
           },
           {
-            "id": "v-128",
+            "id": "v-134",
             "x": -5,
             "z": 1
           },
           {
-            "id": "v-129",
+            "id": "v-135",
             "x": -5.5,
             "z": 2.5
           }
@@ -1757,20 +1925,77 @@
       },
       {
         "id": "fence-4",
+        "type": "fence.picket",
+        "path": [
+          {
+            "id": "v-136",
+            "x": -6,
+            "z": -4
+          },
+          {
+            "id": "v-137",
+            "x": -6,
+            "z": -0.5
+          }
+        ],
+        "closed": false,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "fence-5",
+        "type": "fence.hedge",
+        "path": [
+          {
+            "id": "v-138",
+            "x": -6,
+            "z": 8.5
+          },
+          {
+            "id": "v-139",
+            "x": -6,
+            "z": 12
+          }
+        ],
+        "closed": false,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "fence-6",
+        "type": "fence.wall",
+        "path": [
+          {
+            "id": "v-140",
+            "x": 9.6,
+            "z": -4.1
+          },
+          {
+            "id": "v-141",
+            "x": 9.6,
+            "z": -1.6
+          }
+        ],
+        "closed": false,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "fence-7",
         "type": "street.road",
         "path": [
           {
-            "id": "v-130",
+            "id": "v-142",
             "x": -18,
             "z": 18
           },
           {
-            "id": "v-131",
+            "id": "v-143",
             "x": 18,
             "z": 18
           },
           {
-            "id": "v-132",
+            "id": "v-144",
             "x": 24,
             "z": -6
           }
@@ -1867,6 +2092,24 @@
         "params": {}
       },
       {
+        "id": "prop-18",
+        "type": "prop.shed",
+        "x": 5.2,
+        "z": -3.3,
+        "rotationDeg": 180,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "prop-19",
+        "type": "prop.tree-conifer",
+        "x": -5.2,
+        "z": 7.9,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
         "id": "prop-2",
         "type": "prop.car",
         "x": 11.5,
@@ -1876,6 +2119,35 @@
         "params": {
           "color": "#d0b13a"
         }
+      },
+      {
+        "id": "prop-20",
+        "type": "prop.tree-small",
+        "x": 11,
+        "z": -3.3,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "prop-21",
+        "type": "prop.bush",
+        "x": 12.6,
+        "z": -3.7,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {
+          "flowers": "pink"
+        }
+      },
+      {
+        "id": "prop-22",
+        "type": "prop.tank",
+        "x": 13.8,
+        "z": 1.6,
+        "rotationDeg": 90,
+        "pluginVersion": 1,
+        "params": {}
       },
       {
         "id": "prop-3",
@@ -1949,5 +2221,76 @@
     ]
   },
   "icons": [],
-  "events": []
+  "events": [],
+  "birds": [
+    {
+      "id": "bird-1",
+      "coat": "grey",
+      "size": 2,
+      "delaySec": 3,
+      "againSec": 15,
+      "actions": [
+        {
+          "id": "action-1",
+          "type": "arrive",
+          "path": [
+            {
+              "id": "stop-1",
+              "x": -12.3433,
+              "z": 11.74,
+              "y": 16
+            },
+            {
+              "id": "stop-2",
+              "x": -5.3433,
+              "z": 8.24,
+              "y": 13.8
+            },
+            {
+              "id": "stop-3",
+              "x": 0.0567,
+              "z": 4.34,
+              "y": 11.7
+            },
+            {
+              "id": "stop-4",
+              "x": 3.6567,
+              "z": 1.74
+            }
+          ],
+          "stepSec": 1.2
+        },
+        {
+          "id": "action-2",
+          "type": "wait",
+          "seconds": 5
+        },
+        {
+          "id": "action-3",
+          "type": "leave",
+          "path": [
+            {
+              "id": "stop-5",
+              "x": 5.4567,
+              "z": 6.74,
+              "y": 8
+            },
+            {
+              "id": "stop-6",
+              "x": 10.6567,
+              "z": 12.74,
+              "y": 10
+            },
+            {
+              "id": "stop-7",
+              "x": 20.6567,
+              "z": 18.74,
+              "y": 15
+            }
+          ],
+          "stepSec": 1.2
+        }
+      ]
+    }
+  ]
 }

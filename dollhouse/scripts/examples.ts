@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { buildScene } from "../src/core/build.ts";
 import type { IdGenerator } from "../src/core/ids.ts";
 import { createSequentialIds } from "../src/core/ids.ts";
+import { addBird } from "../src/editor/model/bird-commands.ts";
 import { addPlane, coverRooms, setSide, updateRoof } from "../src/editor/model/roof-commands.ts";
 import type {
   AnnexRoof,
@@ -888,6 +889,17 @@ const SHOWCASE: House = {
         ["block-paving", rectangle(11, -2, 1, 7)],
         ["pool", rectangle(9.6, 9.6, 2.4, 3)],
         [
+          "water",
+          [
+            [6.9, -4],
+            [6.8, -3.1],
+            [7.6, -2.3],
+            [8.7, -2.5],
+            [9.2, -3.3],
+            [8.6, -4.1],
+          ],
+        ],
+        [
           "pool",
           [
             [-3.5, 7],
@@ -928,6 +940,27 @@ const SHOWCASE: House = {
           params: { height: 0.6, ownColor: true, color: "#6d7f8c" },
         },
         {
+          type: "fence.picket",
+          points: [
+            [-6, -4],
+            [-6, -0.5],
+          ],
+        },
+        {
+          type: "fence.hedge",
+          points: [
+            [-6, 8.5],
+            [-6, 12],
+          ],
+        },
+        {
+          type: "fence.wall",
+          points: [
+            [9.6, -4.1],
+            [9.6, -1.6],
+          ],
+        },
+        {
           type: "street.road",
           points: [
             [-18, 18],
@@ -954,6 +987,11 @@ const SHOWCASE: House = {
         ["basketball", 3.5, 10.4, 0],
         ["soccer-ball", 4, 10.8, 0],
         ["living.figure", 9.3, 11, 60],
+        ["shed", 5.2, -3.3, 180],
+        ["tree-conifer", -5.2, 7.9, 0],
+        ["tree-small", 11, -3.3, 0],
+        ["bush", 12.6, -3.7, 0, { flowers: "pink" }],
+        ["tank", 13.8, 1.6, 90],
       ],
     });
     house = withInside(house, ids, {
@@ -1003,7 +1041,7 @@ const SHOWCASE: House = {
         ["Upstairs", "bedside-table", { at: [4.62, 0.4, 180] }, { width: 0.4, drawers: 2 }],
       ],
     });
-    return withConservatory(
+    const whole = withConservatory(
       house,
       ids,
       [-0.5, 8, 4, 3],
@@ -1011,6 +1049,7 @@ const SHOWCASE: House = {
       { type: "hip", pitchDeg: 20 },
       { sill: 0, texture: "secondary" },
     );
+    return addBird(whole, ids, buildScene(whole)).design;
   },
   view: { azimuthDeg: 145, elevationDeg: 30, distance: 1 },
 };

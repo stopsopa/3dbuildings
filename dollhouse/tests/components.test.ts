@@ -263,6 +263,72 @@ describe("viewer", () => {
     assert.strictEqual(fake.frame(), 0);
   });
 
+  it("smoke goes with the roof, nothing is drawn for it any more, and it begins anew when the roof is back", async () => {
+    const design = { ...house, chimneys: house.chimneys.map((chimney) => ({ ...chimney, smoke: true })) };
+    assert.ok(design.chimneys.length > 0);
+    const { el, fake, backend, viewer } = mount({ design });
+    await viewer.ready;
+    const puffs = () => backend.log.smoke.at(-1)?.length ?? 0;
+    const pass = (ms: number) => {
+      for (let gone = 0; gone < ms; gone += 50) {
+        fake.advance(50);
+        fake.frame();
+      }
+    };
+    pass(200);
+    assert.ok(puffs() > 2);
+    byTestId("peel-off", el).click();
+    // the roof is still on its way
+    pass(RISE_MS * 0.7);
+    assert.strictEqual(puffs(), 0);
+    pass(RISE_MS);
+    assert.strictEqual(fake.frame(), 0, "nothing moves and nothing is drawn");
+    byTestId("peel-back", el).click();
+    pass(FALL_MS + 6000);
+    assert.ok(puffs() >= 1);
+  });
+
+  it("birds: come at their time, nothing is drawn while nobody is there, go with the roof, rest without movement", async () => {
+    const stop = (id: string, x: number, z: number, y?: number) => ({ id, x, z, ...(y === undefined ? {} : { y }) });
+    const design = {
+      ...house,
+      birds: [
+        {
+          ...{ id: "bird-1", delaySec: 5, againSec: 20 },
+          actions: [
+            { id: "a", type: "arrive", path: [stop("s1", -8, 6, 11), stop("s2", 2, 2.5)], stepSec: 1 },
+            { id: "b", type: "wait", seconds: 4 },
+            { id: "c", type: "leave", path: [stop("s3", 9, 9, 9)], stepSec: 1 },
+          ],
+        },
+      ],
+    };
+    const { el, fake, backend, viewer } = mount({ design });
+    await viewer.ready;
+    const pass = (ms: number) => {
+      for (let gone = 0; gone < ms; gone += 50) {
+        fake.advance(50);
+        fake.frame();
+      }
+    };
+    const there = () => backend.log.birds.at(-1) ?? [];
+    pass(3000);
+    assert.strictEqual(there().length, 0);
+    assert.strictEqual(fake.frame(), 0, "it waits without drawing");
+    pass(5500);
+    assert.strictEqual(there()[0]?.key, "bird-1");
+    assert.strictEqual(there()[0]?.seen, 1);
+    pass(12_000);
+    assert.strictEqual(there().length, 0);
+    assert.strictEqual(fake.frame(), 0);
+    pass(20_000);
+    assert.strictEqual(there().length, 1, "it came again");
+    byTestId("peel-off", el).click();
+    pass(RISE_MS + 500);
+    assert.strictEqual(there().length, 0, "without the roof there is nothing to sit on");
+    assert.strictEqual(fake.frame(), 0);
+  });
+
   it("peel from the config: starts open, without the stepper, without movement", async () => {
     const { el, fake, backend, viewer } = mount({
       config: { interior: { peel: { start: 2, control: "none", animate: false } } },
@@ -863,7 +929,7 @@ describe("editor", () => {
     });
 
     it("undo, redo, delete with a question, wall settings", async () => {
-      const { el, backend, drag, press } = await empty();
+      const { el, fake, backend, drag, press } = await empty();
       press("tool-rectangle");
       drag([0, 0], [4, 3]);
       assert.strictEqual(byTestId<HTMLButtonElement>("editor-redo", el).disabled, true);
@@ -874,7 +940,12 @@ describe("editor", () => {
       drag([4, 1.5], [4, 1.5]);
       assert.match(byTestId("wall-shared", el).textContent ?? "", /Outside wall/);
       assert.strictEqual(byTestId<HTMLInputElement>("wall-kind:full", el).checked, true);
-      byTestId("wall-kind:none", el).click();
+      // the bin takes the wall away, then there is nothing left to delete
+      const bin = byTestId<HTMLButtonElement>("selected-delete", el);
+      assert.strictEqual(bin.disabled, false);
+      bin.click();
+      fake.frame();
+      assert.strictEqual(bin.disabled, true);
       byTestId("plan", el).dispatchEvent(new PointerEvent("pointermove", at(20, 20)));
       press("tool-select");
       assert.strictEqual(shownWalls(backend), 3);
@@ -883,6 +954,42 @@ describe("editor", () => {
       assert.strictEqual(shownWalls(backend), 3);
       press("confirm-yes");
       assert.strictEqual(shownWalls(backend), 0);
+    });
+
+    it("birds: added with a path, actions one after another, deleted with a question", async () => {
+      const { el, fake, press } = await empty();
+      press("layer:birds");
+      fake.frame();
+      press("bird-add");
+      fake.frame();
+      const types = () =>
+        [...el.querySelectorAll<HTMLElement>('[data-testid^="bird-action:"]')].map(({ dataset }) =>
+          dataset["testid"]?.replace("bird-action:", ""),
+        );
+      assert.deepStrictEqual(types(), ["arrive", "wait", "leave"]);
+      press("bird-action:wait");
+      fake.frame();
+      const seconds = byTestId<HTMLInputElement>("bird-seconds", el);
+      assert.strictEqual(seconds.value, "5");
+      press("bird-then:walk");
+      fake.frame();
+      assert.deepStrictEqual(types(), ["arrive", "wait", "walk", "leave"]);
+      assert.ok(byTestId("bird-speed", el));
+      press("bird-stop-add");
+      fake.frame();
+      assert.match(byTestId("bird-action:walk", el).textContent ?? "", /2 dots/);
+      // the dot, then the action, then the bird
+      press("selected-delete");
+      fake.frame();
+      assert.match(byTestId("bird-action:walk", el).textContent ?? "", /1 dot/);
+      press("selected-delete");
+      press("confirm-yes");
+      fake.frame();
+      assert.deepStrictEqual(types(), ["arrive", "wait", "leave"]);
+      press("selected-delete");
+      press("confirm-yes");
+      fake.frame();
+      assert.strictEqual(el.querySelectorAll('[data-testid^="bird:"]').length, 0);
     });
 
     it("values of the inspector: typed, refused when out of range, emptied back to default", async () => {
@@ -1116,6 +1223,7 @@ describe("editor", () => {
         "ground.grass",
         "ground.gravel",
         "ground.paving",
+        "pool.water",
         "pool.water",
       ]);
       await until(() => pictures.some(({ style }) => style.backgroundImage.includes("a.webp")), "texture");

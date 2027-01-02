@@ -48,7 +48,14 @@ export const EVENT_NAME = /^[a-zA-Z][a-zA-Z0-9_.:-]{0,99}$/;
 /** icons which belong to the plan which is shown */
 export const iconsOn = (icons: readonly PlacedIcon[], layer: Layer, levelId: string): PlacedIcon[] =>
   icons.filter(({ level, roof }) =>
-    layer === "garden" ? level === SITE : layer === "roof" ? roof === true : level === levelId && !roof,
+    // birds fly everywhere: icons would only be in the way
+    layer === "birds"
+      ? false
+      : layer === "garden"
+        ? level === SITE
+        : layer === "roof"
+          ? roof === true
+          : level === levelId && !roof,
   );
 
 /** on what was hit. A wall only gives it a place and a direction: nothing holds it there. null: nothing to sit on */

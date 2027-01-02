@@ -57,10 +57,12 @@ import { PASTEL } from "../core/interior/palette.ts";
 import { snap } from "../core/tolerances.ts";
 import { keepInside, updateFurniture } from "./model/furniture-commands.ts";
 import type { Layer } from "./model/tools.ts";
-import { updateFence, updateGround, updateProp } from "./model/site-commands.ts";
+import { changeFenceType, updateFence, updateGround, updateProp } from "./model/site-commands.ts";
 import { isGhostRoof } from "../core/site/ghost.ts";
 import type { ElementEditor } from "../plugin-api/editor.ts";
 import { EDITORS } from "../plugins/editors.generated.ts";
+import type { BirdActions } from "./bird-form.ts";
+import { birdForm, shapeOfBird } from "./bird-form.ts";
 
 type Inspected = {
   design: Design;
@@ -99,6 +101,8 @@ export function createInspector(
     chooseIcon: (iconId: string) => void;
     /** this kind and this frame were chosen: the next one starts with them */
     choseOpening: (type: string, frame: string) => void;
+    /** the next fence is of this kind too */
+    choseFence: (type: string) => void;
     /** address of events.md, null = the server does not have it */
     eventsGuide: string | null;
     /** keys of icons which are in the project, used or not */
@@ -107,7 +111,7 @@ export function createInspector(
     iconOwner: (name: string) => string | null;
     /** new one, for all projects. null = it did not work, the user was told */
     addIcon: (fileName: string, file: Blob) => Promise<string | null>;
-  },
+  } & BirdActions,
 ) {
   const element = h("div", { class: "dh-inspector", "data-testid": "inspector" });
   let shown = "";
@@ -324,6 +328,17 @@ export function createInspector(
     ];
   }
 
+  function birds(): HTMLElement[] {
+    return [
+      h("h2", {}, "Birds"),
+      h(
+        "p",
+        {},
+        "Pigeons which come, sit on the roof, walk a little and fly away. Add one on the left: it has a path already. Drag its dots on the plan or in the picture of the house, and say on the right what it does one after another.",
+      ),
+    ];
+  }
+
   function checkbox(
     testId: string,
     label: string,
@@ -376,8 +391,25 @@ export function createInspector(
 
   function fenceFields(fenceId: string): HTMLElement[] {
     const fenceOf = (design: Design) => design.site.fences.find(({ id }) => id === fenceId);
+    const isFence = findRuntime(fenceOf(actions.current())?.type ?? "")?.kind === "fence";
+    const kinds = EDITORS.filter(({ id }) => findRuntime(id)?.kind === "fence");
+    const kind = ui.radios(
+      "fence-kind",
+      "Kind",
+      kinds.map(({ id, label }) => ({ value: id, label })),
+      (id) => {
+        actions.apply(changeFenceType(actions.current(), fenceId, id), "fence-kind");
+        actions.choseFence(id);
+      },
+    );
+    fillers.push(({ design }) => kind.set(fenceOf(design)?.type ?? ""));
+    const [title, ...fields] = elementFields("Fence", fenceOf, (design, params) =>
+      updateFence(design, fenceId, { params }),
+    );
     return [
-      ...elementFields("Fence", fenceOf, (design, params) => updateFence(design, fenceId, { params })),
+      ...(title ? [title] : []),
+      ...(isFence ? [kind.element] : []),
+      ...fields,
       pointButtons(
         "point",
         (design) => fenceOf(design)?.path.length ?? 0,
@@ -1138,6 +1170,8 @@ export function createInspector(
         ];
       case "icon":
         return iconFields(selection.iconId);
+      case "bird":
+        return birdForm(ui, selection, actions, numberField, (fillIn) => fillers.push(fillIn));
       case "furniture":
         return furnitureFields(selection.furnitureId);
       default:
@@ -1344,11 +1378,15 @@ export function createInspector(
       const kind =
         selection?.kind === "opening"
           ? inspected.design.openings.find(({ id }) => id === selection.openingId)?.type
-          : undefined;
+          : selection?.kind === "fence"
+            ? inspected.design.site.fences.find(({ id }) => id === selection.fenceId)?.type
+            : selection?.kind === "bird"
+              ? shapeOfBird(inspected.design, selection)
+              : undefined;
       const next = selection
         ? JSON.stringify([shape, kind])
-        : inspected.layer === "garden"
-          ? "garden"
+        : inspected.layer === "garden" || inspected.layer === "birds"
+          ? inspected.layer
           : `floor-${inspected.levelId}`;
       if (next !== shown) {
         shown = next;
@@ -1359,7 +1397,9 @@ export function createInspector(
             ? fieldsOf(selection)
             : inspected.layer === "garden"
               ? garden()
-              : [...floor(inspected.levelId), ...house()]),
+              : inspected.layer === "birds"
+                ? birds()
+                : [...floor(inspected.levelId), ...house()]),
         );
       }
       fillers.forEach((fillIn) => fillIn(inspected));

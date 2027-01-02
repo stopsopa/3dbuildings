@@ -215,6 +215,14 @@ function checkReferences(design: Design): Finding[] {
       findings.push(finding("unknown-reference", `${path}.event`, `event "${event}" is not in the list of events`, id));
     }
   });
+  (design.birds ?? []).forEach(({ id, actions }, index) => {
+    unique(id, `birds[${index}].id`);
+    actions.forEach((action, at) => {
+      unique(action.id, `birds[${index}].actions[${at}].id`);
+      const path = "path" in action ? action.path : [];
+      path.forEach((stop, step) => unique(stop.id, `birds[${index}].actions[${at}].path[${step}].id`));
+    });
+  });
   return findings;
 }
 

@@ -4,8 +4,6 @@
  *
  * References stay valid by themselves: an edge keeps the id of the corner it starts at, whatever happens around it.
  */
-import * as v from "valibot";
-
 import { placeOpenings, straightPart } from "../../core/geometry/openings.ts";
 import {
   cross,
@@ -20,6 +18,7 @@ import {
   subtract,
 } from "../../core/geometry/plane.ts";
 import { planWalls } from "../../core/geometry/walls.ts";
+import type { SceneDescription } from "../../core/build.ts";
 import type { IdGenerator } from "../../core/ids.ts";
 import { DEFAULT_SLAB } from "../../core/schema/schemas.ts";
 import type {
@@ -36,7 +35,7 @@ import type {
 } from "../../core/schema/types.ts";
 import { GRID, MIN_AREA, MIN_EDGE, MIN_PIER, samePoint, snap } from "../../core/tolerances.ts";
 import { findEditor } from "../../plugins/editor-registry.ts";
-import { findRuntime } from "../../plugins/registry.ts";
+import { paramsFor } from "./kinds.ts";
 import { keepRoofsOn } from "./roof-commands.ts";
 
 const snapped = ({ x, z }: Point): Point => ({ x: snap(x), z: snap(z) });
@@ -331,6 +330,33 @@ export function setWall(
   });
 }
 
+/**
+ * No wall on this side of the room any more, its floor stays. Doors and windows in it go too, also those which were put in
+ * from the room behind, and what hangs on it. walls: as they were built
+ */
+export function removeWall(
+  design: Design,
+  walls: SceneDescription["openings"],
+  roomId: string,
+  edgeId: string,
+): { design: Design; things: number } {
+  const room = design.rooms.find(({ id }) => id === roomId);
+  if (!room?.footprint.some(({ id }) => id === edgeId) || room.walls[edgeId]?.kind === "none") {
+    return { design, things: 0 };
+  }
+  const isHere = (edge: { roomId: string; edgeId: string }) => edge.roomId === roomId && edge.edgeId === edgeId;
+  const inside = new Set(walls.filter(({ wall }) => wall.edges.some(isHere)).map(({ placed }) => placed.opening.id));
+  const openings = design.openings.filter((opening) => !isIn(opening, roomId, edgeId) && !inside.has(opening.id));
+  const furniture = design.furniture.filter(
+    (item) => !(item.roomId === roomId && "edgeId" in item.place && item.place.edgeId === edgeId),
+  );
+  const things = design.openings.length - openings.length + design.furniture.length - furniture.length;
+  return {
+    design: { ...setWall(design, roomId, edgeId, { kind: "none", height: undefined }), openings, furniture },
+    things,
+  };
+}
+
 export function updateRoom(
   design: Design,
   roomId: string,
@@ -552,8 +578,7 @@ function freeWall(design: Design, opening: Opening): { low: number; high: number
 export function changeOpeningType(design: Design, openingId: string, type: string): Design {
   const opening = design.openings.find(({ id }) => id === openingId);
   const [before, next] = [findEditor(opening?.type ?? "")?.size, findEditor(type)?.size];
-  const runtime = findRuntime(type);
-  if (!opening || !next || !runtime || opening.type === type) {
+  if (!opening || !next || opening.type === type) {
     return design;
   }
   const sizeOf = (name: "width" | "height" | "sill"): number => {
@@ -564,18 +589,10 @@ export function changeOpeningType(design: Design, openingId: string, type: strin
   const { low, high } = freeWall(design, opening);
   const width = Math.max(next.width.min, Math.min(sizeOf("width"), high - low));
   const offset = Math.min(high - width, Math.max(low, opening.offset + (opening.width - width) / 2));
-  const schema = findEditor(type)?.params;
-  const kept = Object.fromEntries(
-    Object.entries(runtime.defaults).map(([name, value]) => {
-      const own = opening.params[name];
-      const isAllowed =
-        own !== undefined && schema && v.safeParse(schema, { ...runtime.defaults, [name]: own }).success;
-      return [name, isAllowed ? own : value];
-    }),
-  );
+  const kept = paramsFor(type, opening.params);
   return updateOpening(design, openingId, {
     ...{ type, width: snap(width), height: sizeOf("height"), sill: sizeOf("sill"), offset },
-    ...{ params: kept, pluginVersion: runtime.version },
+    ...kept,
   });
 }
 

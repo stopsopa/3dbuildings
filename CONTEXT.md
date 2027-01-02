@@ -55,7 +55,8 @@ Work goes stage by stage (PLAN.md, "Build order"). After each stage the user rev
   else needs a new format version with a migration and a fixture (PLAN.md, "Approval and freeze")
 - 11 done: the user chose the order of what is multiplied
 - 12 now: 1) kinds of doors, windows and frames: made, 2) all styles of PLAN.md: made, 3) ten pieces of
-  furniture: made, 4) garden items next
+  furniture: made, 4) garden
+  items: made
 - last: hardening, real phones, README for hosts
 
 All 21 tour pages exist. Packing a house into a few files ("Optimise for publish") is not in this version.
@@ -96,6 +97,7 @@ The same commands are in the `xx` menu (`xx.ts`).
 | `plugin-api/`, `plugins/` | contract of elements, and the elements: `<kind>/<name>/{runtime,editor,plugin.test}.ts`           |
 | `theme-api/`, `themes/`  | contract of styles with the list of surfaces (`slots.ts`), and the styles                         |
 | `viewer/`                | `viewer.ts` decides, `render-backend.ts` is the thin line, `three-backend.ts` draws               |
+| `viewer/birds/`          | pigeons: `flight.ts` from actions to every moment, `pigeon.ts` the body, `birds.ts` who comes when |
 | `editor/`                | `editor.ts` screen, `inspector.ts` forms, `plan/` drawing, `model/` all logic without DOM         |
 | `tuner/`                 | `model.ts` sparse config with the source of each value, `fields.ts` fields bound by path          |
 | `ui/`                    | shared controls, tooltips, saver. Every control is made by `controls.ts`                          |

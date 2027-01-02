@@ -4,18 +4,5 @@
     "azimuthDeg": 140,
     "elevationDeg": 28,
     "distance": 1
-  },
-  "theme": {
-    "id": "english-cottage",
-    "drawing": "theme"
-  },
-  "tunedFor": {
-    "size": [
-      11.1,
-      8.9,
-      10.1
-    ],
-    "levels": 2,
-    "at": "2027-01-02T12:17:57.847Z"
   }
 }

@@ -5,7 +5,7 @@
  */
 import { ANGLE_GRID, snap } from "../tolerances.ts";
 import { configSchema } from "./schemas.ts";
-import type { AnnexRoof, Config, Design, Point, WallSettings } from "./types.ts";
+import type { AnnexRoof, Bird, BirdAction, BirdStop, Config, Design, Point, WallSettings } from "./types.ts";
 
 /** locale independent, unlike localeCompare */
 export function byId(a: { id: string }, b: { id: string }): number {
@@ -302,8 +302,40 @@ export function canonicalizeDesign(design: Design): Design {
           }),
     })),
     events: [...new Set(design.events)].sort(),
+    ...(design.birds === undefined || design.birds.length === 0
+      ? {}
+      : { birds: [...design.birds].sort(byId).map(canonicalBird) }),
   };
 }
+
+/** what it does stays in its order, that is what counts */
+function canonicalBird(bird: Bird): Bird {
+  const { id, name, coat, size, delaySec, againSec } = bird;
+  return {
+    id,
+    ...(name ? { name } : {}),
+    ...{ coat, size: snap(size), delaySec: snap(delaySec) },
+    ...(againSec === undefined ? {} : { againSec: snap(againSec) }),
+    actions: bird.actions.map((action): BirdAction => {
+      const path = "path" in action ? action.path.map(canonicalStop) : [];
+      switch (action.type) {
+        case "wait":
+          return { id: action.id, type: action.type, seconds: snap(action.seconds) };
+        case "turn":
+          return { ...{ id: action.id, type: action.type }, degrees: snap(action.degrees), speed: snap(action.speed) };
+        case "walk":
+          return { id: action.id, type: action.type, path, speed: snap(action.speed) };
+        default:
+          return { id: action.id, type: action.type, path, stepSec: snap(action.stepSec) };
+      }
+    }),
+  };
+}
+
+const canonicalStop = ({ id, x, z, y }: BirdStop): BirdStop => ({
+  ...{ id, x: snap(x), z: snap(z) },
+  ...(y === undefined ? {} : { y: snap(y) }),
+});
 
 /** config stays sparse: nothing is filled in, only order of keys (as in the schema) and rounding */
 export function canonicalizeConfig(config: Config): Config {

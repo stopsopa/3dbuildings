@@ -184,6 +184,20 @@ function buildProp(placed: PlacedProp): Part[] {
         },
       };
     }),
+    // a shed: each door opens by itself and stays open
+    ...(runtime?.doors?.(params) ?? []).map(({ shapes, at, axis, degrees }, index): Part => {
+      const label = `${prop.id}/door-${index + 1}`;
+      return {
+        ...assemble({ entityId: prop.id, kind: "prop", level: SITE, label }, shapes, place),
+        swing: {
+          key: label,
+          kind: "opens",
+          at: place.point(at),
+          axis: place.direction(axis === "x" ? [1, 0, 0] : [0, 1, 0]),
+          degrees,
+        },
+      };
+    }),
   ];
 }
 
