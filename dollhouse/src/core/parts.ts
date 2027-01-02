@@ -764,6 +764,8 @@ export function blob(
   bumps: number,
   random: () => number,
   color?: string,
+  /** how often every triangle is cut in four: 1 is enough for leaves and small bushes */
+  detail: 1 | 2 = 2,
 ): Shape {
   const LONG = (1 + Math.sqrt(5)) / 2;
   let corners: Vec3[] = [
@@ -785,8 +787,8 @@ export function blob(
     0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
     3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1,
   ];
-  // every triangle becomes four, twice
-  for (let round = 0; round < 2; round += 1) {
+  // every triangle becomes four
+  for (let round = 0; round < detail; round += 1) {
     const halves = new Map<string, number>();
     const half = (a: number, b: number): number => {
       const key = a < b ? `${a} ${b}` : `${b} ${a}`;
@@ -862,7 +864,13 @@ export function blob(
 /**
  * Bar with the same outline all along x. outline: convex, as [y, z], counter-clockwise when looked at from the end of x
  */
-export function profile(slot: SlotName, outline: readonly [y: number, z: number][], from: number, to: number): Shape {
+export function profile(
+  slot: SlotName,
+  outline: readonly [y: number, z: number][],
+  from: number,
+  to: number,
+  color?: string,
+): Shape {
   const shape = emptyShape();
   const area = outline.reduce((sum, [y, z], index) => {
     const [nextY, nextZ] = outline[(index + 1) % outline.length] as [number, number];
@@ -887,6 +895,7 @@ export function profile(slot: SlotName, outline: readonly [y: number, z: number]
         [to, 1],
         [to, 0],
       ],
+      color,
     );
   });
   const end = (x: number, corners: readonly [number, number][], side: 1 | -1) =>
@@ -896,6 +905,7 @@ export function profile(slot: SlotName, outline: readonly [y: number, z: number]
       corners.map(([y, z]) => [x, y, z]),
       [side, 0, 0],
       corners.map(([y, z]) => [z, y]),
+      color,
     );
   end(to, points, 1);
   end(from, [...points].reverse(), -1);

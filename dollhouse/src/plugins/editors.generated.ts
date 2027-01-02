@@ -9,19 +9,29 @@ import fenceTimberPanelEditorTs from "./fence/timber-panel/editor.ts";
 import frameAluminiumAnthraciteEditorTs from "./frame/aluminium-anthracite/editor.ts";
 import frameTimberEditorTs from "./frame/timber/editor.ts";
 import frameUpvcWhiteEditorTs from "./frame/upvc-white/editor.ts";
+import furnitureArmchairEditorTs from "./furniture/armchair/editor.ts";
 import furnitureBathEditorTs from "./furniture/bath/editor.ts";
 import furnitureBedEditorTs from "./furniture/bed/editor.ts";
+import furnitureBedsideTableEditorTs from "./furniture/bedside-table/editor.ts";
 import furnitureBookshelfEditorTs from "./furniture/bookshelf/editor.ts";
 import furnitureChairEditorTs from "./furniture/chair/editor.ts";
+import furnitureChestOfDrawersEditorTs from "./furniture/chest-of-drawers/editor.ts";
+import furnitureCoffeeTableEditorTs from "./furniture/coffee-table/editor.ts";
+import furnitureCupboardEditorTs from "./furniture/cupboard/editor.ts";
+import furnitureDiningSetEditorTs from "./furniture/dining-set/editor.ts";
 import furnitureFireplaceEditorTs from "./furniture/fireplace/editor.ts";
+import furnitureKitchenIslandEditorTs from "./furniture/kitchen-island/editor.ts";
 import furnitureKitchenRunEditorTs from "./furniture/kitchen-run/editor.ts";
 import furnitureMirrorEditorTs from "./furniture/mirror/editor.ts";
 import furniturePictureEditorTs from "./furniture/picture/editor.ts";
 import furnitureRugEditorTs from "./furniture/rug/editor.ts";
+import furnitureShelfEditorTs from "./furniture/shelf/editor.ts";
+import furnitureShowerEditorTs from "./furniture/shower/editor.ts";
 import furnitureSofaEditorTs from "./furniture/sofa/editor.ts";
 import furnitureTableEditorTs from "./furniture/table/editor.ts";
 import furnitureToiletEditorTs from "./furniture/toilet/editor.ts";
 import furnitureTvEditorTs from "./furniture/tv/editor.ts";
+import furnitureWallCupboardEditorTs from "./furniture/wall-cupboard/editor.ts";
 import furnitureWardrobeEditorTs from "./furniture/wardrobe/editor.ts";
 import furnitureWashbasinEditorTs from "./furniture/washbasin/editor.ts";
 import groundBlockPavingEditorTs from "./ground/block-paving/editor.ts";
@@ -61,19 +71,29 @@ export const EDITORS: readonly ElementEditor[] = [
   frameAluminiumAnthraciteEditorTs,
   frameTimberEditorTs,
   frameUpvcWhiteEditorTs,
+  furnitureArmchairEditorTs,
   furnitureBathEditorTs,
   furnitureBedEditorTs,
+  furnitureBedsideTableEditorTs,
   furnitureBookshelfEditorTs,
   furnitureChairEditorTs,
+  furnitureChestOfDrawersEditorTs,
+  furnitureCoffeeTableEditorTs,
+  furnitureCupboardEditorTs,
+  furnitureDiningSetEditorTs,
   furnitureFireplaceEditorTs,
+  furnitureKitchenIslandEditorTs,
   furnitureKitchenRunEditorTs,
   furnitureMirrorEditorTs,
   furniturePictureEditorTs,
   furnitureRugEditorTs,
+  furnitureShelfEditorTs,
+  furnitureShowerEditorTs,
   furnitureSofaEditorTs,
   furnitureTableEditorTs,
   furnitureToiletEditorTs,
   furnitureTvEditorTs,
+  furnitureWallCupboardEditorTs,
   furnitureWardrobeEditorTs,
   furnitureWashbasinEditorTs,
   groundBlockPavingEditorTs,

@@ -105,6 +105,7 @@ export function tickConfig({ motion, lighting, glass, responsive, view, theme }:
   const sun = lighting?.sun;
   return [
     ...(theme?.id !== undefined ? ["style"] : []),
+    ...(theme?.id === "english-cottage" || theme?.id === "modern-minimalist" ? ["cottage"] : []),
     ...(theme?.drawing !== undefined ? ["drawing"] : []),
     ...(lighting?.sky !== undefined ? ["behind"] : []),
     ...(view?.azimuthDeg !== undefined ? ["start"] : []),

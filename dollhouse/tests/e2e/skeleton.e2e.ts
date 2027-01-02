@@ -842,6 +842,10 @@ test("tour-17: another style, other drawings, own light stays", async ({ page },
   await done("style");
   await expect(page.getByTestId("viewer-canvas")).toHaveCSS("background-image", /linear-gradient/);
   await shot("blocks");
+  await page.getByTestId("tuner-style:english-cottage").check({ force: true });
+  await done("cottage");
+  await shot("cottage");
+  await page.getByTestId("tuner-style:blocks").check({ force: true });
   for (const drawing of ["pbr", "clay", "lines"]) {
     await page.getByTestId(`tuner-drawing:${drawing}`).check();
     await shot(`blocks-${drawing}`);
@@ -941,6 +945,20 @@ test("tour-21: verdict of every page as text for the chat", async ({ page }, inf
   await page.screenshot({ path: info.outputPath("summary.png"), fullPage: true });
 });
 
+const STYLES = [
+  "architectural-clay",
+  "blocks",
+  "blueprint",
+  "english-cottage",
+  "generic",
+  "industrial",
+  "low-poly",
+  "mediterranean",
+  "modern-minimalist",
+  "scandinavian",
+  "traditional-classic",
+];
+
 /** pictures for the list of styles, see scripts/thumbnails.ts */
 test("styles: one picture of each", async ({ page }, info) => {
   test.slow();
@@ -950,7 +968,7 @@ test("styles: one picture of each", async ({ page }, info) => {
   const viewer = page.locator("dollhouse-viewer");
   const answer = await page.request.get("/static/dollhouse/themes/index.json");
   const index = Object.keys((await answer.json()) as object);
-  expect(index).toEqual(["blocks", "generic"]);
+  expect(index).toEqual(STYLES);
   for (const id of index) {
     await viewer.evaluate(
       (el: HTMLElement & { setConfig(config: object): void; setView(view: object): void }, style) => {
@@ -965,6 +983,28 @@ test("styles: one picture of each", async ({ page }, info) => {
     await page.getByTestId("viewer-canvas").screenshot({ path: info.outputPath(`style-${id}.png`) });
   }
 });
+
+for (const style of STYLES.filter((id) => id !== "generic" && id !== "blocks")) {
+  test(`style ${style}: every element, nothing is missing`, async ({ page }, info) => {
+    test.slow();
+    const canvas = page.getByTestId("viewer-canvas");
+    for (const [project, azimuthDeg, distance] of [["tour-18", 130, 0.75]] as const) {
+      await page.goto(`/viewer?project=${project}`);
+      await expectHouse(page);
+      await page.locator("dollhouse-viewer").evaluate(
+        (el: HTMLElement & { setConfig(config: object): void; setView(view: object): void }, [id, azimuth, far]) => {
+          el.setConfig({ theme: { id }, motion: { autoRotate: { enabled: false } } });
+          el.setView({ azimuthDeg: azimuth, elevationDeg: 18, distance: far, targetOffset: [0, -0.1, 0] });
+        },
+        [style, azimuthDeg, distance] as const,
+      );
+      await page.waitForLoadState("networkidle");
+      await page.waitForTimeout(1200);
+      await canvas.screenshot({ path: info.outputPath(`${project}-${azimuthDeg}.png`) });
+    }
+    await expect(page.getByTestId("event-log")).not.toContainText("warning");
+  });
+}
 
 test("inside of the family house, floor by floor", async ({ page }, info) => {
   await page.goto("/viewer?project=example-family-house");

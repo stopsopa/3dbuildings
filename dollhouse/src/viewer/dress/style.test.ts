@@ -44,7 +44,7 @@ describe("styles", () => {
     assert.strictEqual(themeLayer(blocks).lighting?.sun?.intensity, 3.4);
     assert.strictEqual(
       backgroundOf({ shading: "pbr", userColors: "keep", background: { color: "#abcdef" } }),
-      "#abcdef",
+      "linear-gradient(#abcdef, #abcdef)",
     );
   });
 });

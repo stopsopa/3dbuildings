@@ -77,6 +77,16 @@ export type Decorators = {
     role: "primary" | "secondary" | "accent";
     ground: boolean;
     holes: readonly Hole[];
+    /** where lawn touches the wall, from left to right: free of doors, paths, porches and things */
+    garden: readonly { from: number; to: number }[];
+    random: Random;
+  }) => Shape[];
+  /** what closes a wall up to the roof. y = 0: where it starts. top: how high it is at x, height: its highest place */
+  decorateGable?: (gable: {
+    width: number;
+    height: number;
+    role: "primary" | "secondary" | "accent";
+    top: (x: number) => number;
     random: Random;
   }) => Shape[];
   /** right-angled corner which sticks out. x and z both lead away from the house, its edge is at 0, 0 */
@@ -95,6 +105,7 @@ export type Decorators = {
 };
 export const DECORATORS = [
   "decorateWall",
+  "decorateGable",
   "decorateCorner",
   "decorateOpening",
   "decorateRoof",

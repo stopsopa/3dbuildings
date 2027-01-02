@@ -991,6 +991,16 @@ const SHOWCASE: House = {
         ["Open plan", "washbasin", { at: [4, 7.5, 0] }],
         ["Open plan", "living.cat", { at: [2, 6.6, 70] }, { coat: "tuxedo", pose: "stretching" }],
         ["Carport", "living.figure", { at: [7, 7.5, 0] }, { pose: "walking" }],
+        ["Fills the corner", "dining-set", { at: [4.35, 4.75, 0] }, { seats: 6 }],
+        ["Fills the corner", "kitchen-island", { at: [6.1, 4.75, 270] }],
+        ["Lower, partly shared wall", "shower", { at: [7.75, 1.62, 180] }, { walls: "left" }],
+        ["Lower, partly shared wall", "chest-of-drawers", { at: [8.8, 1.42, 180] }],
+        ["Lower, partly shared wall", "wall-cupboard", { wall: [1, 1.25, 1.3] }, { glass: true }],
+        ["Slanted", "cupboard", { at: [-0.35, 1.25, 270] }],
+        ["Slanted", "coffee-table", { at: [-1.9, 2.7, 0] }],
+        ["Slanted", "armchair", { at: [-1.9, 3.8, 0] }, { back: "high", footstool: false }],
+        ["Slanted", "shelf", { wall: [0, 3.3, 1.2] }],
+        ["Upstairs", "bedside-table", { at: [4.62, 0.4, 180] }, { width: 0.4, drawers: 2 }],
       ],
     });
     return withConservatory(

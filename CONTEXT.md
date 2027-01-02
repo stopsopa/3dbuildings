@@ -54,8 +54,8 @@ Work goes stage by stage (PLAN.md, "Build order"). After each stage the user rev
 - 10 done: the user approved the tour on 2027-01-02. **Formats and contracts are frozen**: only optional additions, anything
   else needs a new format version with a migration and a fixture (PLAN.md, "Approval and freeze")
 - 11 done: the user chose the order of what is multiplied
-- 12 now: 1) kinds of doors, windows and frames: made, 2) styles English cottage and Modern minimalist, 3) ten pieces of
-  furniture, 4) garden items later
+- 12 now: 1) kinds of doors, windows and frames: made, 2) all styles of PLAN.md: made, 3) ten pieces of
+  furniture: made, 4) garden items next
 - last: hardening, real phones, README for hosts
 
 All 21 tour pages exist. Packing a house into a few files ("Optimise for publish") is not in this version.

@@ -1,4 +1,4 @@
-TOTAL levels 3 | rooms 10 | parts 232 | triangles 71158 | draw groups 52 | area 4688.97 m2 | volume 288.33 m3
+TOTAL levels 3 | rooms 10 | parts 263 | triangles 78982 | draw groups 52 | area 4791.46 m2 | volume 289.65 m3
 wall room-1/v-1+room-7/v-29 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.22 0.00 0.00 .. 0.23 2.70 6.00 | area 33.98 m2 | volume 5.04 m3 | triangles 112 | watertight yes | #e7bf88d5
 wall room-1/v-3+room-2/v-7 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 2.95 0.00 3.45 .. 3.05 2.70 6.00 | area 14.65 m2 | volume 0.67 m3 | triangles 12 | watertight yes | #35140cba
 wall room-1/v-4+room-2/v-10 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 2.95 0.00 3.45 .. 7.00 2.70 3.55 | area 22.89 m2 | volume 1.07 m3 | triangles 16 | watertight yes | #fec92182
@@ -168,7 +168,38 @@ furniture furniture-14 | slots furniture | level level-1 | box 2.70 0.01 7.07 ..
 furniture furniture-15 | slots furniture metal mirror | level level-1 | box 3.65 0.01 7.26 .. 4.35 1.86 7.74 | area 4.87 m2 | volume 0.24 m3 | triangles 456 | watertight yes | #dbc25d00
 furniture furniture-16 | slots furniture | level level-1 | box 1.78 0.01 6.42 .. 2.38 0.45 6.71 | area 0.38 m2 | volume 0.01 m3 | triangles 1424 | watertight yes | #f74c45a9
 furniture furniture-17 | slots furniture | level level-1 | box 6.73 0.01 7.09 .. 7.27 1.76 7.82 | area 1.96 m2 | volume 0.07 m3 | triangles 748 | watertight yes | #3b9ffe5b
+furniture furniture-18 | slots furniture | level level-1 | box 3.37 0.01 4.02 .. 5.33 0.87 5.48 | area 10.49 m2 | volume 0.15 m3 | triangles 1428 | watertight yes | #bb583571
+furniture furniture-19 | slots furniture | level level-1 | box 5.57 0.01 3.83 .. 6.64 0.92 5.67 | area 21.01 m2 | volume 0.28 m3 | triangles 928 | watertight yes | #addc2736
+furniture furniture-19/door-1 | slots furniture metal | level level-1 | box 5.56 0.11 5.05 .. 5.60 0.69 5.65 | area 0.72 m2 | volume 0.01 m3 | triangles 64 | watertight yes | #e71e5ea0
+furniture furniture-19/door-2 | slots furniture metal | level level-1 | box 5.56 0.69 5.05 .. 6.15 0.87 5.65 | area 1.23 m2 | volume 0.01 m3 | triangles 112 | watertight yes | #afc66fda
+furniture furniture-19/door-3 | slots furniture metal | level level-1 | box 5.56 0.11 4.45 .. 5.60 0.69 5.05 | area 0.72 m2 | volume 0.01 m3 | triangles 64 | watertight yes | #f7fa2534
+furniture furniture-19/door-4 | slots furniture metal | level level-1 | box 5.56 0.69 4.45 .. 6.15 0.87 5.05 | area 1.23 m2 | volume 0.01 m3 | triangles 112 | watertight yes | #04b9e938
+furniture furniture-19/door-5 | slots furniture metal | level level-1 | box 5.56 0.11 3.85 .. 5.60 0.69 4.45 | area 0.72 m2 | volume 0.01 m3 | triangles 64 | watertight yes | #ef9c7b6b
+furniture furniture-19/door-6 | slots furniture metal | level level-1 | box 5.56 0.69 3.85 .. 6.15 0.87 4.45 | area 1.23 m2 | volume 0.01 m3 | triangles 112 | watertight yes | #4beb6862
 furniture furniture-2 | slots furniture mirror | level level-1 | box 2.40 0.01 0.29 .. 3.60 1.00 0.71 | area 4.20 m2 | volume 0.19 m3 | triangles 396 | watertight yes | #eda63042
+furniture furniture-20 | slots furniture glass metal | level level-1 | box 7.25 0.01 1.17 .. 8.25 2.06 2.05 | area 10.02 m2 | volume 0.10 m3 | triangles 396 | watertight yes | #17296447
+furniture furniture-20/door-1 | slots glass metal | level level-1 | box 7.28 0.08 2.02 .. 8.22 2.03 2.06 | area 3.76 m2 | volume 0.01 m3 | triangles 40 | watertight yes | #b8e92c3e
+furniture furniture-21 | slots furniture | level level-1 | box 8.35 0.01 1.18 .. 9.25 0.91 1.65 | area 6.04 m2 | volume 0.07 m3 | triangles 308 | watertight yes | #f0d66e5e
+furniture furniture-21/door-1 | slots furniture metal | level level-1 | box 8.36 0.08 1.23 .. 9.24 0.28 1.66 | area 1.46 m2 | volume 0.01 m3 | triangles 112 | watertight yes | #87ceb569
+furniture furniture-21/door-2 | slots furniture metal | level level-1 | box 8.36 0.28 1.23 .. 9.24 0.48 1.66 | area 1.46 m2 | volume 0.01 m3 | triangles 112 | watertight yes | #24435952
+furniture furniture-21/door-3 | slots furniture metal | level level-1 | box 8.36 0.48 1.23 .. 9.24 0.68 1.66 | area 1.46 m2 | volume 0.01 m3 | triangles 112 | watertight yes | #533082fd
+furniture furniture-21/door-4 | slots furniture metal | level level-1 | box 8.36 0.68 1.23 .. 9.24 0.88 1.66 | area 1.46 m2 | volume 0.01 m3 | triangles 112 | watertight yes | #c537a715
+furniture furniture-22 | slots furniture | level level-1 | box 7.80 1.31 3.55 .. 8.70 1.91 3.85 | area 3.35 m2 | volume 0.03 m3 | triangles 264 | watertight yes | #707f1e53
+furniture furniture-22/door-1 | slots furniture glass metal | level level-1 | box 7.80 1.31 3.51 .. 8.25 1.91 3.55 | area 0.62 m2 | volume 0.00 m3 | triangles 80 | watertight yes | #86b04ab1
+furniture furniture-22/door-2 | slots furniture glass metal | level level-1 | box 8.25 1.31 3.51 .. 8.70 1.91 3.55 | area 0.62 m2 | volume 0.00 m3 | triangles 80 | watertight yes | #bd7196f7
+furniture furniture-23 | slots furniture | level level-1 | box -0.53 0.01 0.65 .. -0.12 1.91 1.85 | area 15.51 m2 | volume 0.14 m3 | triangles 952 | watertight yes | #e31a3493
+furniture furniture-23/door-1 | slots furniture metal | level level-1 | box -0.57 0.09 1.45 .. -0.54 0.86 1.85 | area 0.64 m2 | volume 0.01 m3 | triangles 64 | watertight yes | #ff15a217
+furniture furniture-23/door-2 | slots furniture metal | level level-1 | box -0.57 0.09 1.05 .. -0.54 0.86 1.45 | area 0.64 m2 | volume 0.01 m3 | triangles 64 | watertight yes | #ef161933
+furniture furniture-23/door-3 | slots furniture metal | level level-1 | box -0.57 0.09 0.65 .. -0.54 0.86 1.05 | area 0.64 m2 | volume 0.01 m3 | triangles 64 | watertight yes | #8aed2698
+furniture furniture-23/door-4 | slots furniture glass metal | level level-1 | box -0.57 0.86 1.45 .. -0.54 1.91 1.85 | area 0.95 m2 | volume 0.00 m3 | triangles 80 | watertight yes | #6b720c31
+furniture furniture-23/door-5 | slots furniture glass metal | level level-1 | box -0.57 0.86 1.05 .. -0.54 1.91 1.45 | area 0.95 m2 | volume 0.00 m3 | triangles 80 | watertight yes | #53a75a0b
+furniture furniture-23/door-6 | slots furniture glass metal | level level-1 | box -0.57 0.86 0.65 .. -0.54 1.91 1.05 | area 0.95 m2 | volume 0.00 m3 | triangles 80 | watertight yes | #e570c3e7
+furniture furniture-24 | slots furniture | level level-1 | box -2.45 0.01 2.40 .. -1.35 0.45 3.00 | area 2.64 m2 | volume 0.04 m3 | triangles 288 | watertight yes | #28483013
+furniture furniture-25 | slots furniture | level level-1 | box -2.30 0.01 3.39 .. -1.50 1.07 4.22 | area 6.13 m2 | volume 0.32 m3 | triangles 420 | watertight yes | #562fc0e6
+furniture furniture-26 | slots furniture | level level-1 | box -3.16 1.21 3.67 .. -2.71 1.82 4.60 | area 2.91 m2 | volume 0.04 m3 | triangles 472 | watertight yes | #664f968d
+furniture furniture-27 | slots furniture | level level-2 | box 4.42 2.71 0.20 .. 4.82 3.63 0.59 | area 1.87 m2 | volume 0.02 m3 | triangles 536 | watertight yes | #a0212950
+furniture furniture-27/door-1 | slots furniture metal | level level-2 | box 4.43 2.89 0.25 .. 4.81 3.04 0.60 | area 0.53 m2 | volume 0.00 m3 | triangles 112 | watertight yes | #33a24297
+furniture furniture-27/door-2 | slots furniture metal | level level-2 | box 4.43 3.04 0.25 .. 4.81 3.19 0.60 | area 0.53 m2 | volume 0.00 m3 | triangles 112 | watertight yes | #6588fcf4
 furniture furniture-3 | slots furniture | level level-1 | box 4.14 0.01 1.70 .. 5.86 0.83 3.30 | area 13.87 m2 | volume 1.04 m3 | triangles 572 | watertight yes | #6791aed0
 furniture furniture-4 | slots furniture | level level-1 | box 2.01 0.01 0.52 .. 4.59 0.03 2.68 | area 20.79 m2 | volume 0.08 m3 | triangles 48 | watertight yes | #6689a85b
 furniture furniture-5 | slots furniture | level level-1 | box 5.60 1.21 0.15 .. 6.40 1.81 0.19 | area 2.55 m2 | volume 0.01 m3 | triangles 236 | watertight yes | #80908eb4

@@ -156,10 +156,15 @@ function furnish({ item, level, size, at, turnDeg }: PlacedFurniture): Part[] {
     return [{ ...assemble(info, [boxOf("missing", size)], place), inside: true }];
   }
   const params = completeParams(runtime, item.params as Params, item.pluginVersion);
+  // turned with the furniture, as long as it was: place.direction() would make it one metre
+  const wayOf = (slides: Vec3): Vec3 => {
+    const [start, end] = [place.point([0, 0, 0]), place.point(slides)];
+    return [end[0] - start[0], end[1] - start[1], end[2] - start[2]];
+  };
   const shape = builtShape(runtime, params, item.id) ?? boxOf("missing", size);
   return [
     { ...assemble(info, [shape], place), inside: true },
-    ...(runtime.doors?.(params) ?? []).map(({ shapes, at: hinge, axis, degrees }, index): Part => {
+    ...(runtime.doors?.(params) ?? []).map(({ shapes, at: hinge, axis, degrees, slides }, index): Part => {
       const label = `${item.id}/door-${index + 1}`;
       return {
         ...assemble({ ...info, label }, shapes, place),
@@ -170,6 +175,8 @@ function furnish({ item, level, size, at, turnDeg }: PlacedFurniture): Part[] {
           at: place.point(hinge),
           axis: place.direction(axis === "x" ? [1, 0, 0] : [0, 1, 0]),
           degrees,
+          // a drawer
+          ...(slides ? { by: wayOf(slides) } : {}),
         },
       };
     }),

@@ -27,8 +27,15 @@ xx test:theme nordic
 3. `render`: `pbr` (like the real world), `flat` (facets), `clay` (white model) or `lines` (line drawing), lines along
    edges, what happens with colours chosen by the user, and a background.
 4. `config`: light, glass and base which suit it. Whatever a house sets by itself wins.
-5. `decorators`: things added to walls, corners, openings, roofs and the garden. They never change the house.
+5. `decorators`: things added to walls, gables, corners, openings, roofs and the garden. They never change the house. A
+   wall says where lawn touches it (`garden`), so flower beds stop at doors, paths and porches. `freeBetween` and
+   `bandOf` cut a band or a post where doors and windows are, `isClear` says whether there is space for something.
 
 Rooms, furniture, people and cats look the same in every style.
 
-`blocks` uses all of it and is the one to copy from, `generic` is the plain one.
+Before you draw something look into `theme-api/pieces.ts`: a casement window with other panes is one line (`casementOf`),
+shutters and ridge tiles too. `architectural-clay` and `blueprint` are the shortest styles, only a way of drawing.
+
+`blocks` has own shapes, a model and a background, `english-cottage` the most decorations, `modern-minimalist` nearly
+only surfaces and light, `generic` is the plain one. Frames, hinges and panes of doors and windows are ready to use
+(`glazed`, `doorFrame`, `windowFrame`...), see `english-cottage` and `industrial`.

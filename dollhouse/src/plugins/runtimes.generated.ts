@@ -9,19 +9,29 @@ import fenceTimberPanelRuntimeTs from "./fence/timber-panel/runtime.ts";
 import frameAluminiumAnthraciteRuntimeTs from "./frame/aluminium-anthracite/runtime.ts";
 import frameTimberRuntimeTs from "./frame/timber/runtime.ts";
 import frameUpvcWhiteRuntimeTs from "./frame/upvc-white/runtime.ts";
+import furnitureArmchairRuntimeTs from "./furniture/armchair/runtime.ts";
 import furnitureBathRuntimeTs from "./furniture/bath/runtime.ts";
 import furnitureBedRuntimeTs from "./furniture/bed/runtime.ts";
+import furnitureBedsideTableRuntimeTs from "./furniture/bedside-table/runtime.ts";
 import furnitureBookshelfRuntimeTs from "./furniture/bookshelf/runtime.ts";
 import furnitureChairRuntimeTs from "./furniture/chair/runtime.ts";
+import furnitureChestOfDrawersRuntimeTs from "./furniture/chest-of-drawers/runtime.ts";
+import furnitureCoffeeTableRuntimeTs from "./furniture/coffee-table/runtime.ts";
+import furnitureCupboardRuntimeTs from "./furniture/cupboard/runtime.ts";
+import furnitureDiningSetRuntimeTs from "./furniture/dining-set/runtime.ts";
 import furnitureFireplaceRuntimeTs from "./furniture/fireplace/runtime.ts";
+import furnitureKitchenIslandRuntimeTs from "./furniture/kitchen-island/runtime.ts";
 import furnitureKitchenRunRuntimeTs from "./furniture/kitchen-run/runtime.ts";
 import furnitureMirrorRuntimeTs from "./furniture/mirror/runtime.ts";
 import furniturePictureRuntimeTs from "./furniture/picture/runtime.ts";
 import furnitureRugRuntimeTs from "./furniture/rug/runtime.ts";
+import furnitureShelfRuntimeTs from "./furniture/shelf/runtime.ts";
+import furnitureShowerRuntimeTs from "./furniture/shower/runtime.ts";
 import furnitureSofaRuntimeTs from "./furniture/sofa/runtime.ts";
 import furnitureTableRuntimeTs from "./furniture/table/runtime.ts";
 import furnitureToiletRuntimeTs from "./furniture/toilet/runtime.ts";
 import furnitureTvRuntimeTs from "./furniture/tv/runtime.ts";
+import furnitureWallCupboardRuntimeTs from "./furniture/wall-cupboard/runtime.ts";
 import furnitureWardrobeRuntimeTs from "./furniture/wardrobe/runtime.ts";
 import furnitureWashbasinRuntimeTs from "./furniture/washbasin/runtime.ts";
 import groundBlockPavingRuntimeTs from "./ground/block-paving/runtime.ts";
@@ -61,19 +71,29 @@ export const RUNTIMES: readonly Runtime[] = [
   frameAluminiumAnthraciteRuntimeTs,
   frameTimberRuntimeTs,
   frameUpvcWhiteRuntimeTs,
+  furnitureArmchairRuntimeTs,
   furnitureBathRuntimeTs,
   furnitureBedRuntimeTs,
+  furnitureBedsideTableRuntimeTs,
   furnitureBookshelfRuntimeTs,
   furnitureChairRuntimeTs,
+  furnitureChestOfDrawersRuntimeTs,
+  furnitureCoffeeTableRuntimeTs,
+  furnitureCupboardRuntimeTs,
+  furnitureDiningSetRuntimeTs,
   furnitureFireplaceRuntimeTs,
+  furnitureKitchenIslandRuntimeTs,
   furnitureKitchenRunRuntimeTs,
   furnitureMirrorRuntimeTs,
   furniturePictureRuntimeTs,
   furnitureRugRuntimeTs,
+  furnitureShelfRuntimeTs,
+  furnitureShowerRuntimeTs,
   furnitureSofaRuntimeTs,
   furnitureTableRuntimeTs,
   furnitureToiletRuntimeTs,
   furnitureTvRuntimeTs,
+  furnitureWallCupboardRuntimeTs,
   furnitureWardrobeRuntimeTs,
   furnitureWashbasinRuntimeTs,
   groundBlockPavingRuntimeTs,

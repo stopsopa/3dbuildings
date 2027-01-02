@@ -204,6 +204,8 @@ export const defineStreet = <P extends Params>(runtime: StreetRuntime<P>): Stree
 export const defineProp = <P extends Params>(runtime: PropRuntime<P>): PropRuntime => runtime as unknown as PropRuntime;
 
 export * from "./opening-parts.ts";
+export * from "./case-parts.ts";
+export * from "./seat-parts.ts";
 
 export const defineFrame = (runtime: FrameRuntime): FrameRuntime => runtime;
 

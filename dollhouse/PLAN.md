@@ -1090,6 +1090,8 @@ Placed in rooms from editor catalog: `furniture[]: {id, pluginId, roomId, positi
 
 **As built (stage 6, format 6):** `furniture[]: {id, roomId, type, place: {x, z, rotationDeg, up?} | {edgeId, offset, up?}, importance?, pluginVersion, params}`; finishes are `rooms[].interior {walls, floor, ceiling}` and for one wall `rooms[].walls[edge].finish` (so they follow corners which are added or removed). Patterns are painted by calculation in the browser (`core/interior/patterns.ts`), nothing is downloaded; an uploaded picture is named by its asset key. Furniture elements use the prop contract with `kind: "furniture" | "living"`, `backs` (turns its back to a wall), `hangs` (on a wall), `doors` (open with a click). Made so far: table, chair, sofa, bed, wardrobe, kitchen, toilet, bath, washbasin, fireplace, TV, bookshelf, rug, picture, mirror, cat, person. Lighter house for weak devices: `viewer/detail.ts`, simple form of an item = one box in its main colour, `quality.adaptive: false` switches it off.
 
+**As built (stage 12, furniture):** all items of the table exist. Doors and drawers of cupboards, chests, bedside table, kitchen island and shower open with a click, each by itself; a drawer is a `Leaf` which `slides`. Cases, doors and drawers are shared (`plugin-api/case-parts.ts`), chair and table too (`seat-parts.ts`), so an element still imports only the contract.
+
 **Floors and wallpapers (after stage 6):** every room has its own floor, 19 kinds (`core/interior/names.ts`, formulas in `painters.ts`): `interior.floor {type, color, second?, scale?, rotationDeg?, image?}`; 20 wallpapers; a conservatory has `floor` too. A new pattern is one formula, one name and one label.
 
 ### Interior and the rest of the plan
@@ -1150,6 +1152,8 @@ Closed list; a theme must answer every entry. Adding a new element kind to the e
 ### What a theme can change (four layers, growing effort)
 
 **As built (stage 9):** contract in `src/theme-api/theme.ts`, guide in `src/themes/THEME_GUIDE.md`, suite in `src/theme-api/conformance.ts`, started with `scripts/new-theme.ts`. Config: `theme: {id, drawing}`, where `drawing` shows any theme as `pbr`, `flat`, `clay` or `lines`. What a theme recommends is a layer after the built-in defaults, never saved. `blocks` is the test theme and uses every possibility. Not built, on purpose: own options of themes, a preview of themes in the editor (it shows materials of the theme `generic` and the usual shapes), width of lines. Packs of files come with "Optimise for publish" (tour page 20).
+
+**As built (stage 12, styles):** all ten of the table, and `blocks`. Made by code only (`scripts/textures.ts`), what several need is in `theme-api/pieces.ts` (`casementOf`, `shuttersOf`, `ridgeTiles`, `bandOf`). `blueprint` draws edges over faces in the colour of the paper: what is behind a wall is not seen through it. Arched windows of two references are not made, holes are rectangles. Optional additions to the contract: `decorateGable`, `decorateWall` gets `garden` (where lawn touches the wall), and the pieces of doors and windows (`glazed`, `doorFrame`...) are exported to themes, `blob` may be coarser.
 
 1. **Materials** (required, all themes) — for every slot: colour and/or texture set (`albedo`, `normal`, `roughness`), real-world repeat size, roughness/metalness. Textures belong to theme directory.
 2. **Render mode** (required) — how the whole picture is drawn:

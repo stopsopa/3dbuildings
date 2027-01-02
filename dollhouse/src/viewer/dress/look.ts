@@ -107,6 +107,12 @@ export const themeLayer = ({ config, render }: Theme): ConfigLayer => ({
 export const hasShapes = ({ elements, decorators }: Theme): boolean =>
   decorators !== undefined || Object.values(elements).some((variant) => variant !== "usual");
 
+/**
+ * One colour, said as a picture. Chrome does not paint a canvas again when its background goes from a plain colour to a
+ * pattern (measured 2027-01, the old colour stays), from a picture to a picture it does
+ */
+export const evenly = (color: string): string => `linear-gradient(${color}, ${color})`;
+
 const SQUARE_PX = 24;
 /** for css. "" = nothing */
 export function backgroundOf(render: Render | undefined): string {
@@ -116,5 +122,5 @@ export function backgroundOf(render: Render | undefined): string {
   const { color, grid } = render.background;
   const lines = (way: string) =>
     `linear-gradient(${way}, ${grid} 1px, transparent 1px) 0 0 / ${SQUARE_PX}px ${SQUARE_PX}px`;
-  return grid ? `${lines("to bottom")}, ${lines("to right")}, ${color}` : color;
+  return grid ? `${lines("to bottom")}, ${lines("to right")}, ${color}` : evenly(color);
 }

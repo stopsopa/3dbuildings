@@ -564,9 +564,13 @@ export const TOUR: Record<string, TourPage> = {
   },
   "17": {
     heading: "Styles",
-    note: "A style changes everything outside: materials, shapes, light and what is behind the house. The plan and the rooms stay. There are two now: a plain one, and toy blocks as the proof that a style can change everything.",
+    note: "A style changes everything outside: materials, shapes, light and what is behind the house. The plan and the rooms stay. There are eleven, from a plain one and an English cottage to toy blocks and a blueprint.",
     tips: [
       ["style", "In Style click Toy blocks: windows, fence, trees, corners and the roof get other shapes."],
+      [
+        "cottage",
+        "Click English cottage: beams, leaded windows, roses at the door, flower beds which stop at paths. Then Modern minimalist.",
+      ],
       [
         "drawing",
         "Under How it is drawn try facets, the white model and the line drawing. They work with every style.",
@@ -575,23 +579,23 @@ export const TOUR: Record<string, TourPage> = {
       ["sun", "Put the sun somewhere else and change the style again: what you have set stays."],
     ],
     judge:
-      "Is it still the same house? Does everything outside belong to the style, and do the rooms fit to both? Which of the drawings would you use?",
+      "Is it still the same house? Does everything outside belong to the style, and do the rooms fit to all of them? Which of the drawings would you use?",
     limits:
-      "More styles are made after the counting gate. The editor shows materials of the plain style and the usual shapes.",
+      "The walls around a balcony are inside walls, so they stay plain. The editor shows materials of the plain style and the usual shapes.",
     load: "tuner",
     example: `<div class="fill">${component("tuner", "tour-17")}</div>`,
     project: "tour-17",
   },
   "18": {
     heading: "Catalogue",
-    note: "One house in which every element there is stands at least once: every door, window, roof, fence, vehicle, toy and piece of furniture. Doors, windows and frames come in all their kinds, the rest in one.",
+    note: "One house in which every element there is stands at least once: every door, window, roof, fence, vehicle, toy and piece of furniture. Doors, windows, frames and furniture come in all their kinds, the rest in one.",
     tips: [
       ["plans", "Go through the plans on the left: floors, Roof, Garden."],
       ["change", "Click anything and change something in its form on the right."],
     ],
     judge:
       "Shape, size and colours of each element: would you put it into a real house? Are its settings the ones you need, and is none of them superfluous?",
-    limits: "More furniture is being made. The house is a collection, not a home.",
+    limits: "The house is a collection, not a home.",
     load: "editor",
     example: `<div class="fill">${component("editor", "tour-18")}</div>`,
     project: "tour-18",

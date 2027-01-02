@@ -18,6 +18,32 @@ const furnitureOf = (parts: readonly Part[]) => parts.filter(({ kind }) => kind 
 describe("furniture", () => {
   const scene = buildScene(family);
 
+  it("drawers slide out towards who stands in front, however the chest is turned", () => {
+    for (const rotationDeg of [0, 90, 180]) {
+      const design = readDefault("example-cottage");
+      const [room] = design.rooms;
+      assert.ok(room);
+      const [x, z] = [0, 1].map((axis) => {
+        const all = room.footprint.map((corner) => (axis === 0 ? corner.x : corner.z));
+        return (Math.min(...all) + Math.max(...all)) / 2;
+      }) as [number, number];
+      const chest = { id: "chest", roomId: room.id, type: "furniture.chest-of-drawers", pluginVersion: 1 };
+      design.furniture = [{ ...chest, place: { x, z, rotationDeg }, params: { rows: 3 } }];
+      const drawers = buildScene(design).parts.filter(({ entityId, swing }) => entityId === "chest" && swing);
+      assert.strictEqual(drawers.length, 3);
+      assert.strictEqual(new Set(drawers.map(({ swing }) => swing?.key)).size, 3);
+      for (const { swing } of drawers) {
+        const by = swing?.by as [number, number, number];
+        // front is -z, turned with it. 0 degrees looks up on the plan
+        const turn = (rotationDeg * Math.PI) / 180;
+        assert.ok(by[0] * Math.sin(turn) - by[2] * Math.cos(turn) > 0.25, `${rotationDeg}: ${by}`);
+        assert.ok(Math.abs(by[1]) < 1e-9);
+        // the rest of it stays in the chest, which is 48 cm deep
+        assert.ok(Math.hypot(...by) < 0.4);
+      }
+    }
+  });
+
   it("stands on the floor of its room, goes with its floor, doors of a wardrobe open", () => {
     const parts = furnitureOf(scene.parts);
     assert.ok(parts.every(({ inside, level }) => inside === true && level.startsWith("level-")));

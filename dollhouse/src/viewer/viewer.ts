@@ -40,7 +40,7 @@ import { hasEndpoint, validateSettings } from "../settings/settings.ts";
 import type { Theme, ThemeIndex } from "../theme-api/theme.ts";
 import type { Camera, View } from "./camera.ts";
 import type { Look } from "./dress/look.ts";
-import { backgroundOf, hasShapes, lookOf, styleOf, themeLayer } from "./dress/look.ts";
+import { backgroundOf, evenly, hasShapes, lookOf, styleOf, themeLayer } from "./dress/look.ts";
 import {
   sunDirection,
   cameraFor,
@@ -936,7 +936,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
           ? backgroundOf(theme?.theme.render)
           : sky === "auto"
             ? `linear-gradient(${light.skyTop}, ${light.skyHorizon} 75%)`
-            : sky;
+            : evenly(sky);
     requestDraw();
   }
 

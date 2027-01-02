@@ -108,12 +108,12 @@ function rows(options: {
 }
 
 /** short blades in all directions, seen from above */
-function grass(): Painter {
+function grass(base: Rgb = [104, 138, 68]): Painter {
   const [patches, blades, fine] = [createNoise(31, 6), createNoise(32, 90), createNoise(33, 220)];
   return (u, v) => {
     const blade = 0.55 * blades(u, v) + 0.45 * fine(u, v);
     const dry = patches(u, v);
-    const color: Rgb = [104 + 26 * dry, 138 + 10 * dry, 68 + 8 * dry];
+    const color: Rgb = [base[0] + 26 * dry, base[1] + 10 * dry, base[2] + 8 * dry];
     return { height: blade, color: scaled(color, 0.66 + 0.6 * blade), roughness: 0.95 };
   };
 }
@@ -220,6 +220,121 @@ function water(): Painter {
   };
 }
 
+/** upright boards of oak with a shadow between them, 12 in the picture */
+function boards(): Painter {
+  const COUNT = 12;
+  const [narrow, along, wide] = [createNoise(91, 128), createNoise(92, 6), createNoise(93, 32)];
+  const random = createRandom(94);
+  const shades = Array.from({ length: COUNT }, () => 0.86 + random() * 0.24);
+  return (u, v) => {
+    const inX = (u * COUNT) % 1;
+    const rise = Math.min(1, Math.max(0, (Math.min(inX, 1 - inX) - 0.02) / 0.03));
+    const grain = 0.6 * narrow(u, along(u, v) * 0.06) + 0.4 * wide(u, v);
+    const shade = (shades[Math.floor(u * COUNT)] as number) * (0.84 + 0.24 * grain) * (0.35 + 0.65 * rise);
+    return { height: rise + 0.1 * grain, color: scaled([206, 164, 116], shade), roughness: 0.7 + 0.2 * grain };
+  };
+}
+
+/** sheets of metal with a raised seam between them, 4 in the picture, running up the slope. Nearly white: it is coloured */
+function seam(): Painter {
+  const COUNT = 4;
+  const cloud = createNoise(101, 6);
+  return (u, v) => {
+    const inX = (u * COUNT) % 1;
+    const rise = Math.min(1, Math.max(0, 1 - (Math.min(inX, 1 - inX) - 0.012) / 0.016));
+    return {
+      height: rise,
+      color: scaled([250, 250, 250], (0.9 + 0.08 * cloud(u, v)) * (1 - 0.18 * rise)),
+      roughness: 0.5 + 0.1 * cloud(u, v),
+    };
+  };
+}
+
+/** cast in panels, with their joints and the round marks of the bolts. Nearly white: it is coloured */
+function concrete(): Painter {
+  const [cloud, stain, fine] = [createNoise(111, 5), createNoise(112, 22), createNoise(113, 180)];
+  return (u, v) => {
+    const [inX, inY] = [(u * 2) % 1, (v * 4) % 1];
+    // panels are twice as wide as high
+    const joint = Math.min(Math.min(inX, 1 - inX) * 2, Math.min(inY, 1 - inY)) < 0.014 ? 1 : 0;
+    const bolt = Math.hypot((Math.abs(inX - 0.5) - 0.3) * 2, Math.abs(inY - 0.5) - 0.2) < 0.026 ? 1 : 0;
+    const shade = 0.88 + 0.07 * cloud(u, v) + 0.05 * stain(u, v) + 0.02 * fine(u, v);
+    return {
+      height: 1 - Math.max(joint, bolt) + 0.06 * fine(u, v),
+      color: scaled([250, 250, 249], shade * (1 - 0.3 * Math.max(joint, bolt))),
+      roughness: 0.85,
+    };
+  };
+}
+
+/** big square slabs, 3 x 3 in the picture. Nearly white: they are coloured */
+function slabs(): Painter {
+  const COUNT = 3;
+  const [cloud, fine] = [createNoise(121, 9), createNoise(122, 200)];
+  const random = createRandom(123);
+  const shades = Array.from({ length: COUNT * COUNT }, () => 0.93 + random() * 0.07);
+  return (u, v) => {
+    const [inX, inY] = [(u * COUNT) % 1, (v * COUNT) % 1];
+    const rise = Math.min(1, Math.max(0, (Math.min(inX, 1 - inX, inY, 1 - inY) - 0.008) / 0.01));
+    const shade =
+      (shades[Math.floor(v * COUNT) * COUNT + Math.floor(u * COUNT)] as number) * (0.92 + 0.06 * cloud(u, v));
+    return {
+      height: rise + 0.05 * fine(u, v),
+      color: scaled([250, 249, 246], shade * (0.55 + 0.45 * rise) * (0.97 + 0.03 * fine(u, v))),
+      roughness: 0.85,
+    };
+  };
+}
+
+/** plywood with short slots burnt into it by a laser, rows of them shifted. Without slots: only the grain */
+function plywood(hasSlots: boolean): Painter {
+  const [COLUMNS, ROWS] = [16, 4];
+  const [narrow, along, cloud] = [createNoise(151, 90), createNoise(152, 5), createNoise(153, 7)];
+  return (u, v) => {
+    const column = Math.floor(u * COLUMNS);
+    const inX = (u * COLUMNS) % 1;
+    const inY = (v * ROWS + (column % 2) / 2) % 1;
+    const slot = hasSlots && Math.abs(inX - 0.5) < 0.1 && inY > 0.07 && inY < 0.93 ? 1 : 0;
+    const burnt = hasSlots && !slot && Math.abs(inX - 0.5) < 0.17 && inY > 0.04 && inY < 0.96 ? 1 : 0;
+    const grain = 0.6 * narrow(u, along(u, v) * 0.1) + 0.4 * cloud(u, v);
+    return {
+      height: 1 - slot + 0.05 * grain,
+      color: scaled([226, 186, 132], (0.86 + 0.2 * grain) * (1 - 0.72 * slot) * (1 - 0.25 * burnt)),
+      roughness: 0.85,
+    };
+  };
+}
+
+/** cut sand stone: rows of blocks of different width, each with a rough face */
+function blocks(): Painter {
+  const [COLUMNS, ROWS] = [5, 10];
+  const [stain, rough, fine] = [createNoise(161, 12), createNoise(162, 50), createNoise(163, 180)];
+  const random = createRandom(164);
+  const shifts = Array.from({ length: ROWS }, () => random());
+  const cuts = Array.from({ length: COLUMNS * ROWS }, () => (random() - 0.5) * 0.45);
+  const shades = Array.from({ length: COLUMNS * ROWS }, () => 0.84 + random() * 0.26);
+  return (u, v) => {
+    const row = Math.floor(v * ROWS);
+    const x = u * COLUMNS + (shifts[row] as number);
+    // the joint at the start of every block is moved a little
+    const cut = (column: number) =>
+      column + (cuts[row * COLUMNS + (((column % COLUMNS) + COLUMNS) % COLUMNS)] as number);
+    let column = Math.floor(x);
+    column += x < cut(column) ? -1 : x >= cut(column + 1) ? 1 : 0;
+    const inY = (v * ROWS) % 1;
+    const edge = Math.min((x - cut(column)) * 2, (cut(column + 1) - x) * 2, inY, 1 - inY);
+    const rise = Math.min(1, Math.max(0, (edge - 0.03) / 0.1));
+    const shade =
+      (shades[row * COLUMNS + (((column % COLUMNS) + COLUMNS) % COLUMNS)] as number) * (0.86 + 0.2 * stain(u, v));
+    const grain = 0.6 * rough(u, v) + 0.4 * fine(u, v);
+    return {
+      height: rise * (0.75 + 0.4 * grain),
+      color: scaled([222, 190, 140], shade * (0.68 + 0.32 * rise) * (0.9 + 0.16 * grain)),
+      roughness: 0.95,
+    };
+  };
+}
+
 async function write(theme: string, name: string, painter: Painter, depth: number): Promise<void> {
   const surfaces = Array.from({ length: SIZE * SIZE }, (_, index) =>
     painter(((index % SIZE) + 0.5) / SIZE, (Math.floor(index / SIZE) + 0.5) / SIZE),
@@ -269,3 +384,84 @@ await write("generic", "gravel", gravel(), 2.5);
 await write("generic", "leaves", leaves(), 3);
 await write("generic", "wood", wood(), 1);
 await write("generic", "water", water(), 2);
+
+const COTTAGE = "english-cottage";
+await write(COTTAGE, "render", plaster(), 3);
+await write(COTTAGE, "brick", brick(), 3.5);
+// small tiles made by hand: no two have the same colour
+await write(
+  COTTAGE,
+  "tiles",
+  rows({ columns: 14, rows: 14, shift: 0.5, round: 0.2, color: [190, 98, 58], spread: 0.55, seed: 131 }),
+  4,
+);
+await write(
+  COTTAGE,
+  "shingles",
+  rows({ columns: 12, rows: 12, shift: 0.5, round: 0.1, color: [142, 116, 88], spread: 0.5, seed: 141 }),
+  3.5,
+);
+await write(COTTAGE, "grass", grass(), 2.6);
+await write(COTTAGE, "cobbles", paving(), 3.5);
+await write(COTTAGE, "gravel", gravel(), 2.5);
+await write(COTTAGE, "leaves", leaves(), 3.5);
+await write(COTTAGE, "wood", wood(), 2);
+await write(COTTAGE, "water", water(), 2);
+
+const MODERN = "modern-minimalist";
+await write(MODERN, "boards", boards(), 2);
+await write(MODERN, "seam", seam(), 2.5);
+await write(MODERN, "concrete", concrete(), 1);
+await write(MODERN, "slabs", slabs(), 1);
+await write(MODERN, "grass", grass([146, 160, 120]), 1.2);
+await write(MODERN, "gravel", gravel(), 1.5);
+await write(MODERN, "wood", wood(), 0.6);
+await write(MODERN, "water", water(), 1);
+
+const SCANDINAVIAN = "scandinavian";
+await write(SCANDINAVIAN, "slots", plywood(true), 2.5);
+await write(SCANDINAVIAN, "plywood", plywood(false), 0.6);
+
+const MEDITERRANEAN = "mediterranean";
+await write(MEDITERRANEAN, "blocks", blocks(), 3.5);
+await write(MEDITERRANEAN, "render", plaster(), 3);
+await write(
+  MEDITERRANEAN,
+  "barrel",
+  rows({ columns: 12, rows: 7, shift: 0, round: 1, color: [204, 112, 70], spread: 0.35, seed: 171 }),
+  6,
+);
+await write(MEDITERRANEAN, "slabs", slabs(), 1.6);
+await write(MEDITERRANEAN, "grass", grass([138, 142, 78]), 2.4);
+await write(MEDITERRANEAN, "gravel", gravel(), 2.5);
+await write(MEDITERRANEAN, "leaves", leaves(), 3);
+await write(MEDITERRANEAN, "wood", wood(), 1.5);
+await write(MEDITERRANEAN, "water", water(), 2);
+
+const INDUSTRIAL = "industrial";
+await write(INDUSTRIAL, "brick", brick(), 4);
+await write(INDUSTRIAL, "seam", seam(), 2.5);
+await write(INDUSTRIAL, "concrete", concrete(), 1.4);
+await write(INDUSTRIAL, "boards", boards(), 2);
+await write(INDUSTRIAL, "grass", grass([92, 112, 66]), 2.2);
+await write(INDUSTRIAL, "paving", paving(), 2.5);
+await write(INDUSTRIAL, "gravel", gravel(), 2.5);
+await write(INDUSTRIAL, "leaves", leaves(), 3);
+await write(INDUSTRIAL, "wood", wood(), 1.5);
+await write(INDUSTRIAL, "water", water(), 2);
+
+const TRADITIONAL = "traditional-classic";
+await write(TRADITIONAL, "brick", brick(), 2);
+await write(TRADITIONAL, "render", plaster(), 1);
+await write(
+  TRADITIONAL,
+  "slate",
+  rows({ columns: 9, rows: 12, shift: 0.5, round: 0, color: [92, 102, 116], spread: 0.22, seed: 181 }),
+  1.6,
+);
+await write(TRADITIONAL, "slabs", slabs(), 1.2);
+await write(TRADITIONAL, "grass", grass([88, 136, 62]), 1.6);
+await write(TRADITIONAL, "gravel", gravel(), 2);
+await write(TRADITIONAL, "leaves", leaves(), 2.5);
+await write(TRADITIONAL, "wood", wood(), 0.8);
+await write(TRADITIONAL, "water", water(), 2);

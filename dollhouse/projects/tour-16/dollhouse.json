@@ -4,7 +4,7 @@
   "name": "Tour: Any screen",
   "createdWith": "0.0.1",
   "savedWith": "0.0.1",
-  "updatedAt": "2027-01-02T06:18:20.134Z",
+  "updatedAt": "2027-01-02T12:18:01.902Z",
   "files": {
     "design": "design.json",
     "config": "config.json",
@@ -13,8 +13,8 @@
   "assets": {
     "preview": {
       "type": "image/png",
-      "size": 23493,
-      "hash": "040b9f2f31dd0031",
+      "size": 363976,
+      "hash": "49415fe28a39a6fc",
       "file": "preview.png"
     }
   }
