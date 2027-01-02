@@ -266,7 +266,7 @@ function makeToy(part: Part): Toy | null {
 const isStruck = (kind: Found["kind"]): kind is Struck["kind"] =>
   kind === "tumbles" || kind === "lid" || kind === "spills";
 /** a click pushes it, it cannot be held */
-export const isPushed = ({ kind }: Pick<Found, "kind">): boolean => kind === "falls" || isStruck(kind);
+export const isPushed = ({ kind }: Pick<Found, "kind">): boolean => kind === "falls";
 
 export function createPlay() {
   const tumble = createTumble();
@@ -760,7 +760,12 @@ export function createPlay() {
       }
     },
 
-    hold({ label, index, at }: Found): void {
+    hold(found: Found): void {
+      const { label, index, at } = found;
+      if (isStruck(found.kind)) {
+        tumble.hold(found);
+        return;
+      }
       const toy = toys.get(label);
       if (!toy || toy.kind === "falls") {
         return;
@@ -778,6 +783,7 @@ export function createPlay() {
     },
 
     drag(ray: Ray): void {
+      tumble.drag(ray);
       const toy = toys.get(holding ?? "");
       if (toy?.kind === "rolls" && toy.held) {
         const height = (yard.groundAt(toy.at[0], toy.at[2]) ?? 0) + toy.radius + 0.25;
@@ -803,6 +809,7 @@ export function createPlay() {
     },
 
     release(): void {
+      tumble.release();
       const toy = toys.get(holding ?? "");
       if (toy?.kind === "rolls") {
         const flat = Math.hypot(toy.speed[0], toy.speed[2]);
@@ -844,7 +851,7 @@ export function createPlay() {
     },
 
     moving,
-    isHeld: (): boolean => holding !== null,
+    isHeld: (): boolean => holding !== null || tumble.isHeld(),
 
     /** trees which lose leaves, each told once */
     takeShaken(): Shaken[] {

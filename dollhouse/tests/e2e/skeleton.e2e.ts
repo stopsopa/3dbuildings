@@ -1832,6 +1832,37 @@ test("bins are opened and pushed around, a hoop hangs on the wall, two more tree
   expect(fallen.equals(open)).toBe(false);
   await page.waitForTimeout(600);
   await shot("later");
+
+  // taken with the hand the house does not turn, the bin goes along and is tossed
+  await page.reload();
+  await expectHouse(page);
+  await page.waitForLoadState("networkidle");
+  await page
+    .locator("dollhouse-viewer")
+    .evaluate((el: HTMLElement & { setView(view: object): void }, view) => el.setView(view), look);
+  await page.waitForTimeout(500);
+  const pixel = (x: number, y: number, z: number) => {
+    const place = project(camera, [x, y, z]);
+    return [box.x + ((place.x + 1) / 2) * box.width, box.y + ((1 - place.y) / 2) * box.height] as const;
+  };
+  const view = () =>
+    page
+      .locator("dollhouse-viewer")
+      .evaluate((el: HTMLElement & { getView(): object }) => JSON.stringify(el.getView()));
+  const before = await view();
+  await page.mouse.move(...pixel(5, 0.7, 11.9));
+  await expect.poll(() => canvas.evaluate((element) => element.style.cursor)).toBe("grab");
+  await page.mouse.down();
+  await page.mouse.move(...pixel(5, 1.3, 13), { steps: 6 });
+  await page.waitForTimeout(700);
+  await shot("held");
+  await page.mouse.move(...pixel(1, 1.3, 14), { steps: 12 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  await shot("tossed");
+  await page.waitForTimeout(4000);
+  await shot("landed");
+  expect(await view()).toBe(before);
 });
 
 test("pipes: led over the walls with clicks, around a corner, joined, split, bent", async ({ page }, info) => {

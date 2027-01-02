@@ -399,6 +399,70 @@ describe("bins, with real physics", () => {
     assert.ok(things("bin").every((label) => placed(label).low > -0.06));
   });
 
+  it("grabbed it is carried in the air, let go softly it drops there, let go in a swing it flies on", () => {
+    const { play, run, placed } = world([bin("grey")]);
+    const grab = () => {
+      const [x, , z] = placed("bin").middle;
+      const found = play.find(over(x, z), 0, Infinity);
+      assert.ok(found);
+      play.hold(found);
+    };
+    grab();
+    assert.ok(play.isHeld());
+    for (let x = 0; x <= 3; x += 0.05) {
+      play.drag(over(x, 1));
+      run(32);
+    }
+    run(1500);
+    const held = placed("bin");
+    assert.ok(Math.hypot(held.middle[0] - 3, held.middle[2] - 1) < 0.6, held.middle.join());
+    assert.ok(held.low > 0.05, `it is not lifted: ${held.low}`);
+    play.release();
+    run(16_000);
+    assert.ok(!play.isHeld() && !play.moving());
+    const dropped = placed("bin");
+    assert.ok(
+      dropped.low < 0.05 && dropped.low > -0.05 && Math.abs(dropped.middle[0] - 3) < 1.2,
+      dropped.middle.join(),
+    );
+
+    grab();
+    const from = placed("bin").middle;
+    play.drag(over(from[0], from[2]));
+    run(800);
+    for (let step = 1; step <= 12; step += 1) {
+      play.drag(over(from[0] + step * 0.25, from[2]));
+      run(32);
+    }
+    const let_ = placed("bin").middle[0];
+    play.release();
+    run(16_000);
+    assert.ok(placed("bin").middle[0] > let_ + 0.8, `${let_} ${placed("bin").middle[0]}`);
+  });
+
+  it("a wall stops what is held, however far the hand goes", () => {
+    const wall = {
+      ring: [
+        { x: 1.5, z: -4 },
+        { x: 1.5, z: 4 },
+        { x: 1.8, z: 4 },
+        { x: 1.8, z: -4 },
+      ],
+      top: 3,
+    };
+    const { play, run, placed } = world([bin("blue")], yardWith([wall]));
+    const found = play.find(over(0, 0), 0, Infinity);
+    assert.ok(found);
+    play.hold(found);
+    for (let x = 0; x <= 4; x += 0.1) {
+      play.drag(over(x, 0));
+      run(32);
+    }
+    run(1000);
+    assert.ok(placed("bin").middle[0] < 1.5, placed("bin").middle.join());
+    play.release();
+  });
+
   it("its lid is thrown open and shut again, the bin stays where it is", () => {
     const { play, run, placed } = world([bin("blue")]);
     const closed = placed("bin/lid");

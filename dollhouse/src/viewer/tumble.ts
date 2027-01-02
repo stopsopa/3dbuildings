@@ -25,6 +25,7 @@ import type { Point } from "../core/schema/types.ts";
 import type { Turn } from "../core/turn.ts";
 import { both, cross, plus, times, turned, undone } from "../core/turn.ts";
 import type { Ray } from "./pick.ts";
+import { onHeight } from "./pick.ts";
 import type { Obstacle, Yard } from "./play.ts";
 
 type Pose = { about: Vec3; at: Vec3; turn: Turn };
@@ -50,6 +51,11 @@ const PUSH = { bin: 3, light: 2.1, up: 1.3 };
 const HIT_ABOVE = 0.72;
 /** radians in a second a lid is thrown with */
 const FLIP = 8.5;
+/**
+ * The hand holds a thing at one point, as with a strong elastic band: for each kilogram, newtons for a metre, and for a
+ * metre in a second. lift: metres over the ground that point is carried at. most: newtons for a kilogram, far: metres
+ */
+const HAND = { stiff: 130, soft: 15, lift: { bin: 1.25, light: 0.7, more: 0.35 }, most: 95, far: 12, calming: 2.2 };
 /** who touches whom */
 const GROUP = { still: 1, bin: 2, lid: 4, thing: 8, ball: 16, bag: 32 };
 const BAGS = 20;
@@ -142,6 +148,7 @@ type Soft = {
 };
 type Thing = (Rigid | Soft) & { part: Part; bin: string };
 const isSoft = (thing: Thing): thing is Soft & { part: Part; bin: string } => "bodies" in thing;
+const upOf = (body: Body): Vector => body.quaternion.vmult(new Vector(0, 1, 0));
 const bodiesOf = (thing: Thing): Body[] => (isSoft(thing) ? thing.bodies : [thing.body]);
 
 /** what a rectangle around an outline is: along its longest side */
@@ -175,6 +182,9 @@ export function createTumble() {
   const touched = new Set<string>();
   let calm = 0;
   let active = false;
+  /** point: as the body sees it. weight: of all that hangs on it */
+  let hand: { body: Body; point: Vector; to: Vec3; from: Vec3; lift: number; weight: number; bin: string } | null =
+    null;
 
   const materials = { still: new Material("still"), bin: new Material("bin"), light: new Material("light") };
 
@@ -451,6 +461,20 @@ export function createTumble() {
     if (!made) {
       return;
     }
+    if (hand) {
+      const { body, point, to, weight, bin } = hand;
+      wake(bin);
+      const arm = body.quaternion.vmult(point);
+      const speed = body.velocity.vadd(body.angularVelocity.cross(arm));
+      const off = minus(to, plus(placeOf(body), [arm.x, arm.y, arm.z]));
+      const force = vector(times(off, HAND.stiff)).vsub(speed.scale(HAND.soft));
+      // the hand carries its weight too
+      force.y += GRAVITY;
+      const strong = force.length();
+      force.scale(weight * Math.min(1, HAND.most / (strong || 1)), force);
+      body.applyForce(force, arm);
+      body.angularVelocity.scale(1 - HAND.calming * STEP_S, body.angularVelocity);
+    }
     for (const [label, thing] of things) {
       if (isSoft(thing)) {
         if (thing.bodies.some((body) => body.sleepState !== Body.SLEEPING)) {
@@ -531,6 +555,7 @@ export function createTumble() {
       things = new Map();
       touched.clear();
       active = false;
+      hand = null;
     },
 
     find({ from, towards }: Ray, limit: number): Struck | null {
@@ -634,6 +659,49 @@ export function createTumble() {
       body.applyImpulse(vector([away[0] * by, PUSH.up * body.mass, away[2] * by]), vector(times(from, 0.5)));
     },
 
+    hold({ label, at }: Pick<Struck, "label" | "at">): void {
+      make();
+      const found = things.get(label);
+      const owner = found && things.get(found.bin);
+      if (!found || !owner) {
+        return;
+      }
+      // by a closed lid the whole bin is taken, an open one is pulled by itself
+      const isShut =
+        found.kind === "lid" && !isSoft(found) && !isSoft(owner) && upOf(found.body).dot(upOf(owner.body)) > 0.9;
+      const thing = isShut ? owner : found;
+      wake(thing.bin);
+      const off = (body: Body) => Math.hypot(...minus(placeOf(body), at));
+      const body = bodiesOf(thing).reduce((best, one) => (off(one) < off(best) ? one : best));
+      // a lid carries its bin, and a bin what is in it
+      const isBin = thing.kind !== "spills";
+      const weight = [...things.values()]
+        .filter((one) => (isBin ? one.bin === thing.bin : one === thing))
+        .flatMap(bodiesOf)
+        .filter((one) => !isBin || Math.hypot(...minus(placeOf(one), placeOf(body))) < 0.9)
+        .reduce((sum, { mass }) => sum + mass, 0);
+      const arm = body.quaternion.inverse().vmult(vector(minus(at, placeOf(body))));
+      const over = at[1] - (yard.groundAt(at[0], at[2]) ?? at[1]);
+      const lift = Math.max(isBin ? HAND.lift.bin : HAND.lift.light, over + HAND.lift.more);
+      hand = { body, point: arm, to: at, from: at, lift, weight, bin: thing.bin };
+    },
+    drag(ray: Ray): void {
+      if (!hand) {
+        return;
+      }
+      const ground = yard.groundAt(hand.to[0], hand.to[2]) ?? hand.from[1] - hand.lift;
+      const height = ground + hand.lift;
+      const point = onHeight(ray, height);
+      if (point && Math.hypot(point.x - hand.from[0], point.z - hand.from[2]) < HAND.far) {
+        hand.to = [point.x, height, point.z];
+      }
+    },
+    /** let go it flies on as fast as it was */
+    release(): void {
+      hand = null;
+    },
+    isHeld: (): boolean => hand !== null,
+
     /** a ball which rolls around pushes what is light, and is where it is */
     ball(label: string, at: Vec3, speed: Vec3, radius: number): void {
       if (!world) {
@@ -667,7 +735,7 @@ export function createTumble() {
     },
 
     step,
-    moving: (): boolean => active,
+    moving: (): boolean => active || hand !== null,
 
     /** how bins are in the way of balls and bicycles: where they are now */
     outlineOf(bin: string): Pick<Obstacle, "ring" | "top"> | null {

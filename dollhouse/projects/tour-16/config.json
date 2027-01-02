@@ -1,8 +1,36 @@
 {
   "schemaVersion": 0,
   "view": {
-    "azimuthDeg": 140,
-    "elevationDeg": 28,
+    "azimuthDeg": 147.1475,
+    "elevationDeg": 25.6698,
     "distance": 1
+  },
+  "motion": {
+    "autoRotate": {
+      "enabled": true,
+      "delaySec": 0,
+      "speedDegPerSec": 11.5
+    }
+  },
+  "theme": {
+    "id": "english-cottage"
+  },
+  "lighting": {
+    "sun": {
+      "autoRotate": {
+        "enabled": true,
+        "delaySec": 0,
+        "speedDegPerSec": 16.5
+      }
+    }
+  },
+  "tunedFor": {
+    "size": [
+      11.1,
+      8.9,
+      10.1
+    ],
+    "levels": 2,
+    "at": "2027-01-02T16:55:02.059Z"
   }
 }
