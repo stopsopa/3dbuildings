@@ -1148,6 +1148,8 @@ Closed list; a theme must answer every entry. Adding a new element kind to the e
 
 ### What a theme can change (four layers, growing effort)
 
+**As built (stage 9):** contract in `src/theme-api/theme.ts`, guide in `src/themes/THEME_GUIDE.md`, suite in `src/theme-api/conformance.ts`, started with `scripts/new-theme.ts`. Config: `theme: {id, drawing}`, where `drawing` shows any theme as `pbr`, `flat`, `clay` or `lines`. What a theme recommends is a layer after the built-in defaults, never saved. `blocks` is the test theme and uses every possibility. Not built, on purpose: own options of themes, a preview of themes in the editor (it shows materials of the theme `generic` and the usual shapes), width of lines. Packs of files come with "Optimise for publish" (tour page 20).
+
 1. **Materials** (required, all themes) — for every slot: colour and/or texture set (`albedo`, `normal`, `roughness`), real-world repeat size, roughness/metalness. Textures belong to theme directory.
 2. **Render mode** (required) — how the whole picture is drawn:
    - `shading`: `pbr` (realistic), `flat` (facets, low-poly), `clay` (one matte material + strong ambient occlusion), `lines` (edges only, faces hidden or faint).

@@ -1,4 +1,4 @@
-TOTAL levels 2 | rooms 9 | parts 171 | triangles 46636 | draw groups 39 | area 3252.71 m2 | volume 226.49 m3
+TOTAL levels 2 | rooms 9 | parts 171 | triangles 46564 | draw groups 39 | area 3207.33 m2 | volume 226.49 m3
 wall room-1/v-1 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.15 0.00 -0.15 .. 0.15 2.70 5.00 | area 27.51 m2 | volume 3.03 m3 | triangles 88 | watertight yes | #a5568889
 wall room-1/v-2+room-3/v-12 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 0.00 0.00 4.95 .. 3.00 2.70 5.05 | area 13.24 m2 | volume 0.58 m3 | triangles 56 | watertight yes | #96e21436
 wall room-1/v-2+room-4/v-16 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 3.00 0.00 4.95 .. 6.00 2.70 5.05 | area 17.06 m2 | volume 0.79 m3 | triangles 20 | watertight yes | #84b47bf7
@@ -102,7 +102,7 @@ gable gable/room-8/v-30 | slots interior.wall wall.cut wall.exterior.primary | l
 gable gable/room-8/v-31+room-9/v-33 | slots interior.wall wall.cut wall.exterior.primary | level level-2 | box 2.95 5.40 5.00 .. 3.05 5.57 9.00 | area 1.99 m2 | volume 0.05 m3 | triangles 32 | watertight yes | #53eebf37
 ceiling ceiling/room-5 | slots interior.ceiling | level level-2 | box 0.00 5.40 0.00 .. 5.00 5.42 5.00 | area 50.40 m2 | volume 0.50 m3 | triangles 12 | watertight yes | #4c9fd436
 ceiling ceiling/room-8 | slots interior.ceiling | level level-2 | box 0.00 5.40 5.00 .. 3.00 5.42 9.00 | area 24.28 m2 | volume 0.24 m3 | triangles 12 | watertight yes | #6698cff3
-roof roof/roof-1/v-38 | slots roof.covering.primary roof.fascia roof.soffit | level level-2 | box -0.40 5.06 2.50 .. 10.40 7.95 5.55 | area 134.29 m2 | volume 8.84 m3 | triangles 240 | watertight yes | #9f6f9e5c
+roof roof/roof-1/v-38 | slots roof.covering.primary roof.fascia roof.soffit | level level-2 | box -0.40 5.06 2.50 .. 10.40 7.95 5.55 | area 88.90 m2 | volume 8.84 m3 | triangles 168 | watertight yes | #60c424d0
 roof roof/roof-1/v-40 | slots roof.covering.primary roof.fascia roof.soffit | level level-2 | box -0.40 5.06 -0.55 .. 10.40 7.95 2.50 | area 94.81 m2 | volume 10.68 m3 | triangles 28 | watertight yes | #a9fb30a4
 opening opening-20 | slots frame.primary metal | level level-2 | box 6.05 6.17 3.31 .. 6.85 7.19 4.44 | area 3.03 m2 | volume 0.04 m3 | triangles 96 | watertight yes | #bde5e23a
 opening opening-20/leaf-1 | slots frame.primary glass | level level-2 | box 6.08 6.35 3.47 .. 6.82 7.14 4.39 | area 2.27 m2 | volume 0.02 m3 | triangles 60 | watertight yes | #6b5f7926

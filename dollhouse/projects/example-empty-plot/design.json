@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 7,
+  "meta": {},
+  "walls": {
+    "exteriorThickness": 0.3,
+    "partitionThickness": 0.1
+  },
+  "levels": [
+    {
+      "id": "level-1",
+      "name": "Ground floor",
+      "elevation": 0,
+      "height": 2.7,
+      "slabThickness": 0.25
+    }
+  ],
+  "rooms": [],
+  "furniture": [],
+  "openings": [],
+  "stairs": [],
+  "railings": [],
+  "roofs": [],
+  "chimneys": [],
+  "porches": [],
+  "conservatories": [],
+  "site": {
+    "northDeg": 0,
+    "ground": [],
+    "fences": [],
+    "props": []
+  },
+  "icons": [],
+  "events": []
+}

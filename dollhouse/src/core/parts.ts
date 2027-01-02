@@ -314,11 +314,13 @@ export type PrismOptions<T extends Point> = {
   /** place in the texture of top and bottom. Missing = as seen from above */
   flatUv?: (point: Point) => [number, number];
   color?: string;
+  /** sides, by the corner they start at, where another piece goes on: nothing is made there */
+  open?: readonly boolean[];
 };
 
 /** closed solid over an outline, with slanted top and bottom. They may meet: then it ends in an edge there */
 export function prism<T extends Point>(options: PrismOptions<T>): Shape {
-  const { rings, lower = rings, bottom, top, bands = [], side, slots, flatUv, color } = options;
+  const { rings, lower = rings, bottom, top, bands = [], side, slots, flatUv, color, open = [] } = options;
   const shape = emptyShape();
   const points = rings.flat();
   const below = lower.flat();
@@ -345,10 +347,16 @@ export function prism<T extends Point>(options: PrismOptions<T>): Shape {
   const sound = all.filter((corners) => Math.abs(turnOf(corners)) > MAX_CLASH / 10);
   if (sound.length > 1 && (!complete || sound.length < all.length)) {
     // corners in one line were skipped (panes in a row), sides would not fit: every triangle becomes its own solid
-    const pieces = sound.map((corners) => {
-      const ordered = turnOf(corners) < 0 ? corners : corners.reverse();
+    // where two of them touch there is nothing between them: a side there would be seen as a hairline across the surface
+    const turned = sound.map((corners) => (turnOf(corners) < 0 ? corners : [...corners].reverse()));
+    const followed = (corners: readonly number[], index: number) => corners[(index + 1) % corners.length] as number;
+    const touching = new Set(
+      turned.flatMap((corners) => corners.map((corner, index) => `${followed(corners, index)} ${corner}`)),
+    );
+    const pieces = turned.map((ordered) => {
       return prism({
         ...options,
+        open: ordered.map((corner, index) => touching.has(`${corner} ${followed(ordered, index)}`)),
         rings: [ordered.map((corner) => points[corner] as T)],
         lower: [ordered.map((corner) => below[corner] as Point)],
       });
@@ -384,6 +392,9 @@ export function prism<T extends Point>(options: PrismOptions<T>): Shape {
   let start = 0;
   for (const ring of rings) {
     ring.forEach((corner, index) => {
+      if (open[start + index]) {
+        return;
+      }
       const next = (index + 1) % ring.length;
       const ends = [index, next].map((at) => {
         const [high, low] = [points[start + at] as Point, below[start + at] as Point];

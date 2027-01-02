@@ -10,7 +10,7 @@
  * 4. the picture of the project is made again from the start view
  */
 import { vanillaTabs } from "../../vendor/vanilla-tabs/vanilla-tabs.esm.js";
-import { createClient, loadSettings } from "../client/client.ts";
+import { createClient, loadSettings, loadThemeIndex } from "../client/client.ts";
 import { createBase, startComponent } from "../component/base.ts";
 import { defineElement } from "../component/element.ts";
 import type { MountOptions } from "../component/element.ts";
@@ -27,6 +27,7 @@ import { describeShape, hasChanged, shapeOf } from "../core/tuned.ts";
 import { createDollhouseProjects } from "../projects/projects.ts";
 import type { DollhouseSettings } from "../settings/settings.ts";
 import { hasEndpoint, validateSettings } from "../settings/settings.ts";
+import { themeLayer } from "../viewer/dress/look.ts";
 import { createUi } from "../ui/controls.ts";
 import { createDocumentSession } from "../ui/document-session.ts";
 import { h } from "../ui/dom.ts";
@@ -260,6 +261,45 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
       }
     };
 
+    // ---- style
+
+    /** styles which come with this installation, as pictures of a house */
+    const styles = h("div", { "data-testid": "tuner-styles" });
+    const offerStyles = async (): Promise<void> => {
+      const from = settings.assets?.themesBaseUrl;
+      if (!from) {
+        return;
+      }
+      const index = await loadThemeIndex(from, base.signal);
+      const all = Object.entries(index);
+      const pictures = all.map(([id, { thumbnail }]) => {
+        const picture = h("img", { alt: "", class: "dh-style-picture", width: 120, height: 75 });
+        picture.hidden = thumbnail === undefined;
+        picture.src = thumbnail === undefined ? "" : from + thumbnail;
+        return [id, picture] as const;
+      });
+      const labels = Object.fromEntries(all.map(([id, { label }]) => [id, label]));
+      styles.replaceChildren(
+        radios("theme.id", "tuner-style", "Style of the house", labels, undefined, Object.fromEntries(pictures)),
+      );
+      fields.show();
+    };
+    offerStyles().catch((error: unknown) => {
+      if (!base.destroyed()) {
+        styles.replaceChildren(`Styles could not be loaded: ${(error as Error).message}`);
+      }
+    });
+    const styleTab = [
+      styles,
+      radios("theme.drawing", "tuner-drawing", "How it is drawn", {
+        theme: "As the style",
+        pbr: "Like the real world",
+        flat: "In facets",
+        clay: "White model",
+        lines: "Line drawing",
+      }),
+    ];
+
     // ---- motion
 
     /** the house and the sun are set the same way: on or off, then after what time, which way and how fast */
@@ -364,7 +404,13 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
         shown: asNumber,
       }),
       toggle("lighting.shadows.enabled", "tuner-shadows", "Shadows"),
-      colorOr("lighting.sky", "tuner-sky", "Behind the house", { none: "The page", auto: "Sky" }, "#dfe9f3"),
+      colorOr(
+        "lighting.sky",
+        "tuner-sky",
+        "Behind the house",
+        { none: "The page", auto: "Sky", theme: "As the style" },
+        "#dfe9f3",
+      ),
       part(
         "Glass",
         radios("glass.mode", "tuner-glass", "Windows", {
@@ -683,6 +729,7 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
     };
     const tabs: [testId: string, label: string, content: (HTMLElement | SVGElement)[]][] = [
       ["tuner-tab-view", "Start view", viewTab],
+      ["tuner-tab-style", "Style", styleTab],
       ["tuner-tab-motion", "Motion", motionTab],
       ["tuner-tab-light", "Light", lightTab],
       ["tuner-tab-limits", "Limits", limitsTab],
@@ -722,7 +769,7 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
           secondary: true,
           onClick: () => {
             chooseNow();
-            void session.saver.flush();
+            session.saveNow();
           },
         }),
       ),
@@ -756,6 +803,10 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
       settings,
       design: design.data,
       projectConfig: model.config(),
+      onTheme(theme) {
+        model.setTheme(themeLayer(theme));
+        fields.show();
+      },
       environment,
       onDraw() {
         const view = viewer.getView();

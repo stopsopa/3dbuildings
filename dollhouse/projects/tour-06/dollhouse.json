@@ -1,0 +1,21 @@
+{
+  "formatVersion": 0,
+  "key": "tour-06",
+  "name": "Tour: Doors and windows",
+  "createdWith": "0.0.1",
+  "savedWith": "0.0.1",
+  "updatedAt": "2027-01-02T01:34:35.666Z",
+  "files": {
+    "design": "design.json",
+    "config": "config.json",
+    "events": "events.ts"
+  },
+  "assets": {
+    "preview": {
+      "type": "image/png",
+      "size": 16322,
+      "hash": "81bc871a856e7324",
+      "file": "preview.png"
+    }
+  }
+}

@@ -126,9 +126,9 @@ export type ThemeIndex = Record<
     label: string;
     script: string;
     textures: Record<string, TextureFiles>;
-    /** all textures in one file, see client/pack.ts */
-    pack?: string;
+    /** "<theme>/<file>" -> address */
     models?: Record<string, string>;
+    /** small picture of a house in this style */
     thumbnail?: string;
   }
 >;

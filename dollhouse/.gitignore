@@ -1,6 +1,13 @@
 node_modules/
 dist/
-/projects/
+# What the editor and the tuner save. Of the examples and of the tour the plain text is tracked, so every save is seen in
+# git. Own houses, uploads, pictures, history and the library of icons stay out: this repository is public
+/projects/*
+!/projects/example-*/
+!/projects/tour-*/
+/projects/*/*
+!/projects/*/*.json
+!/projects/*/events.ts
 tests/__renders__/
 tests/__shots__/
 tests/e2e/.artifacts/

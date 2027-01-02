@@ -701,6 +701,7 @@ const TOUR: House[] = [
   forTour("tour-14", "Tuner: motion", "example-family-house"),
   forTour("tour-15", "Tuner: light and glass", "example-family-house"),
   forTour("tour-16", "Any screen", "example-family-house"),
+  forTour("tour-17", "Styles", "example-family-house"),
 ];
 
 /** has everything the engine can do, no matter how odd the house gets */

@@ -9,7 +9,7 @@ export const EDITOR_HELP: HelpRegistry = {
   "editor-save": {
     name: "Save now",
     what: "Sends the last change to the server without waiting.",
-    how: "Changes are saved by themselves a second after the last one.",
+    how: "Changes are saved by themselves a second after the last one, so usually there is nothing left to send.",
   },
   "editor-undo": { name: "Undo", what: "Takes the last change back.", how: "Works back to the moment of opening." },
   "editor-redo": { name: "Redo", what: "Does again what was undone.", how: "Only until you change something else." },

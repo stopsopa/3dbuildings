@@ -138,7 +138,7 @@ describe("fences and things", () => {
   });
 
   it("street: a driveway goes through the pavement on the side of the house, as wide as wanted", () => {
-    const drive = (z: number, params: Params) => {
+    const drive = (z: number, params: Params, surface = "street.driveway") => {
       const path = [
         { id: "a", x: -30, z },
         { id: "b", x: 30, z },
@@ -146,12 +146,15 @@ describe("fences and things", () => {
       const fence = { id: "s", type: "street.road", path, closed: false, pluginVersion: 1, params };
       const scene = buildScene({ ...family, site: { ...family.site, fences: [fence], props: [] } });
       const part = scene.parts.find(({ entityId }) => entityId === "s") as Part;
-      const own = part.groups.find(({ slot }) => slot === "street.driveway");
+      const own = part.groups.find(({ slot }) => slot === surface);
       const corners = own ? part.indices.slice(own.start, own.start + own.count) : [];
       const along = (axis: number) => corners.map((corner) => part.positions[corner * 3 + axis] as number);
       const size = (values: number[]) => [Math.min(...values), Math.max(...values)] as const;
       return own ? { x: size(along(0)), z: size(along(2)) } : null;
     };
+    // another surface, the same place
+    assert.deepStrictEqual(drive(20, { drivewaySurface: "gravel" }, "ground.gravel"), drive(20, {}));
+    assert.strictEqual(drive(20, { drivewaySurface: "gravel" }), null);
     const [front, back] = [drive(20, { drivewayWidth: 4 }), drive(-20, { drivewayWidth: 6, drivewayShift: 3 })];
     assert.ok(front && back);
     assert.ok(Math.abs(front.x[1] - front.x[0] - 4) < 1e-3 && Math.abs(back.x[1] - back.x[0] - 6) < 1e-3);
@@ -209,7 +212,7 @@ describe("models", () => {
     );
     assert.strictEqual(doors.length, 4);
     assert.strictEqual(new Set(doors.map(({ swing }) => swing?.key)).size, 4);
-    for (const [file, { leaves }] of readModels()) {
+    for (const [file, { leaves }] of [...readModels()].filter(([name]) => name.startsWith("prop/"))) {
       assert.strictEqual(leaves.length, 4, file);
       for (const { shape, at, degrees } of leaves) {
         const box = boundsOf([{ ...shape, entityId: "", kind: "", level: "", label: "" }]);
@@ -232,7 +235,7 @@ describe("models", () => {
     const file = readFileSync(new URL("../../plugins/prop/car/models/car.glb", import.meta.url));
     const empty = Buffer.from(file.toString("latin1").replace('"nodes":[0]', '"nodes":[9]'), "latin1");
     assert.throws(() => readModel(empty), /nothing to show/);
-    assert.strictEqual(readModels().size, 4);
+    assert.strictEqual([...readModels().keys()].filter((name) => name.startsWith("prop/")).length, 4);
   });
 });
 

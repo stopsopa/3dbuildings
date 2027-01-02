@@ -1,0 +1,21 @@
+{
+  "formatVersion": 0,
+  "key": "tour-17",
+  "name": "Tour: Styles",
+  "createdWith": "0.0.1",
+  "savedWith": "0.0.1",
+  "updatedAt": "2027-01-01T00:00:00.000Z",
+  "files": {
+    "design": "design.json",
+    "config": "config.json",
+    "events": "events.ts"
+  },
+  "assets": {
+    "preview": {
+      "type": "image/png",
+      "size": 23493,
+      "hash": "040b9f2f31dd0031",
+      "file": "preview.png"
+    }
+  }
+}

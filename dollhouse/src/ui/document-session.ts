@@ -30,6 +30,8 @@ type SessionOptions<T> = {
 export function createDocumentSession<T>(options: SessionOptions<T>): {
   saver: Saver<T>;
   status: HTMLElement;
+  /** the button: sends what is waiting, and says so when there is nothing to send */
+  saveNow: () => void;
   /** empty until there is something to say */
   notice: HTMLElement;
   /** the document was closed or loaded again */
@@ -40,13 +42,18 @@ export function createDocumentSession<T>(options: SessionOptions<T>): {
   const notice = h("div", { class: "dh-notice", "data-testid": "changed-elsewhere" });
   let asking = false;
   let dirty = false;
+  /** when the last change reached the server, as the clock of the user shows it */
+  let savedAt: string | null = null;
 
   const saver = createSaver<T>({
     revision: options.revision,
     write: options.write,
     after: (ms, run) => environment.after(ms, run),
     onStatus(next) {
-      status.textContent = statusText(next);
+      if (next.state === "saved") {
+        savedAt = new Date().toLocaleTimeString();
+      }
+      status.textContent = next.state === "saved" ? `Saved at ${savedAt}` : statusText(next);
       status.dataset["state"] = next.state;
       const nowDirty = next.state !== "saved";
       if (nowDirty !== dirty) {
@@ -138,6 +145,17 @@ export function createDocumentSession<T>(options: SessionOptions<T>): {
   return {
     saver,
     status,
+    saveNow() {
+      if (status.dataset["state"] === "saved") {
+        ui.toast(
+          savedAt
+            ? `Nothing is waiting: your last change was saved at ${savedAt}`
+            : "Nothing to save yet. Every change is saved by itself a second after you make it",
+        );
+        return;
+      }
+      void saver.flush();
+    },
     notice,
     stop() {
       saver.stop();

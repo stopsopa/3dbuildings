@@ -21,6 +21,8 @@ import { CAMERA } from "../core/icons/cameras.ts";
 import type { PlacedIcon } from "../core/icons/icons.ts";
 import type { Part, Vec3 } from "../core/parts.ts";
 import { buildScene } from "../core/build.ts";
+import { decorate } from "../core/decorations.ts";
+import { THEME_MODEL } from "../plugins/registry.ts";
 import { joined } from "../core/parts.ts";
 import { findRuntime } from "../plugins/registry.ts";
 import { buildBase } from "../core/site/build-site.ts";
@@ -30,14 +32,14 @@ import { PREVIEW_ASSET } from "../core/manifest.ts";
 import { breakpointsAt, resolveAt } from "../core/schema/breakpoints.ts";
 import { resolveConfig } from "../core/schema/config-layers.ts";
 import { emptyDesign } from "../core/schema/index.ts";
-import type { Config, ConfigLayer, Point, ResolvedConfig } from "../core/schema/types.ts";
-import { validateConfig, validateConfigLayer } from "../core/schema/validate.ts";
+import type { Config, ConfigLayer, Design, Point, ResolvedConfig } from "../core/schema/types.ts";
+import { validateConfig, validateConfigLayer, validateDesign } from "../core/schema/validate.ts";
 import type { DollhouseSettings } from "../settings/settings.ts";
 import { validateSettings } from "../settings/settings.ts";
-import type { Theme } from "../theme-api/theme.ts";
+import type { Theme, ThemeIndex } from "../theme-api/theme.ts";
 import type { Camera, View } from "./camera.ts";
 import type { Look } from "./dress/look.ts";
-import { lookOf } from "./dress/look.ts";
+import { backgroundOf, hasShapes, lookOf, styleOf, themeLayer } from "./dress/look.ts";
 import {
   sunDirection,
   cameraFor,
@@ -127,6 +129,8 @@ export type ViewerOptions = MountOptions & {
   tool?: HouseTool;
   /** internal: the theme has arrived */
   onLook?: (look: Look) => void;
+  /** internal, for the tuner: this one is shown now, and what it recommends counts */
+  onTheme?: (theme: Theme) => void;
   /** last config layer */
   config?: ConfigLayer;
   /** internal, for the tuner: config of the house while it is changed, in place of the one which is stored */
@@ -179,7 +183,12 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   let quality: QualityState = startQuality("auto", environment.deviceHints());
   let cancelMeasuring: (() => void) | null = null;
   let dragging = false;
+  /** asked for. The last one which arrived is shown until the next one is there */
   let shownTheme: string | null = null;
+  let theme: { theme: Theme; entry: ThemeIndex[string]; base: string } | null = null;
+  let shownDrawing = "";
+  /** as it was loaded, to build it again in the shapes of another theme. null in the editor, which builds by itself */
+  let house: Design | null = null;
   let peel = 0;
   let detail: Detail = { row: 0, hidden: 0, simplified: 0 };
   /** pictures uploaded into the project, by key */
@@ -582,7 +591,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   function applyConfig(byWidth = false): void {
     const { quality: before, base: slab, ghost, interior, view: start } = config;
     const { sun: sunBefore } = config.lighting;
-    config = resolveAt(size.width, [settings.defaults, projectConfig], overrides);
+    config = resolveAt(size.width, [theme && themeLayer(theme.theme), settings.defaults, projectConfig], overrides);
     breakpointsNow = nameOfBreakpoints();
     const { sun } = config.lighting;
     if (sun.azimuthDeg !== sunBefore.azimuthDeg || sun.relativeTo !== sunBefore.relativeTo) {
@@ -603,6 +612,9 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     applyLighting();
     if (config.theme.id !== shownTheme) {
       void showTheme(config.theme.id);
+    }
+    if (config.theme.drawing !== shownDrawing) {
+      applyLook();
     }
     // nobody has moved it yet: a screen which got another start view shows it. Otherwise only kept inside of the limits
     const isAtStart =
@@ -904,7 +916,13 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     });
     // behind the house the page does it: no part of the picture, so it costs nothing
     canvas.style.background =
-      sky === "none" ? "" : sky === "auto" ? `linear-gradient(${light.skyTop}, ${light.skyHorizon} 75%)` : sky;
+      sky === "none"
+        ? ""
+        : sky === "theme"
+          ? backgroundOf(theme?.theme.render)
+          : sky === "auto"
+            ? `linear-gradient(${light.skyTop}, ${light.skyHorizon} 75%)`
+            : sky;
     requestDraw();
   }
 
@@ -912,6 +930,26 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   function followWithSun(): void {
     if (turnBetween(lit, sunNow()) > SUN_STEP_DEG) {
       applyLighting();
+    }
+  }
+
+  function applyLook(): void {
+    shownDrawing = config.theme.drawing;
+    if (theme) {
+      const look = lookOf(theme.theme, theme.entry.textures, theme.base);
+      backend?.setLook(look, styleOf(theme.theme.render, config.theme.drawing));
+      options.onLook?.(look);
+      requestDraw();
+    }
+  }
+
+  /** with the shapes and decorations of the theme */
+  function buildHouse(design: Design): void {
+    house = design;
+    const shown = theme?.theme;
+    scene = buildScene(design, shown && hasShapes(shown) ? shown : null);
+    if (shown?.decorators) {
+      scene = { ...scene, parts: [...scene.parts, ...decorate(design, scene, shown.decorators)] };
     }
   }
 
@@ -937,10 +975,15 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       };
       // another one may have been chosen meanwhile
       if (!base.destroyed() && shownTheme === id) {
-        const look = lookOf(module.default, entry.textures, themes);
-        backend?.setLook(look);
-        options.onLook?.(look);
-        requestDraw();
+        const before = theme?.theme;
+        theme = { theme: module.default, entry, base: themes };
+        applyLook();
+        applyConfig();
+        options.onTheme?.(module.default);
+        if (house && [before, module.default].some((one) => one && hasShapes(one))) {
+          buildHouse(house);
+          showParts();
+        }
       }
     } catch (error) {
       if (!base.destroyed()) {
@@ -1016,11 +1059,13 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       await Promise.all(
         wanted.map(async (file) => {
           try {
-            const address = index.models[file];
+            const ofTheme = file.startsWith(THEME_MODEL) ? theme : null;
+            const own = ofTheme?.entry.models?.[file.slice(THEME_MODEL.length)];
+            const address = own ? ofTheme?.base + own : index.models[file] ? files + index.models[file] : null;
             if (!address) {
               throw new Error("this installation does not have it");
             }
-            const data = await loadBinary(files + address, base.signal);
+            const data = await loadBinary(address, base.signal);
             models.set(file, readModel(data));
           } catch (error) {
             give(file, error);
@@ -1036,7 +1081,13 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   }
 
   function showScene(design: unknown): void {
-    scene = buildScene(design);
+    const validated = options.tool ? null : validateDesign(design);
+    if (validated?.ok) {
+      buildHouse(validated.value);
+    } else {
+      // says what is wrong with it
+      scene = buildScene(design);
+    }
     canvas.setAttribute("aria-label", describe(name, scene));
     showParts();
     if (scene.problems.length > 0) {

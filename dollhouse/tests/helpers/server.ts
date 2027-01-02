@@ -32,7 +32,19 @@ export async function startServer(options: { readOnly?: boolean } = {}): Promise
   const app = express();
   app.get("/static/themes/index.json", (_req, res) => {
     const files = { albedo: "a.webp", normal: "n.webp", roughness: "r.webp" };
-    res.json({ generic: { label: "Generic", script: "generic/theme.js", textures: { plaster: files, brick: files } } });
+    res.json({
+      generic: { label: "Generic", script: "generic/theme.js", textures: { plaster: files, brick: files } },
+      blocks: {
+        label: "Toy blocks",
+        script: "blocks/theme.js",
+        textures: {},
+        models: { "blocks/tree.glb": "blocks/tree.glb" },
+        thumbnail: "blocks/thumbnail.webp",
+      },
+    });
+  });
+  app.get("/static/themes/blocks/tree.glb", (_req, res) => {
+    res.sendFile(fileURLToPath(new URL("../../src/themes/blocks/models/tree.glb", import.meta.url)));
   });
   app.get("/static/assets/index.json", (_req, res) => {
     res.json({ models: { "prop/car/models/car.glb": "models/car.glb" } });

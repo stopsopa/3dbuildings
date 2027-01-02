@@ -795,6 +795,60 @@ test("tour-16: phone, turned, desktop, other values for narrow screens", async (
   await expect(page.getByTestId("tuner-view-now")).toContainText("140.0°");
 });
 
+test("tour-17: another style, other drawings, own light stays", async ({ page }, info) => {
+  test.slow();
+  await page.goto("/tour/17");
+  await expectHouse(page);
+  const done = (name: string) => expect(page.getByTestId(`try-${name}`)).toHaveClass("done");
+  const shot = async (name: string) => {
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: info.outputPath(`${name}.png`) });
+  };
+  await page.getByTestId("tuner-tab-style").click();
+  await expect(page.getByTestId("tuner-style:generic")).toBeChecked();
+  await shot("generic");
+  await page.getByTestId("tuner-style:blocks").check({ force: true });
+  await done("style");
+  await expect(page.getByTestId("viewer-canvas")).toHaveCSS("background-image", /linear-gradient/);
+  await shot("blocks");
+  for (const drawing of ["pbr", "clay", "lines"]) {
+    await page.getByTestId(`tuner-drawing:${drawing}`).check();
+    await shot(`blocks-${drawing}`);
+  }
+  await done("drawing");
+  await page.getByTestId("tuner-style:generic").check({ force: true });
+  await shot("generic-lines");
+  await page.getByTestId("tuner-tab-light").click();
+  await page.getByTestId("tuner-sky:auto").check();
+  await done("behind");
+});
+
+/** pictures for the list of styles, see scripts/thumbnails.ts */
+test("styles: one picture of each", async ({ page }, info) => {
+  test.slow();
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.goto("/viewer?project=example-family-house");
+  await expectHouse(page);
+  const viewer = page.locator("dollhouse-viewer");
+  const answer = await page.request.get("/static/dollhouse/themes/index.json");
+  const index = Object.keys((await answer.json()) as object);
+  expect(index).toEqual(["blocks", "generic"]);
+  for (const id of index) {
+    await viewer.evaluate(
+      (el: HTMLElement & { setConfig(config: object): void; setView(view: object): void }, style) => {
+        el.setConfig({ theme: { id: style }, interior: { peel: { control: "none" } } });
+        el.setView({ azimuthDeg: 145, elevationDeg: 24, distance: 0.62, targetOffset: [0, -0.1, 0] });
+        el.querySelector<HTMLElement>(".dh-icons")?.style.setProperty("display", "none");
+      },
+      id,
+    );
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(2000);
+    await page.getByTestId("viewer-canvas").screenshot({ path: info.outputPath(`style-${id}.png`) });
+  }
+});
+
 test("inside of the family house, floor by floor", async ({ page }, info) => {
   await page.goto("/viewer?project=example-family-house");
   const canvas = await expectHouse(page);

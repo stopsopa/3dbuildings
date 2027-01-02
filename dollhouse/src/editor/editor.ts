@@ -1567,7 +1567,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
               "history",
             )
           : null,
-        button("editor-save", "Save now", () => void session.saver.flush(), "save"),
+        button("editor-save", "Save now", session.saveNow, "save"),
         tunerUrl
           ? ui.link({
               testId: "editor-open-tuner",

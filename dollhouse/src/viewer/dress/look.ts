@@ -2,6 +2,7 @@
  * Theme -> look of every surface, ready for the render backend. Without a theme every surface has its plain colour, which
  * is also what is seen until textures arrive.
  */
+import type { ConfigLayer } from "../../core/schema/types.ts";
 import type { SlotName } from "../../theme-api/slots.ts";
 import { SLOTS } from "../../theme-api/slots.ts";
 import type { Render, Shading, TextureFiles, Theme, ThemeIndex, UserColors } from "../../theme-api/theme.ts";
@@ -94,4 +95,26 @@ export function styled(look: Look, { shading, paper }: Style): Look {
       return [slot, paper ? { color, roughness: 1, metalness: 0 } : { ...plain, color }];
     }),
   ) as Look;
+}
+
+/** what a theme recommends: a layer of the config right after the defaults */
+export const themeLayer = ({ config, render }: Theme): ConfigLayer => ({
+  ...config,
+  ...(render.background ? { lighting: { sky: "theme", ...config?.lighting } } : {}),
+});
+
+/** it changes the shapes of the house, not only its surfaces */
+export const hasShapes = ({ elements, decorators }: Theme): boolean =>
+  decorators !== undefined || Object.values(elements).some((variant) => variant !== "usual");
+
+const SQUARE_PX = 24;
+/** for css. "" = nothing */
+export function backgroundOf(render: Render | undefined): string {
+  if (!render?.background) {
+    return "";
+  }
+  const { color, grid } = render.background;
+  const lines = (way: string) =>
+    `linear-gradient(${way}, ${grid} 1px, transparent 1px) 0 0 / ${SQUARE_PX}px ${SQUARE_PX}px`;
+  return grid ? `${lines("to bottom")}, ${lines("to right")}, ${color}` : color;
 }

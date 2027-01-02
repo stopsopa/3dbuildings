@@ -12,7 +12,7 @@
  */
 import * as esbuild from "esbuild";
 import { createHash } from "node:crypto";
-import { globSync } from "node:fs";
+import { existsSync, globSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -84,6 +84,15 @@ async function buildThemes(publicDir: string): Promise<string[]> {
   const files: string[] = [];
   for (const id of ids) {
     const outdir = join(publicDir, "themes", id);
+    /** under a name which changes with the content. Returns its address, relative to the index */
+    const copy = async (from: string, name: string, ending: string): Promise<string> => {
+      const content = await readFile(from);
+      const hash = createHash("sha256").update(content).digest("hex").slice(0, 8).toUpperCase();
+      const target = join(outdir, `${name}.${hash}.${ending}`);
+      await writeFile(target, content);
+      files.push(target);
+      return `${id}/${basename(target)}`;
+    };
     const { metafile } = await esbuild.build({
       ...BROWSER,
       entryPoints: { theme: `src/themes/${id}/theme.ts` },
@@ -95,14 +104,21 @@ async function buildThemes(publicDir: string): Promise<string[]> {
     const textures: ThemeIndex[string]["textures"] = {};
     for (const file of globSync("textures/*.webp", { cwd: join(source, id) }).sort()) {
       const [name, map] = basename(file).split(".") as [string, keyof TextureFiles];
-      const content = await readFile(join(source, id, file));
-      const hash = createHash("sha256").update(content).digest("hex").slice(0, 8).toUpperCase();
-      const target = join(outdir, `${name}.${map}.${hash}.webp`);
-      await writeFile(target, content);
-      files.push(target);
-      textures[name] = { ...(textures[name] as TextureFiles), [map]: `${id}/${basename(target)}` };
+      const address = await copy(join(source, id, file), `${name}.${map}`, "webp");
+      textures[name] = { ...(textures[name] as TextureFiles), [map]: address };
     }
-    index[id] = { label: theme.label, script: relative(join(publicDir, "themes"), join(ROOT, script)), textures };
+    const models: Record<string, string> = {};
+    for (const file of globSync("models/*.glb", { cwd: join(source, id) }).sort()) {
+      models[`${id}/${basename(file)}`] = await copy(join(source, id, file), basename(file, ".glb"), "glb");
+    }
+    const picture = join(source, id, "thumbnail.webp");
+    index[id] = {
+      label: theme.label,
+      script: relative(join(publicDir, "themes"), join(ROOT, script)),
+      textures,
+      models,
+      ...(existsSync(picture) ? { thumbnail: await copy(picture, "thumbnail", "webp") } : {}),
+    };
   }
   const list = join(publicDir, "themes", "index.json");
   await writeFile(list, `${JSON.stringify(index, null, 2)}\n`);

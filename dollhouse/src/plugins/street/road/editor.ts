@@ -15,6 +15,7 @@ export default defineEditor(runtime, {
     line: v.boolean(),
     fade: metres(0.5, 20, 0.5),
     driveway: v.boolean(),
+    drivewaySurface: v.picklist(["blocks", "slabs", "gravel", "concrete", "asphalt"]),
     drivewayWidth: metres(1.5, 14, 0.1),
     drivewayLength: metres(0, 40, 0.1),
     drivewayShift: metres(-200, 200, 0.1),
@@ -32,6 +33,11 @@ export default defineEditor(runtime, {
       label: "Driveway",
       what: "Way through the pavement, on the side where the house is.",
       how: "Switch it on or off.",
+    },
+    drivewaySurface: {
+      label: "Driveway surface",
+      what: "What it is covered with. Asphalt is the same as the road, slabs the same as the pavement.",
+      how: "Pick one.",
     },
     drivewayWidth: {
       label: "Driveway width (m)",

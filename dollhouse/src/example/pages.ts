@@ -374,7 +374,7 @@ export const TOUR: Record<string, TourPage> = {
       ],
     ],
     judge: "Is it clear what belongs to the house and what to its presentation? Are the numbers understandable?",
-    limits: "Styles get their own tab in stage 9. There is no undo here: History has the earlier versions.",
+    limits: "There is no undo here: History has the earlier versions.",
     load: "tuner",
     example: `<div class="fill">${component("tuner", "tour-13")}</div>`,
     project: "tour-13",
@@ -413,7 +413,7 @@ export const TOUR: Record<string, TourPage> = {
       ["glass", "Further down make windows mirror more or less, and change their colour."],
     ],
     judge: "Is it clear what the two ways of fixing the sun do? Can you make the light you want?",
-    limits: "No night, no lamps, no clouds. Styles bring their own light in stage 9.",
+    limits: "No night, no lamps, no clouds.",
     load: "tuner",
     example: `<div class="fill">${component("tuner", "tour-15")}</div>`,
     project: "tour-15",
@@ -437,6 +437,26 @@ export const TOUR: Record<string, TourPage> = {
     load: "tuner",
     example: `<div class="fill">${component("tuner", "tour-16")}</div>`,
     project: "tour-16",
+  },
+  "17": {
+    heading: "Styles",
+    note: "A style changes everything outside: materials, shapes, light and what is behind the house. The plan and the rooms stay. There are two now: a plain one, and toy blocks as the proof that a style can change everything.",
+    tips: [
+      ["style", "In Style click Toy blocks: windows, fence, trees, corners and the roof get other shapes."],
+      [
+        "drawing",
+        "Under How it is drawn try facets, the white model and the line drawing. They work with every style.",
+      ],
+      ["behind", "In Light change what is behind the house: the page, the sky, your own colour or as the style."],
+      ["sun", "Put the sun somewhere else and change the style again: what you have set stays."],
+    ],
+    judge:
+      "Is it still the same house? Does everything outside belong to the style, and do the rooms fit to both? Which of the drawings would you use?",
+    limits:
+      "More styles are made after the counting gate. The editor shows materials of the plain style and the usual shapes.",
+    load: "tuner",
+    example: `<div class="fill">${component("tuner", "tour-17")}</div>`,
+    project: "tour-17",
   },
 };
 

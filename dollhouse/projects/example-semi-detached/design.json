@@ -1,0 +1,605 @@
+{
+  "schemaVersion": 7,
+  "meta": {},
+  "walls": {
+    "exteriorThickness": 0.3,
+    "partitionThickness": 0.1
+  },
+  "levels": [
+    {
+      "id": "level-1",
+      "name": "Ground floor",
+      "elevation": 0,
+      "height": 2.7,
+      "slabThickness": 0.25
+    },
+    {
+      "id": "level-2",
+      "name": "First floor",
+      "elevation": 2.7,
+      "height": 2.7,
+      "slabThickness": 0.25
+    }
+  ],
+  "rooms": [
+    {
+      "id": "room-1",
+      "level": "level-1",
+      "name": "Living room",
+      "footprint": [
+        {
+          "id": "v-1",
+          "x": 0,
+          "z": 0
+        },
+        {
+          "id": "v-2",
+          "x": 0,
+          "z": 4.5
+        },
+        {
+          "id": "v-3",
+          "x": 5.5,
+          "z": 4.5
+        },
+        {
+          "id": "v-4",
+          "x": 5.5,
+          "z": 0
+        }
+      ],
+      "walls": {
+        "v-2": {
+          "kind": "none"
+        }
+      }
+    },
+    {
+      "id": "room-2",
+      "level": "level-1",
+      "name": "Kitchen",
+      "footprint": [
+        {
+          "id": "v-5",
+          "x": 0,
+          "z": 4.5
+        },
+        {
+          "id": "v-6",
+          "x": 0,
+          "z": 8
+        },
+        {
+          "id": "v-7",
+          "x": 5.5,
+          "z": 8
+        },
+        {
+          "id": "v-8",
+          "x": 5.5,
+          "z": 4.5
+        }
+      ],
+      "walls": {}
+    },
+    {
+      "id": "room-3",
+      "level": "level-1",
+      "name": "Neighbour",
+      "ghost": true,
+      "footprint": [
+        {
+          "id": "v-9",
+          "x": 5.5,
+          "z": 0
+        },
+        {
+          "id": "v-10",
+          "x": 5.5,
+          "z": 8
+        },
+        {
+          "id": "v-11",
+          "x": 11,
+          "z": 8
+        },
+        {
+          "id": "v-12",
+          "x": 11,
+          "z": 0
+        }
+      ],
+      "walls": {}
+    },
+    {
+      "id": "room-4",
+      "level": "level-2",
+      "name": "Front bedroom",
+      "footprint": [
+        {
+          "id": "v-13",
+          "x": 0,
+          "z": 0
+        },
+        {
+          "id": "v-14",
+          "x": 0,
+          "z": 4
+        },
+        {
+          "id": "v-15",
+          "x": 5.5,
+          "z": 4
+        },
+        {
+          "id": "v-16",
+          "x": 5.5,
+          "z": 0
+        }
+      ],
+      "walls": {}
+    },
+    {
+      "id": "room-5",
+      "level": "level-2",
+      "name": "Back bedroom",
+      "footprint": [
+        {
+          "id": "v-17",
+          "x": 0,
+          "z": 4
+        },
+        {
+          "id": "v-18",
+          "x": 0,
+          "z": 8
+        },
+        {
+          "id": "v-19",
+          "x": 5.5,
+          "z": 8
+        },
+        {
+          "id": "v-20",
+          "x": 5.5,
+          "z": 4
+        }
+      ],
+      "walls": {}
+    },
+    {
+      "id": "room-6",
+      "level": "level-2",
+      "name": "Neighbour upstairs",
+      "ghost": true,
+      "footprint": [
+        {
+          "id": "v-21",
+          "x": 5.5,
+          "z": 0
+        },
+        {
+          "id": "v-22",
+          "x": 5.5,
+          "z": 8
+        },
+        {
+          "id": "v-23",
+          "x": 11,
+          "z": 8
+        },
+        {
+          "id": "v-24",
+          "x": 11,
+          "z": 0
+        }
+      ],
+      "walls": {}
+    }
+  ],
+  "furniture": [],
+  "openings": [
+    {
+      "id": "opening-1",
+      "host": {
+        "roomId": "room-2",
+        "edgeId": "v-6"
+      },
+      "offset": 2,
+      "sill": 0,
+      "width": 1.6,
+      "height": 2.1,
+      "type": "opening.passage",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "opening-2",
+      "host": {
+        "roomId": "room-1",
+        "edgeId": "v-4"
+      },
+      "offset": 1,
+      "sill": 0,
+      "width": 0.95,
+      "height": 2.1,
+      "type": "door.panel",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "opening-3",
+      "host": {
+        "roomId": "room-1",
+        "edgeId": "v-4"
+      },
+      "offset": 2.8,
+      "sill": 0.9,
+      "width": 1.8,
+      "height": 1.2,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {
+        "sashes": 3
+      }
+    },
+    {
+      "id": "opening-4",
+      "host": {
+        "roomId": "room-2",
+        "edgeId": "v-5"
+      },
+      "offset": 1,
+      "sill": 0.9,
+      "width": 1.2,
+      "height": 1.2,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "opening-5",
+      "host": {
+        "roomId": "room-3",
+        "edgeId": "v-12"
+      },
+      "offset": 1.5,
+      "sill": 0.9,
+      "width": 1.8,
+      "height": 1.2,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {
+        "sashes": 3
+      }
+    },
+    {
+      "id": "opening-6",
+      "host": {
+        "roomId": "room-4",
+        "edgeId": "v-16"
+      },
+      "offset": 1.6,
+      "sill": 0.9,
+      "width": 1.8,
+      "height": 1.2,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "opening-7",
+      "host": {
+        "roomId": "room-5",
+        "edgeId": "v-18"
+      },
+      "offset": 1.8,
+      "sill": 0.9,
+      "width": 1.8,
+      "height": 1.2,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    },
+    {
+      "id": "opening-8",
+      "host": {
+        "roomId": "room-6",
+        "edgeId": "v-24"
+      },
+      "offset": 1.6,
+      "sill": 0.9,
+      "width": 1.8,
+      "height": 1.2,
+      "type": "window.casement",
+      "frame": "frame.upvc-white",
+      "pluginVersion": 1,
+      "params": {}
+    }
+  ],
+  "stairs": [],
+  "railings": [],
+  "roofs": [
+    {
+      "id": "roof-1",
+      "coversLevel": "level-2",
+      "type": "gable",
+      "footprint": [
+        {
+          "id": "v-25",
+          "x": -0.15,
+          "z": -0.15
+        },
+        {
+          "id": "v-26",
+          "x": -0.15,
+          "z": 8.15
+        },
+        {
+          "id": "v-27",
+          "x": 5.65,
+          "z": 8.15
+        },
+        {
+          "id": "v-28",
+          "x": 5.65,
+          "z": -0.15
+        }
+      ],
+      "baseElevation": 5.4,
+      "pitchDeg": 40,
+      "ridge": "short",
+      "overhang": {
+        "eaves": 0.4,
+        "gables": 0.25
+      },
+      "thickness": 0.25,
+      "gutters": true,
+      "texture": "secondary",
+      "planes": {},
+      "customPlanes": []
+    },
+    {
+      "id": "roof-2",
+      "coversLevel": "level-2",
+      "type": "gable",
+      "footprint": [
+        {
+          "id": "v-29",
+          "x": 5.35,
+          "z": -0.15
+        },
+        {
+          "id": "v-30",
+          "x": 5.35,
+          "z": 8.15
+        },
+        {
+          "id": "v-31",
+          "x": 11.15,
+          "z": 8.15
+        },
+        {
+          "id": "v-32",
+          "x": 11.15,
+          "z": -0.15
+        }
+      ],
+      "baseElevation": 5.4,
+      "pitchDeg": 40,
+      "ridge": "short",
+      "overhang": {
+        "eaves": 0.4,
+        "gables": 0.25
+      },
+      "thickness": 0.25,
+      "gutters": true,
+      "texture": "secondary",
+      "planes": {},
+      "customPlanes": []
+    }
+  ],
+  "chimneys": [
+    {
+      "id": "chimney-1",
+      "roofId": "roof-1",
+      "x": 5.2,
+      "z": 4,
+      "width": 0.9,
+      "depth": 0.45,
+      "height": 0.6,
+      "cap": "pots"
+    }
+  ],
+  "porches": [],
+  "conservatories": [
+    {
+      "id": "conservatory-1",
+      "level": "level-1",
+      "footprint": [
+        {
+          "id": "v-33",
+          "x": 0.5,
+          "z": 8
+        },
+        {
+          "id": "v-34",
+          "x": 0.5,
+          "z": 10.8
+        },
+        {
+          "id": "v-35",
+          "x": 4.5,
+          "z": 10.8
+        },
+        {
+          "id": "v-36",
+          "x": 4.5,
+          "z": 8
+        }
+      ],
+      "height": 2.1,
+      "sill": 0.5,
+      "bay": 0.8,
+      "texture": "primary",
+      "roof": {
+        "type": "mono",
+        "pitchDeg": 12,
+        "highEdgeId": "v-36",
+        "overhang": {
+          "eaves": 0.1,
+          "gables": 0.05
+        },
+        "thickness": 0.1,
+        "gutters": true,
+        "texture": "primary",
+        "planes": {}
+      }
+    }
+  ],
+  "site": {
+    "northDeg": 0,
+    "ground": [
+      {
+        "id": "ground-1",
+        "type": "ground.grass",
+        "outline": [
+          {
+            "id": "v-37",
+            "x": -3,
+            "z": -5
+          },
+          {
+            "id": "v-38",
+            "x": -3,
+            "z": 17
+          },
+          {
+            "id": "v-39",
+            "x": 5.5,
+            "z": 17
+          },
+          {
+            "id": "v-40",
+            "x": 5.5,
+            "z": -5
+          }
+        ]
+      },
+      {
+        "id": "ground-2",
+        "type": "ground.concrete",
+        "outline": [
+          {
+            "id": "v-41",
+            "x": -2.9,
+            "z": -5
+          },
+          {
+            "id": "v-42",
+            "x": -2.9,
+            "z": 4
+          },
+          {
+            "id": "v-43",
+            "x": -0.2,
+            "z": 4
+          },
+          {
+            "id": "v-44",
+            "x": -0.2,
+            "z": -5
+          }
+        ]
+      },
+      {
+        "id": "ground-3",
+        "type": "ground.block-paving",
+        "outline": [
+          {
+            "id": "v-45",
+            "x": 3.3,
+            "z": -5
+          },
+          {
+            "id": "v-46",
+            "x": 3.3,
+            "z": 0
+          },
+          {
+            "id": "v-47",
+            "x": 4.7,
+            "z": 0
+          },
+          {
+            "id": "v-48",
+            "x": 4.7,
+            "z": -5
+          }
+        ]
+      }
+    ],
+    "fences": [
+      {
+        "id": "fence-1",
+        "type": "fence.timber-panel",
+        "path": [
+          {
+            "id": "v-49",
+            "x": 5.5,
+            "z": 8.2
+          },
+          {
+            "id": "v-50",
+            "x": 5.5,
+            "z": 16.9
+          },
+          {
+            "id": "v-51",
+            "x": -2.9,
+            "z": 16.9
+          },
+          {
+            "id": "v-52",
+            "x": -2.9,
+            "z": 4.5
+          }
+        ],
+        "closed": false,
+        "pluginVersion": 1,
+        "params": {}
+      }
+    ],
+    "props": [
+      {
+        "id": "prop-1",
+        "type": "prop.car",
+        "x": -1.5,
+        "z": -1.6,
+        "rotationDeg": 180,
+        "pluginVersion": 1,
+        "params": {
+          "color": "#7b8288"
+        }
+      },
+      {
+        "id": "prop-2",
+        "type": "prop.tree",
+        "x": -1,
+        "z": 14,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {}
+      }
+    ]
+  },
+  "icons": [],
+  "events": []
+}

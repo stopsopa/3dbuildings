@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 7,
+  "meta": {},
+  "walls": {
+    "exteriorThickness": 0.3,
+    "partitionThickness": 0.1
+  },
+  "levels": [
+    {
+      "id": "level-1",
+      "name": "Ground floor",
+      "elevation": 0,
+      "height": 2.7,
+      "slabThickness": 0.25
+    }
+  ],
+  "rooms": [
+    {
+      "id": "room-1",
+      "level": "level-1",
+      "name": "Living room",
+      "footprint": [
+        {
+          "id": "v-1",
+          "x": 0,
+          "z": 0
+        },
+        {
+          "id": "v-2",
+          "x": 0,
+          "z": 3
+        },
+        {
+          "id": "v-3",
+          "x": 4,
+          "z": 3
+        },
+        {
+          "id": "v-4",
+          "x": 4,
+          "z": 0
+        }
+      ],
+      "walls": {}
+    }
+  ],
+  "furniture": [],
+  "openings": [],
+  "stairs": [],
+  "railings": [],
+  "roofs": [],
+  "chimneys": [],
+  "porches": [],
+  "conservatories": [],
+  "site": {
+    "northDeg": 0,
+    "ground": [],
+    "fences": [],
+    "props": []
+  },
+  "icons": [],
+  "events": []
+}

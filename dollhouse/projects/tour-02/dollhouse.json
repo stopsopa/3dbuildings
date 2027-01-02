@@ -1,0 +1,21 @@
+{
+  "formatVersion": 0,
+  "key": "tour-02",
+  "name": "Tour: Viewer basics",
+  "createdWith": "0.0.1",
+  "savedWith": "0.0.1",
+  "updatedAt": "2027-01-02T01:52:08.780Z",
+  "files": {
+    "design": "design.json",
+    "config": "config.json",
+    "events": "events.ts"
+  },
+  "assets": {
+    "preview": {
+      "type": "image/png",
+      "size": 21589,
+      "hash": "cde5b6f2d7b528ab",
+      "file": "preview.png"
+    }
+  }
+}

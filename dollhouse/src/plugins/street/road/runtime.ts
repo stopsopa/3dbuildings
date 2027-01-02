@@ -1,9 +1,18 @@
 /* Street as one element: the road in the middle with a line, kerbs and pavements beside it. */
-import type { StreetStrip } from "../../../plugin-api/index.ts";
+import type { SlotName, StreetStrip } from "../../../plugin-api/index.ts";
 import { defineStreet } from "../../../plugin-api/index.ts";
 
 const KERB = { width: 0.15, top: 0.13 };
 const ROAD_TOP = 0.045;
+
+/** names of surfaces: a theme gives each its own look */
+const SURFACES: Record<string, SlotName> & { blocks: SlotName } = {
+  blocks: "street.driveway",
+  slabs: "street.pavement",
+  gravel: "ground.gravel",
+  concrete: "ground.concrete",
+  asphalt: "street.road",
+};
 
 export default defineStreet({
   id: "street.road",
@@ -16,6 +25,7 @@ export default defineStreet({
     line: true,
     fade: 5,
     driveway: true,
+    drivewaySurface: "blocks",
     drivewayWidth: 3.2,
     drivewayLength: 4,
     drivewayShift: 0,
@@ -34,7 +44,7 @@ export default defineStreet({
           slant: params.drivewaySlant,
           tilt: params.drivewayTilt,
           top: 0.065,
-          slot: "street.driveway",
+          slot: SURFACES[params.drivewaySurface] ?? SURFACES.blocks,
         }
       : null,
   shaped: (shape) =>

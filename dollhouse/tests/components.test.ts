@@ -384,6 +384,43 @@ describe("viewer", () => {
     assert.deepStrictEqual([bare.backend.log.looks.length, bare.warnings.length], [0, 0]);
   });
 
+  it("style: own shapes, decorations, light and model of a theme. Back again the house is as it was", async () => {
+    const key = await newProject();
+    await createClient(server.settings).writeDesign(key, complete);
+    const { viewer, backend, warnings } = mount({
+      design: undefined,
+      projectKey: key,
+      settings: server.settings,
+      config: { theme: { id: "generic" } },
+    });
+    await viewer.ready;
+    await until(() => backend.log.looks.length === 1, "look");
+    const shown = () => backend.log.parts;
+    const kinds = (kind: string) => shown().filter((part) => part.kind === kind).length;
+    // the car has come from its file, with its doors
+    await until(() => shown().some(({ label }) => label.includes("/door-") && label.startsWith("prop")), "car");
+    const usual = shown().length;
+    assert.strictEqual(kinds("decoration"), 0);
+
+    viewer.setConfig({ theme: { id: "blocks" } });
+    const tree = () => shown().find(({ model }) => model?.file === "theme:blocks/tree.glb" && model);
+    await until(() => kinds("decoration") > 0 && (tree()?.indices.length ?? 0) > 100, "blocks");
+    assert.strictEqual(backend.log.styles.at(-1)?.shading, "flat");
+    // what the style recommends: a slab, its light, its background
+    assert.strictEqual(kinds("base"), 1);
+    assert.strictEqual(viewer.getConfig().lighting.sun.intensity, 3.4);
+    // what the page says wins
+    viewer.setConfig({ theme: { id: "blocks", drawing: "lines" }, base: { mode: "none" }, lighting: { sky: "none" } });
+    assert.strictEqual(backend.log.styles.at(-1)?.shading, "lines");
+    assert.strictEqual(kinds("base"), 0);
+
+    viewer.setConfig({ theme: { id: "generic" } });
+    await until(() => kinds("decoration") === 0, "generic again");
+    assert.strictEqual(shown().length, usual);
+    assert.strictEqual(viewer.getConfig().lighting.sun.intensity, 3);
+    assert.deepStrictEqual(warnings, []);
+  });
+
   it("light and glass follow the config", async () => {
     const { backend, viewer } = mount({ config: { glass: { mode: "opaque" } } });
     await viewer.ready;
@@ -1527,6 +1564,31 @@ describe("tuner", () => {
     const viewer = keep(createDollhouseViewer(mountPoint(), { projectKey: key, ...options }));
     await viewer.ready;
     assert.strictEqual(viewer.getView().azimuthDeg, 155);
+  });
+
+  it("style: chosen from pictures, its values are named and not saved, own ones stay", async () => {
+    const key = await newProject();
+    const el = mountPoint();
+    const fake = createFakeEnvironment();
+    const options = { environment: fake.environment, createBackend: createNullBackend().create };
+    const tuner = keep(createDollhouseTuner(el, { projectKey: key, settings: server.settings, ...options }));
+    await tuner.ready;
+    const find = (testId: string) => el.querySelector<HTMLInputElement>(`[data-testid="${testId}"]`);
+    await until(() => find("tuner-style:blocks"), "styles");
+    assert.strictEqual(find("tuner-style:generic")?.checked, true);
+    const before = find("tuner-sun-intensity")?.value;
+    byTestId("tuner-style:blocks", el).click();
+    await until(() => find("tuner-sun-intensity")?.value === "3.4", "light of the style");
+    assert.notStrictEqual(before, "3.4");
+    assert.strictEqual(byTestId("tuner-sun-intensity-from", el).textContent, "as the style");
+    byTestId("tuner-drawing:clay", el).click();
+    type(byTestId<HTMLInputElement>("tuner-sun-intensity", el), "2");
+    assert.strictEqual(await tuner.flush(), true);
+    const { theme, lighting, base } = (await createClient(server.settings).readConfig(key))?.data as Config;
+    assert.deepStrictEqual(
+      [theme, lighting, base],
+      [{ id: "blocks", drawing: "clay" }, { sun: { intensity: 2 } }, undefined],
+    );
   });
 
   it("limits: taken from the camera, felt at once, dropped again", async () => {

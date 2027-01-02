@@ -97,10 +97,13 @@ export function tickChange(action: string, design: Design): string[] {
 }
 
 /** the same for what the tuner changed */
-export function tickConfig({ motion, lighting, glass, responsive, view }: Config): string[] {
+export function tickConfig({ motion, lighting, glass, responsive, view, theme }: Config): string[] {
   const spin = motion?.autoRotate;
   const sun = lighting?.sun;
   return [
+    ...(theme?.id !== undefined ? ["style"] : []),
+    ...(theme?.drawing !== undefined ? ["drawing"] : []),
+    ...(lighting?.sky !== undefined ? ["behind"] : []),
     ...(view?.azimuthDeg !== undefined ? ["start"] : []),
     ...(spin?.enabled ? ["on"] : []),
     ...(spin?.delaySec !== undefined ? ["delay"] : []),

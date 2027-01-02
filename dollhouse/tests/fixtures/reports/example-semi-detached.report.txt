@@ -1,4 +1,4 @@
-TOTAL levels 2 | rooms 6 | parts 85 | triangles 13598 | draw groups 33 | area 2313.86 m2 | volume 178.00 m3
+TOTAL levels 2 | rooms 6 | parts 85 | triangles 13502 | draw groups 33 | area 2305.48 m2 | volume 178.00 m3
 wall room-1/v-1 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.15 0.00 -0.15 .. 0.15 2.70 4.50 | area 28.96 m2 | volume 3.65 m3 | triangles 12 | watertight yes | #2aa86085
 wall room-1/v-3+room-3/v-9 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 5.35 0.00 0.00 .. 5.65 2.70 4.50 | area 28.10 m2 | volume 3.58 m3 | triangles 16 | watertight yes | #eaf47ed3
 wall room-1/v-4 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.15 0.00 -0.15 .. 5.50 2.70 0.15 | area 29.45 m2 | volume 3.18 m3 | triangles 104 | watertight yes | #7f732e67
@@ -73,7 +73,7 @@ gutter gutter/conservatory-1 | slots gutter | level level-1 | box 0.45 2.10 10.9
 pipe pipe/conservatory-1/v-34/pipe-conservatory-1-v-34-1 | slots gutter | level level-1 | box 0.65 0.05 10.85 .. 0.72 2.11 11.00 | area 0.45 m2 | volume 0.01 m3 | triangles 60 | watertight yes | #c42dc9e8
 conservatory floor/conservatory-1 | slots interior.floor slab.edge | level level-1 | box 0.50 0.00 8.00 .. 4.50 0.01 10.80 | area 22.54 m2 | volume 0.11 m3 | triangles 12 | watertight yes | #d4c0891e
 conservatory conservatory-1 | slots conservatory.frame glass wall.exterior.primary | level level-1 | box 0.50 0.00 8.00 .. 4.50 2.66 10.80 | area 55.60 m2 | volume 1.34 m3 | triangles 728 | watertight yes | #3fbc030b
-roof roof/conservatory-1/v-34 | slots conservatory.frame glass | level level-1 | box 0.45 2.08 8.15 .. 4.55 2.77 10.90 | area 37.01 m2 | volume 0.34 m3 | triangles 252 | watertight yes | #323d3ba7
+roof roof/conservatory-1/v-34 | slots conservatory.frame glass | level level-1 | box 0.45 2.08 8.15 .. 4.55 2.77 10.90 | area 28.63 m2 | volume 0.34 m3 | triangles 156 | watertight yes | #3b8589e4
 ground ground-1 | slots ground.grass | level site | box -3.00 0.00 -5.00 .. 5.50 0.03 17.00 | area 204.08 m2 | volume 3.01 m3 | triangles 72 | watertight yes | #8d286c21
 ground ground-2 | slots ground.concrete | level site | box -2.90 0.00 -5.00 .. -0.20 0.03 4.00 | area 49.30 m2 | volume 0.73 m3 | triangles 12 | watertight yes | #d48a561c
 ground ground-3 | slots ground.paving | level site | box 3.30 0.00 -5.00 .. 4.70 0.03 0.00 | area 14.38 m2 | volume 0.21 m3 | triangles 12 | watertight yes | #1c600539

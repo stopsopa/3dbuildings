@@ -52,6 +52,7 @@ import { boundsOf } from "../core/parts.ts";
 import type { SlotName } from "../theme-api/slots.ts";
 import { SLOTS } from "../theme-api/slots.ts";
 import { CAMERA } from "../core/icons/cameras.ts";
+import { edgesOf, THIN } from "./dress/edges.ts";
 import { splitCopies } from "./dress/copies.ts";
 import { GHOST_ORDER, ghostMesh } from "./dress/ghost.ts";
 import { GLASS_ORDER, groupGlass, withShine } from "./dress/glass.ts";
@@ -282,16 +283,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     if (known) {
       return known;
     }
-    const file = events.fileOf?.(url) ?? null;
-    const arriving = file
-      ? createImageBitmap(file, { imageOrientation: "flipY" }).then((bitmap) => {
-          const texture = new Texture(bitmap);
-          texture.flipY = false;
-          texture.needsUpdate = true;
-          return texture;
-        })
-      : loader.loadAsync(url);
-    const loading = arriving.then(
+    const loading = loader.loadAsync(url).then(
       (texture) => {
         texture.wrapS = RepeatWrapping;
         texture.wrapT = RepeatWrapping;
@@ -408,7 +400,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
           polygonOffsetFactor: 1,
           polygonOffsetUnits: 1,
         }
-      : { color, flatShading: style.shading === "flat" };
+      : { color };
 
   function materialOf(
     slot: SlotName,
@@ -537,13 +529,36 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     addMesh(level, faded);
   }
 
+  /** one shade for every face. Not left to three.js: it works the direction out from pixels, which tears thin triangles */
+  function inFacets(geometry: BufferGeometry): BufferGeometry {
+    if (style.shading !== "flat") {
+      return geometry;
+    }
+    const faces = geometry.toNonIndexed();
+    geometry.dispose();
+    const normals = (faces.getAttribute("normal").array as Float32Array).slice();
+    faces.computeVertexNormals();
+    const made = faces.getAttribute("normal");
+    const corners = faces.getAttribute("position");
+    const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+    for (let index = 0; index < corners.count; index += 3) {
+      [a, b, c].forEach((corner, at) => corner.fromBufferAttribute(corners, index + at));
+      const longest = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a));
+      if (b.sub(a).cross(c.sub(a)).length() < longest * THIN) {
+        // too thin to have a direction of its own
+        made.array.set(normals.subarray(index * 3, index * 3 + 9), index * 3);
+      }
+    }
+    return faces;
+  }
+
   function addRepeated(level: string, { shape, places }: ReturnType<typeof splitCopies>["repeated"][number]): void {
     const part = { ...shape, entityId: "", kind: "", level, label: "" };
     shape.groups.forEach((group, index) => {
       const painted = places.some(({ colors }) => colors[index] !== undefined);
       // paint of each copy is multiplied with the colour of the material
       const mesh = new InstancedMesh(
-        mergeSurface([{ ...part, groups: [group] }], () => true),
+        inFacets(mergeSurface([{ ...part, groups: [group] }], () => true)),
         materialOf(group.slot, painted ? "#ffffff" : undefined),
         places.length,
       );
@@ -736,7 +751,11 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     const { edges } = style;
     if (edges !== null) {
       const ink = () => new LineBasicMaterial({ color: edges, toneMapped: false });
-      addMesh(level, new LineSegments(new EdgesGeometry(geometry, EDGE_DEG), kept("ink", ink)));
+      const corners = geometry.getAttribute("position").array;
+      const indices = geometry.index?.array ?? Array.from({ length: corners.length / 3 }, (_, index) => index);
+      const lines = new BufferGeometry();
+      lines.setAttribute("position", new BufferAttribute(new Float32Array(edgesOf(corners, indices, EDGE_DEG)), 3));
+      addMesh(level, new LineSegments(lines, kept("ink", ink)));
     }
   }
 
@@ -763,7 +782,8 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
         groups.filter((group) => !isFlat(group)).map((group) => [nameOf(group), group] as const),
       ),
     );
-    const addSolid = (geometry: BufferGeometry, material: MeshStandardMaterial) => {
+    const addSolid = (surface: BufferGeometry, material: MeshStandardMaterial) => {
+      const geometry = inFacets(surface);
       const mesh = new Mesh(geometry, material);
       mesh.castShadow = true;
       mesh.receiveShadow = true;

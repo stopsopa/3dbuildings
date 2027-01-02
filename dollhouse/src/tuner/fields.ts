@@ -38,7 +38,13 @@ export function createFields(ui: Ui, model: ConfigModel) {
     fills.push(() => {
       const source = model.sourceOf(path);
       back.hidden = source !== "own";
-      from.textContent = { own: "", builtin: "", house: "as on all sizes", settings: "as all houses" }[source];
+      from.textContent = {
+        own: "",
+        builtin: "",
+        house: "as on all sizes",
+        settings: "as all houses",
+        theme: "as the style",
+      }[source];
     });
     return h("div", { class: "dh-field gcp-small" }, field, back, from);
   }
@@ -149,15 +155,20 @@ export function createFields(ui: Ui, model: ConfigModel) {
       choices: Record<string, string>,
       /** what has to change together with it */
       also: (value: string) => Record<string, unknown> = () => ({}),
+      pictures: Record<string, HTMLElement> = {},
     ): HTMLElement {
       const group = ui.radios(
         testId,
         label,
-        Object.entries(choices).map(([value, text]) => ({ value, label: text })),
+        Object.entries(choices).map(([value, text]) => {
+          const picture = pictures[value];
+          return { value, label: text, ...(picture ? { picture } : {}) };
+        }),
         (value) => {
           model.set({ ...also(value), [path]: value });
           show();
         },
+        Object.keys(pictures).length > 0 ? "tiles" : undefined,
       );
       fills.push(() => group.set(String(model.read(path))));
       return withSource(testId, label, path, group.element);

@@ -5,7 +5,7 @@
 import type { Environment, Size } from "../../src/component/environment.ts";
 import type { Bounds, Part } from "../../src/core/parts.ts";
 import type { Camera } from "../../src/viewer/camera.ts";
-import type { Look } from "../../src/viewer/dress/look.ts";
+import type { Look, Style } from "../../src/viewer/dress/look.ts";
 import type { DrawnToy, Lighting, RenderBackend } from "../../src/viewer/render-backend.ts";
 import type { Brick } from "../../src/viewer/slam.ts";
 import type { Puff } from "../../src/viewer/smoke.ts";
@@ -44,7 +44,10 @@ export function createFakeEnvironment(size: Size = { width: 800, height: 600 }) 
     pixelRatio: () => 1,
     now: () => time,
     reducedMotion: () => false,
-    importModule: async () => import("../../src/themes/generic/theme.ts"),
+    importModule: async (address) =>
+      address.includes("/blocks/")
+        ? import("../../src/themes/blocks/theme.ts")
+        : import("../../src/themes/generic/theme.ts"),
     deviceHints: () => ({ pixels: 2_000_000, touch: false, memoryGb: 8, cores: 8, saveData: false }),
   };
 
@@ -84,6 +87,7 @@ export function createNullBackend() {
     toys: new Map() as ReadonlyMap<string, DrawnToy>,
     smoke: [] as (readonly Puff[])[],
     looks: [] as Look[],
+    styles: [] as (Style | undefined)[],
     lightings: [] as Lighting[],
   };
   return {
@@ -95,7 +99,10 @@ export function createNullBackend() {
           log.parts = parts;
           log.house = house;
         },
-        setLook: (look) => log.looks.push(look),
+        setLook(look, style) {
+          log.looks.push(look);
+          log.styles.push(style);
+        },
         setLighting: (lighting) => log.lightings.push(lighting),
         capture: async () => null,
         setLifts: (lifts) => log.lifts.push(Object.fromEntries(lifts)),

@@ -3,6 +3,29 @@
 @import "../../vendor/vanilla-tabs/vanilla-tabs.css";
 
 .dh-tuner {
+  /* styles of the house: two beside each other */
+  [data-testid="tuner-styles"] .dh-radios.dh-tiles {
+    grid-template-columns: 1fr 1fr;
+
+    .dh-style-picture {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 8 / 5;
+      object-fit: cover;
+      border-radius: 4px;
+    }
+
+    input:checked + .dh-style-picture {
+      outline: 3px solid var(--gcp-css-primary);
+      outline-offset: 2px;
+    }
+
+    input:focus-visible + .dh-style-picture {
+      outline: 3px solid #202124;
+      outline-offset: 2px;
+    }
+  }
+
   & > .dh-workspace {
     display: flex;
     flex-direction: column;

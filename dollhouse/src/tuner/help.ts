@@ -9,7 +9,17 @@ export const TUNER_HELP: HelpRegistry = {
   "tuner-save": {
     name: "Save now",
     what: "Sends the last change to the server without waiting.",
-    how: "Changes are saved by themselves a second after the last one.",
+    how: "Changes are saved by themselves a second after the last one, so usually there is nothing left to send.",
+  },
+  "tuner-style": {
+    name: "Style of the house",
+    what: "Materials, shapes outside, light and background together. The rooms keep their look.",
+    how: "Click one. What you have set by yourself, the sun for example, stays.",
+  },
+  "tuner-drawing": {
+    name: "How it is drawn",
+    what: "Any style can also be shown in facets, as a white model or as a line drawing.",
+    how: "Choose one. As the style = the way it was made.",
   },
   "tuner-start-view": {
     name: "Go to start view",
@@ -153,7 +163,7 @@ export const TUNER_HELP: HelpRegistry = {
   },
   "tuner-sky": {
     name: "Behind the house",
-    what: "The page, a sky which goes with the height of the sun, or one colour.",
+    what: "The page, a sky which goes with the height of the sun, what the style brings, or one colour.",
     how: "Pick one. The page is best on a page with a colour of its own.",
   },
   "tuner-glass": {

@@ -57,8 +57,6 @@ export type BackendEvents = {
   changed: () => void;
   /** where a picture uploaded into the project is. null = it is not there */
   addressOf: (assetKey: string) => string | null;
-  /** a file which came in the pack of the theme. null or missing = it is loaded by its address */
-  fileOf?: (address: string) => Blob | null;
   /** something is missing, drawing goes on without it */
   problem: (code: string, message: string) => void;
 };

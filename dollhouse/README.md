@@ -20,6 +20,22 @@ Everything runs from the root of the repository and reads `.env` there:
 | `DOLLHOUSE_HOST`         | no       | bind address, `127.0.0.1`                   |
 | `DOLLHOUSE_PORT`         | no       | port, `4438`                                |
 
+What is saved, in `DOLLHOUSE_PROJECTS_DIR` (here `dollhouse/projects`):
+
+| file                                   | written by                                                    |
+| -------------------------------------- | ------------------------------------------------------------- |
+| `<key>/design.json`                    | editor, a second after every change                           |
+| `<key>/config.json`                    | tuner, a second after every change                            |
+| `<key>/events.ts`                      | made from the design, names of events for your page           |
+| `<key>/dollhouse.json`                 | name, versions and the list of files                          |
+| `<key>/assets/`                        | uploads and the picture of the house                          |
+| `<key>/.dollhouse/history/`            | earlier versions                                              |
+| `.library/`                            | icons for all projects                                        |
+| `.trash/`                              | deleted projects                                              |
+
+Git tracks the `.json` and `.ts` files of the examples and of the tour (`example-*`, `tour-*`), so every save is seen there.
+Own houses, uploads and history are ignored, see `dollhouse/.gitignore`.
+
 The same commands, and more, are in the `xx` menu of the repository.
 
 ## Events

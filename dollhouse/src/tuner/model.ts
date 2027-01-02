@@ -9,8 +9,9 @@ import { resolveAt } from "../core/schema/breakpoints.ts";
 import { resolveConfig } from "../core/schema/config-layers.ts";
 import type { Config, ConfigLayer, ResolvedConfig } from "../core/schema/types.ts";
 
-/** own = set in what is edited now, house = of the house for all sizes, settings = of all houses of this installation */
-export type Source = "own" | "house" | "settings" | "builtin";
+/** own = set in what is edited now, house = of the house for all sizes, settings = of all houses of this installation,
+ * theme = recommended by the style which is shown */
+export type Source = "own" | "house" | "settings" | "theme" | "builtin";
 type Tree = Record<string, unknown>;
 
 const isTree = (value: unknown): value is Tree => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -39,13 +40,14 @@ export function createConfigModel(
 ) {
   let config = stored;
   let target: number | null = null;
+  let theme: ConfigLayer = {};
 
   const breakpoints = () => config.responsive?.breakpoints ?? [];
   const layer = (): Tree =>
     target === null ? config : (breakpoints().find(({ maxWidth }) => maxWidth === target)?.overrides ?? {});
 
   const resolved = (): ResolvedConfig =>
-    target === null ? resolveConfig(defaults, config) : resolveAt(target, [defaults, config]);
+    target === null ? resolveConfig(theme, defaults, config) : resolveAt(target, [theme, defaults, config]);
 
   function replaceConfig(next: Config): void {
     config = next;
@@ -83,7 +85,12 @@ export function createConfigModel(
           return "house";
         }
       }
-      return readIn(defaults, path) === undefined ? "builtin" : "settings";
+      const [ofAll, ofTheme] = [defaults, theme].map((one) => readIn(one, path) !== undefined);
+      return ofAll ? "settings" : ofTheme ? "theme" : "builtin";
+    },
+    /** what the style recommends. Nothing of it is saved, the next style brings its own */
+    setTheme(next: ConfigLayer): void {
+      theme = next;
     },
     /** everything from elsewhere: an older version, or a fresh start */
     replace(next: Config): void {

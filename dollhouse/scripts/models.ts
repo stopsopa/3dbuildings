@@ -682,8 +682,28 @@ function writeGlb({ still, doors }: Vehicle): Buffer {
   return Buffer.concat([start, head(text.length, 0x4e4f534a), text, head(length, 0x004e4942), ...chunks]);
 }
 
-async function write(element: string, file: string, vehicle: Vehicle): Promise<void> {
-  const directory = fileURLToPath(new URL(`../src/plugins/${element}/models/`, import.meta.url));
+/** tree of toy bricks for the theme "blocks": in a box of 1 x 1 x 1, stretched to the size of every tree */
+function toyTree(): Vehicle {
+  const ring = (radius: number, y: number, corners: number): Vec3[] =>
+    Array.from({ length: corners }, (_, index): Vec3 => {
+      const turn = (index / corners) * Math.PI * 2;
+      return [Math.cos(turn) * radius, y, -Math.sin(turn) * radius];
+    });
+  const cone = (slot: SlotName, from: [number, number], to: [number, number], corners: number): Body =>
+    outwards(loft(slot, [ring(...from, corners), ring(...to, corners)]));
+  return {
+    still: [
+      cone("trunk", [0.08, 0], [0.08, 0.3], 8),
+      cone("foliage.primary", [0.5, 0.22], [0.3, 0.5], 8),
+      cone("foliage.secondary", [0.4, 0.46], [0.2, 0.74], 8),
+      cone("foliage.primary", [0.28, 0.7], [0.06, 1], 8),
+    ],
+    doors: [],
+  };
+}
+
+async function write(element: string, file: string, vehicle: Vehicle, root = "plugins"): Promise<void> {
+  const directory = fileURLToPath(new URL(`../src/${root}/${element}/models/`, import.meta.url));
   await mkdir(directory, { recursive: true });
   const content = writeGlb(vehicle);
   await writeFile(`${directory}${file}`, content);
@@ -696,3 +716,4 @@ await write("prop/car", "car.glb", car());
 await write("prop/sedan", "sedan.glb", longCar(false));
 await write("prop/combi", "combi.glb", longCar(true));
 await write("prop/van", "van.glb", van());
+await write("blocks", "tree.glb", toyTree(), "themes");

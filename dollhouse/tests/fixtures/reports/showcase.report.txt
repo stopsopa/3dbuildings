@@ -1,4 +1,4 @@
-TOTAL levels 3 | rooms 10 | parts 219 | triangles 69514 | draw groups 49 | area 4681.18 m2 | volume 293.34 m3
+TOTAL levels 3 | rooms 10 | parts 219 | triangles 69054 | draw groups 49 | area 4652.01 m2 | volume 293.34 m3
 wall room-1/v-1+room-7/v-29 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.22 0.00 0.00 .. 0.23 2.70 6.00 | area 33.98 m2 | volume 5.04 m3 | triangles 112 | watertight yes | #e7bf88d5
 wall room-1/v-3+room-2/v-7 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 2.95 0.00 3.45 .. 3.05 2.70 6.00 | area 14.65 m2 | volume 0.67 m3 | triangles 12 | watertight yes | #35140cba
 wall room-1/v-4+room-2/v-10 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 2.95 0.00 3.45 .. 7.00 2.70 3.55 | area 22.89 m2 | volume 1.07 m3 | triangles 16 | watertight yes | #fec92182
@@ -133,10 +133,10 @@ gutter gutter/porch-3 | slots gutter | level level-1 | box 4.85 2.09 -2.32 .. 7.
 pipe pipe/porch-3/v-87/pipe-porch-3-v-87-1 | slots gutter | level level-1 | box 6.79 0.05 -2.29 .. 6.86 2.10 -2.05 | area 0.46 m2 | volume 0.01 m3 | triangles 60 | watertight yes | #53276631
 conservatory floor/conservatory-1 | slots interior.floor slab.edge | level level-1 | box -0.50 0.00 8.00 .. 3.50 0.01 11.00 | area 24.14 m2 | volume 0.12 m3 | triangles 12 | watertight yes | #4385c97d
 conservatory conservatory-1 | slots conservatory.frame glass | level level-1 | box -0.50 0.01 8.00 .. 3.50 2.13 11.00 | area 52.07 m2 | volume 0.52 m3 | triangles 660 | watertight yes | #df7e76f6
-roof roof/conservatory-1/v-133 | slots conservatory.frame glass | level level-1 | box -0.70 2.03 7.80 .. 1.00 2.77 11.20 | area 15.09 m2 | volume 0.13 m3 | triangles 216 | watertight yes | #c5bf2aff
-roof roof/conservatory-1/v-134 | slots conservatory.frame glass | level level-1 | box -0.70 2.03 9.50 .. 3.70 2.77 11.20 | area 26.18 m2 | volume 0.19 m3 | triangles 352 | watertight yes | #dab09867
-roof roof/conservatory-1/v-135 | slots conservatory.frame glass | level level-1 | box 2.00 2.03 8.15 .. 3.70 2.77 11.20 | area 15.33 m2 | volume 0.12 m3 | triangles 248 | watertight yes | #e545670d
-roof roof/conservatory-1/v-136 | slots conservatory.frame glass | level level-1 | box -0.70 2.03 7.80 .. 3.35 2.77 9.50 | area 15.21 m2 | volume 0.15 m3 | triangles 292 | watertight yes | #5eaab40b
+roof roof/conservatory-1/v-133 | slots conservatory.frame glass | level level-1 | box -0.70 2.03 7.80 .. 1.00 2.77 11.20 | area 9.13 m2 | volume 0.13 m3 | triangles 120 | watertight yes | #7b864857
+roof roof/conservatory-1/v-134 | slots conservatory.frame glass | level level-1 | box -0.70 2.03 9.50 .. 3.70 2.77 11.20 | area 14.01 m2 | volume 0.19 m3 | triangles 200 | watertight yes | #fc91fabc
+roof roof/conservatory-1/v-135 | slots conservatory.frame glass | level level-1 | box 2.00 2.03 8.15 .. 3.70 2.77 11.20 | area 8.89 m2 | volume 0.12 m3 | triangles 140 | watertight yes | #a6a8565e
+roof roof/conservatory-1/v-136 | slots conservatory.frame glass | level level-1 | box -0.70 2.03 7.80 .. 3.35 2.77 9.50 | area 10.61 m2 | volume 0.15 m3 | triangles 188 | watertight yes | #5b2f1d9d
 porch floor/porch-1 | slots slab.edge | level level-1 | box 9.50 0.00 1.50 .. 11.10 0.01 3.50 | area 6.47 m2 | volume 0.03 m3 | triangles 12 | watertight yes | #aeaec549
 porch porch-1 | slots pillar roof.fascia | level level-1 | box 9.65 0.00 1.50 .. 11.10 2.41 3.50 | area 8.23 m2 | volume 0.43 m3 | triangles 60 | watertight yes | #3add370f
 roof roof/porch-1/v-78 | slots roof.covering.primary roof.fascia roof.soffit | level level-1 | box 9.65 2.06 1.35 .. 11.30 2.53 3.65 | area 8.73 m2 | volume 0.47 m3 | triangles 12 | watertight yes | #1020d4dd
