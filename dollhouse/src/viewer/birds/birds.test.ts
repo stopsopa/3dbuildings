@@ -226,7 +226,13 @@ describe("birds of a house", () => {
 
   it("each comes at its time, and again after its last wait", () => {
     const birds = createBirds();
-    birds.set([{ ...bird, againSec: 600 }, { ...bird, id: "bird-2", delaySec: 100, againSec: 10 }], house.parts);
+    birds.set(
+      [
+        { ...bird, againSec: 600 },
+        { ...bird, id: "bird-2", delaySec: 100, againSec: 10 },
+      ],
+      house.parts,
+    );
     assert.deepStrictEqual([birds.at(0).birds.length, birds.at(0).next], [0, 3]);
     const flying = birds.at(5);
     assert.ok(flying.birds.length === 1 && flying.isFast);
@@ -238,7 +244,9 @@ describe("birds of a house", () => {
     assert.strictEqual(birds.at(100 + long + 12).birds.length, 1);
     // no wait at all: it comes in the moment it has gone
     birds.set([{ ...bird, delaySec: 0, againSec: 0 }], house.parts);
-    assert.ok(far(birds.at(2).birds[0]?.pose.at ?? [0, 0, 0], birds.at(long + 2).birds[0]?.pose.at ?? [9, 9, 9]) < 0.01);
+    assert.ok(
+      far(birds.at(2).birds[0]?.pose.at ?? [0, 0, 0], birds.at(long + 2).birds[0]?.pose.at ?? [9, 9, 9]) < 0.01,
+    );
   });
 
   it("one which does not fly away waits where it is, vanishes softly and begins again", () => {

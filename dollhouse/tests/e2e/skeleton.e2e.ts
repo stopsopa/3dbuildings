@@ -12,6 +12,7 @@ import { prepareExample, serveExample } from "../../scripts/example.ts";
 import { expectHouse, expectPicture, test } from "./helpers.ts";
 import { buildScene } from "../../src/core/build.ts";
 import type { Vec3 } from "../../src/core/parts.ts";
+import type { Design } from "../../src/core/schema/types.ts";
 import { resolveConfig } from "../../src/core/schema/config-layers.ts";
 import { cameraFor, project, viewOf } from "../../src/viewer/camera.ts";
 
@@ -973,7 +974,7 @@ test("styles: one picture of each", async ({ page }, info) => {
     await viewer.evaluate(
       (el: HTMLElement & { setConfig(config: object): void; setView(view: object): void }, style) => {
         el.setConfig({ theme: { id: style }, interior: { peel: { control: "none" } } });
-        el.setView({ azimuthDeg: 145, elevationDeg: 24, distance: 0.62, targetOffset: [0, -0.1, 0] });
+        el.setView({ azimuthDeg: 145, elevationDeg: 24, distance: 0.6, targetOffset: [0, -0.1, 0] });
         el.querySelector<HTMLElement>(".dh-icons")?.style.setProperty("display", "none");
       },
       id,
@@ -1660,11 +1661,11 @@ test("birds: put together in the editor, pulled in the picture of the house, see
   await expectHouse(page);
   await page.getByTestId("layer:birds").click();
   await page.getByTestId("bird-add").click();
-  await expect(page.getByTestId("bird-actions").locator("li")).toHaveCount(3);
+  await expect(page.getByTestId("bird-actions").locator("li")).toHaveCount(4);
   await page.getByTestId("bird-action:wait").click();
   await page.getByTestId("bird-seconds").fill("1");
   await page.getByTestId("bird-then:walk").click();
-  await expect(page.getByTestId("bird-actions").locator("li")).toHaveCount(4);
+  await expect(page.getByTestId("bird-actions").locator("li")).toHaveCount(5);
   // the last dot in the air before it lands: sideways on the plan, then higher by its arrow in the picture
   await page.getByTestId("bird-action:arrive").click();
   const dot = await boxOf(page.locator('[data-testid^="plan-bird-dot:"]').nth(2));
@@ -1752,3 +1753,88 @@ for (const [name, url] of [
     await info.attach(name, { path, contentType: "image/png" });
   });
 }
+
+test("bins are opened and pushed over, a hoop hangs on the wall, two more trees", async ({ page }, info) => {
+  test.slow();
+  const key = "bins";
+  const headers = { "X-Dollhouse": "1", "Content-Type": "application/json" };
+  await page.request.post("/api/dollhouse/projects", { headers, data: { key, name: "Bins" } });
+  const source = await page.request.get("/api/dollhouse/projects/example-family-house/design.json");
+  const design = (await source.json()) as Design;
+  const thing = (name: string, x: number, z: number, rotationDeg: number, params = {}) => ({
+    ...{ id: name.replace(" ", "-"), type: `prop.${name.split(" ")[0]}`, x, z, rotationDeg, pluginVersion: 1, params },
+  });
+  const house: Design = {
+    ...design,
+    icons: [],
+    site: {
+      ...design.site,
+      fences: [],
+      props: [
+        thing("bin blue", 0, 11.6, 180),
+        thing("bin brown", 2.5, 11.6, 180, { color: "brown" }),
+        thing("bin grey", 5, 11.6, 180, { color: "grey" }),
+        // as leanOn() puts it: the surface of this wall is at 9.15
+        thing("basketball-hoop wall", 4.5, 9.515, 180),
+        thing("basketball-hoop free", 8.2, 11.5, 180, { board: "#8b9096" }),
+        thing("tree-cherry", -2.6, 12.6, 0),
+        thing("tree-weeping-birch", 12, 12, 0),
+      ],
+    },
+  };
+  const saved = await page.request.put(`/api/dollhouse/projects/${key}/design.json`, { headers, data: house });
+  expect(saved.ok()).toBe(true);
+  await page.goto(`/viewer?project=${key}`);
+  const canvas = await expectHouse(page);
+  await page.waitForLoadState("networkidle");
+  const look = { azimuthDeg: 180, elevationDeg: 24, distance: 0.6, targetOffset: [0.05, -0.3, 0.7] as Vec3 };
+  await page
+    .locator("dollhouse-viewer")
+    .evaluate((el: HTMLElement & { setView(view: object): void }, view) => el.setView(view), look);
+  await page.waitForTimeout(500);
+  const box = await boxOf(canvas);
+  const scene = buildScene(house);
+  const config = resolveConfig(
+    JSON.parse(readFileSync(new URL("../../defaults/example-family-house/config.json", import.meta.url), "utf8")),
+  );
+  const camera = cameraFor(
+    { ...viewOf(config.view), ...look },
+    config.view.frame === "site" ? scene.siteBounds : scene.bounds,
+    scene.northDeg,
+    box.width / box.height,
+    config.responsive,
+    scene.allBounds,
+  );
+  const click = async (x: number, y: number, z: number) => {
+    const place = project(camera, [x, y, z]);
+    await page.mouse.click(box.x + ((place.x + 1) / 2) * box.width, box.y + ((1 - place.y) / 2) * box.height);
+  };
+  const shot = async (name: string) => canvas.screenshot({ path: info.outputPath(`${name}.png`) });
+  const poked = page.getByTestId("event-log").locator("li", { hasText: "dollhouse:poked" });
+  const closed = await shot("closed");
+  for (const x of [0, 2.5, 5]) {
+    await click(x, 1.05, 11.6);
+  }
+  await expect(poked).toHaveCount(3);
+  await page.waitForTimeout(2500);
+  const open = await shot("open");
+  expect(open.equals(closed)).toBe(false);
+  for (const x of [0, 2.5, 5]) {
+    await click(x, 0.5, 11.9);
+  }
+  await expect(poked).toHaveCount(6);
+  await page.waitForTimeout(350);
+  await shot("falling");
+  await page.waitForTimeout(4000);
+  const spilled = await shot("spilled");
+  expect(spilled.equals(open)).toBe(false);
+  // pushed again they stand, with everything back in them
+  for (const x of [0, 2.5, 5]) {
+    await click(x, 0.45, 12.5);
+  }
+  await expect(poked).toHaveCount(9);
+  await page.waitForTimeout(900);
+  await shot("tidying");
+  await page.waitForTimeout(5000);
+  await expectPicture(canvas, "bins.png", info);
+});

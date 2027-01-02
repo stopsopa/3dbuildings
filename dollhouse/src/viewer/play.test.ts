@@ -3,7 +3,8 @@ import { describe, it } from "node:test";
 
 import { createLeaves } from "./leaves.ts";
 import type { Found, Yard } from "./play.ts";
-import { bentPoint, createPlay, turned } from "./play.ts";
+import { turned } from "../core/turn.ts";
+import { bentPoint, createPlay } from "./play.ts";
 import blocks from "../themes/blocks/theme.ts";
 import { yardOf } from "./yard.ts";
 import { readDefault } from "../../tests/helpers/fixtures.ts";
@@ -276,5 +277,96 @@ describe("yard", () => {
     assert.ok((groundAt(min[0] + 1, min[2] + 1) as number) > 0);
     assert.ok(obstacles.some(({ top }) => top === Infinity));
     assert.ok(obstacles.some(({ top }) => top > 1 && top < 3));
+  });
+});
+
+describe("bin", () => {
+  const binOf = (color: string, yard: Yard = FLAT) => {
+    const props = [{ id: "toy", type: "prop.bin", x: 0, z: 0, rotationDeg: 0, pluginVersion: 1, params: { color } }];
+    const scene = buildScene({ ...family, site: { northDeg: 0, ground: [], fences: [], props } });
+    const parts = scene.parts.filter(({ entityId }) => entityId === "toy");
+    const play = createPlay();
+    play.set(parts, yard);
+    let now = 0;
+    const run = (ms: number) => {
+      for (const end = now + ms; now < end;) {
+        now += 16;
+        play.advance(now);
+      }
+    };
+    /** lowest and highest corner of a piece where it is now, and its middle */
+    const placed = (label: string) => {
+      const part = parts.find((one) => one.label === label) as Part;
+      const pose = play.states().get(label)?.pose ?? { about: [0, 0, 0], at: [0, 0, 0], turn: [0, 0, 0, 1] as const };
+      const corners = Array.from({ length: part.positions.length / 3 }, (_, index) => {
+        const own = part.positions.slice(index * 3, index * 3 + 3).map((v, axis) => v - (pose.about[axis] as number));
+        return turned([...pose.turn], own as Vec3).map((v, axis) => v + (pose.at[axis] as number)) as Vec3;
+      });
+      const heights = corners.map(([, y]) => y);
+      const middle = [0, 1, 2].map((axis) => corners.reduce((sum, c) => sum + (c[axis] as number), 0) / corners.length);
+      return { low: Math.min(...heights), high: Math.max(...heights), middle: middle as Vec3 };
+    };
+    const things = parts.map(({ label }) => label).filter((label) => label.includes("/thing-"));
+    return { play, run, placed, things };
+  };
+
+  it("holds what belongs to its colour", () => {
+    assert.strictEqual(binOf("grey").things.length, 2);
+    assert.strictEqual(binOf("blue").things.length, 5 + 3 + 2);
+    assert.ok(binOf("brown").things.length > 20);
+  });
+
+  it("its lid opens with a click, and closes with the next one. The bin stands", () => {
+    const { play, run, placed } = binOf("blue");
+    const closed = placed("toy/lid").high;
+    const above = play.find(over(0, -0.2), 0, Infinity);
+    assert.strictEqual(above?.kind, "lid");
+    play.poke(above, AWAY);
+    run(2500);
+    assert.ok(placed("toy/lid").high > closed + 0.5);
+    assert.ok(Math.abs(placed("toy").low) < 0.01);
+    assert.strictEqual(play.moving(), false);
+    play.poke(above, AWAY);
+    run(3000);
+    assert.ok(Math.abs(placed("toy/lid").high - closed) < 0.001);
+  });
+
+  for (const color of ["blue", "brown", "grey"]) {
+    it(`${color}: pushed over everything in it comes to lie in front of it, and goes back when it stands again`, () => {
+      const { play, run, placed, things } = binOf(color);
+      const rest = things.map((label) => placed(label).middle);
+      play.poke(found("falls"), AWAY);
+      run(6000);
+      assert.strictEqual(play.moving(), false);
+      assert.ok(placed("toy").high < 0.85 && Math.abs(placed("toy").low) < 0.02, "the bin lies");
+      for (const label of things) {
+        const { low, middle } = placed(label);
+        assert.ok(low > -0.03 && low < 0.04, `${label}: ${low}`);
+        assert.ok(middle[2] < -1, `${label} is still in it: ${middle[2]}`);
+      }
+      play.poke(found("falls"), AWAY);
+      run(8000);
+      assert.strictEqual(play.moving(), false);
+      assert.ok(Math.abs(placed("toy").low) < 0.01 && placed("toy").high > 0.9);
+      things.forEach((label, index) => {
+        const now = placed(label).middle;
+        assert.ok(Math.hypot(...now.map((v, axis) => v - (rest[index]?.[axis] as number))) < 0.001, label);
+      });
+    });
+  }
+
+  it("nothing goes through a wall in front of it", () => {
+    const wall = [
+      { x: -5, z: -1.9 },
+      { x: -5, z: -1.7 },
+      { x: 5, z: -1.7 },
+      { x: 5, z: -1.9 },
+    ];
+    const { play, run, placed, things } = binOf("blue", { ...FLAT, obstacles: [{ ring: wall, top: 3 }] });
+    play.poke(found("falls"), AWAY);
+    run(6000);
+    for (const label of things) {
+      assert.ok(placed(label).middle[2] > -1.72, label);
+    }
   });
 });

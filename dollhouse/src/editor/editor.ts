@@ -47,6 +47,7 @@ import type { CreateBackend } from "../viewer/render-backend.ts";
 import type { HouseTool, Spot } from "../viewer/viewer.ts";
 import { createDollhouseViewer } from "../viewer/viewer.ts";
 import { GROUND_TOP } from "../core/site/place.ts";
+import { byCategory } from "./model/list-order.ts";
 import { DRIVEWAY, dragSite, pickSite, removeDriveway, selectionOf, withDraft } from "./model/site-tools.ts";
 import type { CodeEditor, CreateCodeEditor } from "./code-editor.ts";
 import { createAceCodeEditor } from "./code-editor.ts";
@@ -729,7 +730,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       if (layer === "floor") {
         catalogue.replaceChildren(
           ...EDITORS.filter(({ id }) => ["furniture", "living"].includes(findRuntime(id)?.kind ?? ""))
-            .sort((a, b) => a.label.localeCompare(b.label))
+            .sort(byCategory)
             .map(({ id, label }) =>
               listItem(
                 `furniture:${id}`,
@@ -766,7 +767,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       }
       catalogue.replaceChildren(
         ...EDITORS.filter(({ id }) => ["prop", "living", "hose", "street"].includes(findRuntime(id)?.kind ?? ""))
-          .sort((a, b) => a.label.localeCompare(b.label))
+          .sort(byCategory)
           .map(({ id, label }) => {
             const kind = findRuntime(id)?.kind;
             const name = kind === "hose" || kind === "street" ? kind : "prop";

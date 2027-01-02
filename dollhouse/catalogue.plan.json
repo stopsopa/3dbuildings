@@ -164,6 +164,26 @@
     },
     {
       "kind": "prop",
+      "id": "prop.basketball-hoop",
+      "name": "Basketball hoop"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.bin",
+      "name": "Bin"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.tree-cherry",
+      "name": "Cherry blossom tree"
+    },
+    {
+      "kind": "prop",
+      "id": "prop.tree-weeping-birch",
+      "name": "Weeping birch"
+    },
+    {
+      "kind": "prop",
       "id": "prop.bush",
       "name": "Bush"
     },

@@ -262,7 +262,7 @@ function paintSky([sunX, sunY, sunZ]: Lighting["sun"], colors: Lighting["sky"], 
 }
 
 /** what flies around: of a roof which fell, of a shaken tree */
-type Debris = "bricks" | "leaves" | "needles";
+type Debris = "bricks" | "leaves" | "petals" | "needles";
 
 /** degrees: flatter than this two faces belong together */
 const EDGE_DEG = 25;
@@ -318,7 +318,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
   /** leaves of doors and windows: closed ones are merged, each open one is a mesh which turns */
   let leaves: { mesh: Drawn; part: Part | null }[] = [];
   /** made when the first floor falls, when the first tree is shaken */
-  const debris: Record<Debris, InstancedMesh | null> = { bricks: null, leaves: null, needles: null };
+  const debris: Record<Debris, InstancedMesh | null> = { bricks: null, leaves: null, petals: null, needles: null };
   /** parts a visitor has touched: taken out of the big meshes, each drawn on its own. rest: corners before bending */
   let toys: ReadonlyMap<string, DrawnToy> = new Map();
   let loose = new Map<string, { part: Part; meshes: { mesh: Drawn; rest: Float32Array }[] }>();
@@ -672,7 +672,12 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     const mesh = (debris[kind] ??= makeDebris(kind));
     mesh.count = pieces.length;
     mesh.visible = pieces.length > 0;
-    pieces.forEach(({ at, axis, tumble, turn, size }, index) => {
+    pieces.forEach(({ at, axis, tumble, turn, size, color }, index) => {
+      if (color) {
+        // the colour its tree has in this style
+        const shade = new Color(paintOf("foliage.primary", color) ?? look["foliage.primary"].color);
+        mesh.setColorAt(index, shade.multiplyScalar(0.92 + (index % 5) * 0.04));
+      }
       const turned = new Quaternion()
         .setFromAxisAngle(new Vector3(...axis), tumble)
         .multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), turn));
@@ -680,6 +685,9 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       mesh.setMatrixAt(index, place);
     });
     mesh.instanceMatrix.needsUpdate = true;
+    if (kind === "petals" && mesh.instanceColor) {
+      mesh.instanceColor.needsUpdate = true;
+    }
     if (kind === "bricks") {
       renderer.shadowMap.needsUpdate = true;
     }
@@ -1181,7 +1189,11 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     setLeaves(leaves) {
       placeDebris(
         "leaves",
-        leaves.filter(({ needle }) => !needle),
+        leaves.filter(({ needle, color }) => !needle && !color),
+      );
+      placeDebris(
+        "petals",
+        leaves.filter(({ needle, color }) => !needle && color),
       );
       placeDebris(
         "needles",

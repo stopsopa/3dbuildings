@@ -23,6 +23,8 @@ const PATH = "ground.block-paving";
 export const FENCE = "fence.timber-panel";
 /** a wall this near attracts what can lean against it */
 const LEAN_REACH = 0.7;
+/** of a basketball hoop: its middle is well in front of the wall already */
+const MOUNT_REACH = 1;
 
 const moved = <T extends Point>(point: T, by: Point): T => ({
   ...point,
@@ -126,9 +128,21 @@ export const moveFence = (design: Design, fenceId: string, by: Point, cornerId?:
     })),
   });
 
-/** a bicycle put beside a wall leans against it, taken away from there it stands again */
+/** a bicycle put beside a wall leans against it, taken away from there it stands again. A hoop is mounted on the wall */
 export function leanOn(design: Design, prop: Prop): Prop {
   const runtime = propRuntime(prop.type);
+  if (runtime?.mounts) {
+    const spot = wallNear(design, prop, MOUNT_REACH);
+    const far = runtime.mounts.wall;
+    return spot
+      ? {
+          ...prop,
+          rotationDeg: snap(((Math.atan2(spot.out.x, -spot.out.z) * 180) / Math.PI + 360) % 360, ANGLE_GRID),
+          x: snap(spot.x + spot.out.x * far),
+          z: snap(spot.z + spot.out.z * far),
+        }
+      : prop;
+  }
   if (!runtime?.leans) {
     return prop;
   }

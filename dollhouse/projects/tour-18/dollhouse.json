@@ -4,7 +4,7 @@
   "name": "Tour: Catalogue",
   "createdWith": "0.0.1",
   "savedWith": "0.0.1",
-  "updatedAt": "2027-01-02T14:07:20.521Z",
+  "updatedAt": "2027-01-02T15:29:31.127Z",
   "files": {
     "design": "design.json",
     "config": "config.json",
@@ -13,8 +13,8 @@
   "assets": {
     "preview": {
       "type": "image/png",
-      "size": 25481,
-      "hash": "ab839790d56473f7",
+      "size": 27411,
+      "hash": "f2e5be53fffc95d8",
       "file": "preview.png"
     }
   }

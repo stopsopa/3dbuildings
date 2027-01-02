@@ -26,6 +26,7 @@ type Leaf = {
   size: number;
   end: number;
   needle: boolean;
+  color: string | undefined;
 };
 
 /** places all over the crown */
@@ -60,6 +61,8 @@ export function createLeaves() {
       groundAt: (x: number, z: number) => number | null,
       now: number,
       needles = false,
+      /** of a tree in a colour of its own */
+      color?: string,
     ): void {
       count += 1;
       const random = randomFrom(count * 104_729);
@@ -84,6 +87,7 @@ export function createLeaves() {
           size: 0.75 + random() * 0.6,
           end: 0,
           needle: needles,
+          color,
         };
         const landing = placeOf({ ...leaf, length: Infinity }, from[1] / leaf.sinks);
         // beside the plot it sinks on, and is gone on the way
@@ -108,6 +112,7 @@ export function createLeaves() {
             turn: leaf.turn,
             size: leaf.size * Math.min(1, Math.max(0, (leaf.end + SHRINK_MS - now) / SHRINK_MS)),
             ...(leaf.needle ? { needle: true as const } : {}),
+            ...(leaf.color ? { color: leaf.color } : {}),
           };
         }),
     moving: (now: number): boolean => present(now).length > 0,

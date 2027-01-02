@@ -9,6 +9,7 @@ import type { SlotName } from "../theme-api/slots.ts";
 import type { Slope } from "./geometry/convex.ts";
 import { heightAt } from "./geometry/convex.ts";
 import type { Point } from "./schema/types.ts";
+import type { Turn } from "./turn.ts";
 import { MAX_CLASH, snap } from "./tolerances.ts";
 
 export type Vec3 = [number, number, number];
@@ -40,11 +41,15 @@ export type Part = {
    * A visitor of the viewer can play with it. rolls: a ball, at = its middle. falls: stands on two wheels and can be
    * pushed over sideways, axis = its front, blocked = a wall is on that side (1 = right). bends: a tree,
    * needles: they come off it, not leaves.
+   * lid: of a bin (of = label of the part which falls), opened with a click. spills: it lies in a bin, and on the ground
+   * when the bin was pushed over. at, turn: as it is in the bin. to, lies: as it ends on the ground
    * hose: type and params of the element which builds it again along any line
    */
   play?:
     | { kind: "rolls"; at: Vec3; radius: number }
-    | { kind: "falls"; at: Vec3; axis: Vec3; blocked?: 1 | -1 }
+    | { kind: "falls"; at: Vec3; axis: Vec3; blocked?: 1 | -1; pivot?: number }
+    | { kind: "lid"; of: string; at: Vec3; axis: Vec3; degrees: number }
+    | { kind: "spills"; of: string; order: number; at: Vec3; turn: Turn; to: Vec3; lies: Turn; rolls?: true }
     | { kind: "bends"; at: Vec3; height: number; needles?: true }
     | {
         kind: "hose";
@@ -1025,6 +1030,38 @@ export function ball(slot: SlotName, middle: Vec3, radius: number, colors: reado
     addGroup(shape, slot, shape.indices.length - start, colors[Math.floor((column / SECTORS) * colors.length)]);
   }
   return shape;
+}
+
+/** corners are moved, by little: light falls on it as before */
+export const reshaped = (shapes: readonly Shape[], change: (at: Vec3) => Vec3): Shape[] =>
+  shapes.map((shape) => {
+    const positions = Array.from({ length: shape.positions.length / 3 }, (_, index) =>
+      change(shape.positions.slice(index * 3, index * 3 + 3) as Vec3),
+    ).flat();
+    return { ...shape, positions };
+  });
+
+/** flat thing with this outline, seen from above */
+export function plate(
+  slot: SlotName,
+  outline: readonly [x: number, z: number][],
+  bottom: number,
+  top: number,
+  color?: string,
+): Shape {
+  const points = outline.map(([x, z]) => ({ x, z }));
+  const area = points.reduce((sum, { x, z }, index) => {
+    const next = points[(index + 1) % points.length] as Point;
+    return sum + x * next.z - z * next.x;
+  }, 0);
+  return prism({
+    rings: [area > 0 ? points.reverse() : points],
+    bottom: { x: 0, z: 0, base: bottom },
+    top: { x: 0, z: 0, base: top },
+    side: () => slot,
+    slots: { top: slot, bottom: slot },
+    ...(color === undefined ? {} : { color }),
+  });
 }
 
 /** leaning to one side: turned around the line on the ground from its front to its back, then moved sideways */

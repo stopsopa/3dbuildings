@@ -48,8 +48,10 @@ import livingCatRuntimeTs from "./living/cat/runtime.ts";
 import livingFigureRuntimeTs from "./living/figure/runtime.ts";
 import openingPassageRuntimeTs from "./opening/passage/runtime.ts";
 import propBallRuntimeTs from "./prop/ball/runtime.ts";
+import propBasketballHoopRuntimeTs from "./prop/basketball-hoop/runtime.ts";
 import propBasketballRuntimeTs from "./prop/basketball/runtime.ts";
 import propBicycleRuntimeTs from "./prop/bicycle/runtime.ts";
+import propBinRuntimeTs from "./prop/bin/runtime.ts";
 import propBushRuntimeTs from "./prop/bush/runtime.ts";
 import propCarRuntimeTs from "./prop/car/runtime.ts";
 import propCombiRuntimeTs from "./prop/combi/runtime.ts";
@@ -59,8 +61,10 @@ import propShedRuntimeTs from "./prop/shed/runtime.ts";
 import propSoccerBallRuntimeTs from "./prop/soccer-ball/runtime.ts";
 import propSwingRuntimeTs from "./prop/swing/runtime.ts";
 import propTankRuntimeTs from "./prop/tank/runtime.ts";
+import propTreeCherryRuntimeTs from "./prop/tree-cherry/runtime.ts";
 import propTreeConiferRuntimeTs from "./prop/tree-conifer/runtime.ts";
 import propTreeSmallRuntimeTs from "./prop/tree-small/runtime.ts";
+import propTreeWeepingBirchRuntimeTs from "./prop/tree-weeping-birch/runtime.ts";
 import propTreeRuntimeTs from "./prop/tree/runtime.ts";
 import propVanRuntimeTs from "./prop/van/runtime.ts";
 import streetRoadRuntimeTs from "./street/road/runtime.ts";
@@ -119,8 +123,10 @@ export const RUNTIMES: readonly Runtime[] = [
   livingFigureRuntimeTs,
   openingPassageRuntimeTs,
   propBallRuntimeTs,
+  propBasketballHoopRuntimeTs,
   propBasketballRuntimeTs,
   propBicycleRuntimeTs,
+  propBinRuntimeTs,
   propBushRuntimeTs,
   propCarRuntimeTs,
   propCombiRuntimeTs,
@@ -130,8 +136,10 @@ export const RUNTIMES: readonly Runtime[] = [
   propSoccerBallRuntimeTs,
   propSwingRuntimeTs,
   propTankRuntimeTs,
+  propTreeCherryRuntimeTs,
   propTreeConiferRuntimeTs,
   propTreeSmallRuntimeTs,
+  propTreeWeepingBirchRuntimeTs,
   propTreeRuntimeTs,
   propVanRuntimeTs,
   streetRoadRuntimeTs,

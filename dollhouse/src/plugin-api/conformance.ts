@@ -5,6 +5,7 @@
  * Node only (tests). Complaints are collected by complaintsOf(), so the suite itself can be tested on a broken element.
  */
 import assert from "node:assert";
+import { plus, turned } from "../core/turn.ts";
 import { globSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import * as v from "valibot";
@@ -27,7 +28,7 @@ import type {
   Runtime,
   StreetRuntime,
 } from "./index.ts";
-import { completeParams } from "./index.ts";
+import { completeParams, packedTurn } from "./index.ts";
 
 const MAX_TRIANGLES = 6000;
 /** there are many of them in a house */
@@ -163,8 +164,15 @@ function propComplaints(runtime: PropRuntime, params: Params): string[] {
     ? every.map((random) => (runtime.build as NonNullable<PropRuntime["build"]>)(params, random))
     : [model ? [model, ...model.leaves.map(({ shape }) => shape)] : []];
   const hanging = [...(runtime.hanging?.(params) ?? []), ...(runtime.doors?.(params) ?? [])];
+  const lid = runtime.lid?.(params);
+  const contents = (runtime.contents?.(params, createRandom(1)) ?? []).map((content) =>
+    assemble({ entityId: "x", kind: "prop", level: "l", label: "x" }, content.shapes, {
+      point: (local) => plus(content.packed.at, turned(packedTurn(content), local)),
+      direction: (local) => turned(packedTurn(content), local),
+    }),
+  );
   return built.flatMap((still) => {
-    const shapes = [...still, ...hanging.flatMap((piece) => piece.shapes)];
+    const shapes = [...still, ...hanging.flatMap((piece) => piece.shapes), ...(lid?.shapes ?? []), ...contents];
     const lowest = Math.min(...shapes.flatMap(({ positions }) => positions.filter((_, index) => index % 3 === 1)));
     const painted = Object.keys(runtime.paint?.(params) ?? {});
     const slots = new Set(shapes.flatMap(({ groups }) => groups.map(({ slot }) => slot as string)));

@@ -44,6 +44,16 @@ export function yardOf({ site, walls, levels, allBounds }: SceneDescription): Ya
     if (runtime?.plays === "bends") {
       return [{ ring: square(prop, TRUNK), top: height + size.height }];
     }
+    if (runtime?.mounts) {
+      // one runs under it, only its pole is in the way
+      const turn = (prop.rotationDeg * Math.PI) / 180;
+      const { pole } = runtime.mounts;
+      const at = { x: prop.x - Math.sin(turn) * pole, z: prop.z + Math.cos(turn) * pole };
+      return [{ ring: square(at, TRUNK / 2), top: height + size.height }];
+    }
+    if (runtime?.plays === "tips") {
+      return [{ ring: outline, top: height + size.height }];
+    }
     // one can go through a swing, and balls and bicycles are toys themselves
     return runtime?.plays || runtime?.hanging ? [] : [{ ring: outline, top: height + size.height }];
   });

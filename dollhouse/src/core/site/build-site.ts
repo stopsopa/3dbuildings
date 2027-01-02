@@ -5,7 +5,7 @@
  * draw many of them at once.
  */
 import type { FenceRuntime, Params, PropRuntime } from "../../plugin-api/index.ts";
-import { completeParams } from "../../plugin-api/index.ts";
+import { completeParams, packedTurn } from "../../plugin-api/index.ts";
 import { findRuntime, skinName, THEME_MODEL } from "../../plugins/registry.ts";
 import type { SlotName } from "../../theme-api/slots.ts";
 import { grow, level } from "../geometry/convex.ts";
@@ -17,6 +17,7 @@ import { assemble, box, copied, joined, placing, prism } from "../parts.ts";
 import type { Point } from "../schema/types.ts";
 import type { PlacedFence, PlacedGround, PlacedProp, PlacedSite } from "./place.ts";
 import { GROUND_TOP, groundAt, groundTop, propRuntime, SITE } from "./place.ts";
+import { both, plus, turned, turnOnPlan } from "../turn.ts";
 import { buildStreet } from "./street.ts";
 
 export { SITE };
@@ -169,8 +170,38 @@ function buildProp(placed: PlacedProp): Part[] {
   const still = buildStill(placed);
   const params = runtime ? completeParams(runtime, prop.params, prop.pluginVersion) : {};
   const place = placing({ at: [prop.x, height, prop.z], turnDeg: prop.rotationDeg, scale: [1, 1, 1] });
+  const lid = runtime?.lid?.(params);
+  const turn = turnOnPlan(prop.rotationDeg);
+  const info = { entityId: prop.id, kind: "prop", level: SITE };
   return [
     { ...still, ...playOf(placed, params) },
+    ...(lid
+      ? [
+          {
+            ...assemble({ ...info, label: `${prop.id}/lid` }, lid.shapes, place),
+            play: {
+              ...{ kind: "lid" as const, of: prop.id, at: place.point(lid.at), degrees: lid.degrees },
+              axis: place.direction(lid.axis === "x" ? [1, 0, 0] : [0, 1, 0]),
+            },
+          },
+        ]
+      : []),
+    ...(runtime?.contents?.(params, randomFrom(prop.id)) ?? []).map((content, order): Part => {
+      const packed = both(turn, packedTurn(content));
+      const at = place.point(content.packed.at);
+      const { lands } = content;
+      return {
+        ...assemble({ ...info, label: `${prop.id}/thing-${order + 1}` }, content.shapes, {
+          point: (local) => plus(at, turned(packed, local)),
+          direction: (local) => turned(packed, local),
+        }),
+        play: {
+          ...{ kind: "spills", of: prop.id, order, at, turn: packed, to: place.point(lands.at) },
+          lies: both(turn, turnOnPlan(lands.turnDeg)),
+          ...(content.rolls ? { rolls: true } : {}),
+        },
+      };
+    }),
     ...(runtime?.hanging?.(params) ?? []).map(({ shapes, at, axis, degrees }, index): Part => {
       const label = `${prop.id}/hanging-${index + 1}`;
       return {
@@ -212,6 +243,11 @@ function playOf({ prop, size, height }: PlacedProp, params: Params): Pick<Part, 
       return {
         play: { kind: "bends", at, height: size.height, ...(runtime.sheds === "needles" ? { needles: true } : {}) },
       };
+    case "tips": {
+      // always on its front: behind it is a wall, most of the time
+      const axis = placing({ at, turnDeg: prop.rotationDeg, scale: [1, 1, 1] }).direction([-1, 0, 0]);
+      return { play: { kind: "falls", at, axis, blocked: -1, pivot: size.depth / 2 } };
+    }
     case "falls": {
       const { lean } = params;
       const axis = placing({ at, turnDeg: prop.rotationDeg, scale: [1, 1, 1] }).direction([0, 0, -1]);

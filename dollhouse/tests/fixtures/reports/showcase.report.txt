@@ -1,4 +1,4 @@
-TOTAL levels 3 | rooms 10 | parts 273 | triangles 84578 | draw groups 53 | area 4963.69 m2 | volume 306.21 m3
+TOTAL levels 3 | rooms 10 | parts 320 | triangles 103202 | draw groups 53 | area 5098.76 m2 | volume 323.29 m3
 wall room-1/v-1+room-7/v-29 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.22 0.00 0.00 .. 0.23 2.70 6.00 | area 33.98 m2 | volume 5.04 m3 | triangles 112 | watertight yes | #e7bf88d5
 wall room-1/v-3+room-2/v-7 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 2.95 0.00 3.45 .. 3.05 2.70 6.00 | area 14.65 m2 | volume 0.67 m3 | triangles 12 | watertight yes | #35140cba
 wall room-1/v-4+room-2/v-10 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 2.95 0.00 3.45 .. 7.00 2.70 3.55 | area 22.89 m2 | volume 1.07 m3 | triangles 16 | watertight yes | #fec92182
@@ -253,6 +253,53 @@ prop prop-2/door-4 | slots vehicle.body vehicle.glass vehicle.trim | level site 
 prop prop-20 | slots foliage.primary foliage.secondary plastic trunk | level site | box 10.02 0.03 -4.27 .. 11.89 2.94 -2.42 | area 19.40 m2 | volume 3.93 m3 | triangles 1292 | watertight yes | #d1cc8172
 prop prop-21 | slots foliage.primary foliage.secondary plastic trunk | level site | box 12.13 0.03 -4.17 .. 13.07 0.92 -3.23 | area 5.57 m2 | volume 0.49 m3 | triangles 1492 | watertight yes | #ac990e5b
 prop prop-22 | slots metal plastic | level site | box 13.30 0.03 0.65 .. 14.30 1.28 2.55 | area 8.19 m2 | volume 1.42 m3 | triangles 440 | watertight yes | #46bc7fbb
+prop prop-23 | slots metal plastic rubber | level site | box 7.72 0.03 -0.67 .. 8.29 1.03 0.08 | area 5.40 m2 | volume 0.04 m3 | triangles 428 | watertight yes | #ba192505
+prop prop-23/lid | slots plastic | level site | box 7.71 1.00 -0.68 .. 8.30 1.09 -0.01 | area 1.71 m2 | volume 0.02 m3 | triangles 60 | watertight yes | #8b313bd3
+prop prop-23/thing-1 | slots plastic | level site | box 7.91 0.85 -0.52 .. 8.24 0.93 -0.40 | area 0.09 m2 | volume 0.00 m3 | triangles 184 | watertight yes | #8df43030
+prop prop-23/thing-2 | slots plastic | level site | box 7.90 0.84 -0.41 .. 8.23 0.92 -0.30 | area 0.09 m2 | volume 0.00 m3 | triangles 184 | watertight yes | #cb0745f1
+prop prop-23/thing-3 | slots plastic | level site | box 7.91 0.85 -0.28 .. 8.24 0.93 -0.17 | area 0.09 m2 | volume 0.00 m3 | triangles 184 | watertight yes | #0bd57c61
+prop prop-23/thing-4 | slots plastic | level site | box 7.89 0.74 -0.46 .. 8.22 0.82 -0.34 | area 0.09 m2 | volume 0.00 m3 | triangles 184 | watertight yes | #38fa9847
+prop prop-23/thing-5 | slots plastic | level site | box 7.89 0.74 -0.34 .. 8.22 0.82 -0.23 | area 0.09 m2 | volume 0.00 m3 | triangles 184 | watertight yes | #36ee0236
+prop prop-23/thing-6 | slots plastic | level site | box 7.80 0.47 -0.55 .. 7.82 0.91 -0.15 | area 0.73 m2 | volume 0.00 m3 | triangles 48 | watertight yes | #40c6fc06
+prop prop-23/thing-7 | slots plastic | level site | box 7.83 0.47 -0.57 .. 7.84 0.87 -0.13 | area 0.73 m2 | volume 0.00 m3 | triangles 48 | watertight yes | #59f8571c
+prop prop-23/thing-8 | slots plastic | level site | box 7.85 0.47 -0.53 .. 7.87 0.83 -0.17 | area 0.54 m2 | volume 0.00 m3 | triangles 48 | watertight yes | #d222bd85
+prop prop-23/thing-9 | slots metal plastic | level site | box 7.94 0.62 -0.49 .. 8.07 0.72 -0.39 | area 0.06 m2 | volume 0.00 m3 | triangles 136 | watertight yes | #b9192e3e
+prop prop-23/thing-10 | slots metal plastic | level site | box 8.02 0.62 -0.33 .. 8.15 0.72 -0.23 | area 0.06 m2 | volume 0.00 m3 | triangles 136 | watertight yes | #83b9aacc
+prop prop-24 | slots metal plastic rubber | level site | box 8.52 0.03 -0.67 .. 9.09 1.03 0.08 | area 5.40 m2 | volume 0.04 m3 | triangles 428 | watertight yes | #62018463
+prop prop-24/lid | slots plastic | level site | box 8.51 1.00 -0.68 .. 9.10 1.09 -0.01 | area 1.71 m2 | volume 0.02 m3 | triangles 60 | watertight yes | #bf2546e7
+prop prop-24/thing-1 | slots foliage.secondary | level site | box 8.64 0.69 -0.46 .. 8.90 0.75 -0.25 | area 0.04 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #9c3ee589
+prop prop-24/thing-2 | slots foliage.secondary | level site | box 8.58 0.67 -0.43 .. 8.89 0.77 -0.19 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #bec55a30
+prop prop-24/thing-3 | slots foliage.secondary | level site | box 8.68 0.69 -0.59 .. 8.88 0.78 -0.30 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #f08d4d12
+prop prop-24/thing-4 | slots foliage.secondary | level site | box 8.75 0.72 -0.39 .. 8.95 0.78 -0.14 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #ee458743
+prop prop-24/thing-5 | slots foliage.secondary | level site | box 8.64 0.72 -0.48 .. 8.90 0.78 -0.26 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #560f8c9a
+prop prop-24/thing-6 | slots foliage.secondary | level site | box 8.74 0.73 -0.53 .. 8.94 0.80 -0.23 | area 0.04 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #9766a1e9
+prop prop-24/thing-7 | slots foliage.secondary | level site | box 8.66 0.74 -0.36 .. 8.88 0.82 -0.15 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #5b4691d8
+prop prop-24/thing-8 | slots foliage.secondary | level site | box 8.62 0.76 -0.58 .. 8.91 0.80 -0.30 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #9b05a7e8
+prop prop-24/thing-9 | slots foliage.secondary | level site | box 8.68 0.76 -0.45 .. 8.91 0.81 -0.21 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #7da3de74
+prop prop-24/thing-10 | slots foliage.secondary | level site | box 8.62 0.77 -0.46 .. 8.85 0.82 -0.17 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #71f2ea61
+prop prop-24/thing-11 | slots foliage.secondary | level site | box 8.71 0.76 -0.59 .. 8.92 0.84 -0.32 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #2ed8afb5
+prop prop-24/thing-12 | slots foliage.secondary | level site | box 8.71 0.77 -0.38 .. 8.94 0.83 -0.11 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #ce4eeeaa
+prop prop-24/thing-13 | slots foliage.secondary | level site | box 8.62 0.79 -0.52 .. 8.85 0.84 -0.19 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #74e1d850
+prop prop-24/thing-14 | slots foliage.secondary | level site | box 8.74 0.81 -0.49 .. 8.98 0.85 -0.24 | area 0.04 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #bca97301
+prop prop-24/thing-15 | slots foliage.secondary | level site | box 8.62 0.81 -0.38 .. 8.85 0.87 -0.14 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #f4c4a5a9
+prop prop-24/thing-16 | slots foliage.secondary | level site | box 8.66 0.79 -0.54 .. 8.89 0.89 -0.21 | area 0.04 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #a310ff7f
+prop prop-24/thing-17 | slots foliage.secondary | level site | box 8.70 0.83 -0.45 .. 8.92 0.87 -0.19 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #dcb0988b
+prop prop-24/thing-18 | slots foliage.secondary | level site | box 8.64 0.83 -0.45 .. 8.83 0.90 -0.20 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #0f8ba532
+prop prop-24/thing-19 | slots foliage.secondary | level site | box 8.69 0.84 -0.57 .. 8.94 0.90 -0.33 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #89d20cb3
+prop prop-24/thing-20 | slots foliage.secondary | level site | box 8.64 0.84 -0.44 .. 8.92 0.91 -0.17 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #6948fcfc
+prop prop-24/thing-21 | slots foliage.secondary | level site | box 8.61 0.85 -0.55 .. 8.89 0.92 -0.26 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #cd44cdc2
+prop prop-24/thing-22 | slots foliage.secondary | level site | box 8.76 0.86 -0.45 .. 8.94 0.92 -0.21 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #97cff48f
+prop prop-24/thing-23 | slots foliage.secondary | level site | box 8.58 0.85 -0.44 .. 8.80 0.93 -0.11 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #f48e5ea2
+prop prop-24/thing-24 | slots foliage.secondary | level site | box 8.72 0.88 -0.55 .. 8.89 0.94 -0.24 | area 0.04 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #3e49148e
+prop prop-24/thing-25 | slots foliage.secondary | level site | box 8.68 0.86 -0.37 .. 8.94 0.97 -0.12 | area 0.04 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #b8548bbd
+prop prop-24/thing-26 | slots foliage.secondary | level site | box 8.57 0.90 -0.53 .. 8.87 0.95 -0.22 | area 0.05 m2 | volume 0.00 m3 | triangles 100 | watertight yes | #2f3f2906
+prop prop-25 | slots metal plastic rubber | level site | box 9.32 0.03 -0.67 .. 9.89 1.03 0.08 | area 5.40 m2 | volume 0.04 m3 | triangles 428 | watertight yes | #344d7291
+prop prop-25/lid | slots plastic | level site | box 9.31 1.00 -0.68 .. 9.90 1.09 -0.01 | area 1.71 m2 | volume 0.02 m3 | triangles 60 | watertight yes | #6580041e
+prop prop-25/thing-1 | slots plastic | level site | box 9.40 0.58 -0.54 .. 9.79 0.99 -0.16 | area 0.47 m2 | volume 0.02 m3 | triangles 380 | watertight yes | #b2055bf1
+prop prop-25/thing-2 | slots plastic | level site | box 9.43 0.23 -0.51 .. 9.80 0.65 -0.12 | area 0.47 m2 | volume 0.02 m3 | triangles 380 | watertight yes | #4e6772a6
+prop prop-26 | slots metal plastic | level site | box 4.94 0.03 11.37 .. 6.06 3.29 12.43 | area 3.64 m2 | volume 0.05 m3 | triangles 1156 | watertight yes | #35adc88d
+prop prop-27 | slots foliage.primary foliage.secondary trunk | level site | box -6.71 0.03 -0.46 .. -2.83 4.14 3.71 | area 76.38 m2 | volume 15.56 m3 | triangles 5606 | watertight yes | #be38cd80
+prop prop-28 | slots foliage.primary foliage.secondary trunk | level site | box 12.43 0.03 -1.97 .. 14.01 2.57 -0.42 | area 29.03 m2 | volume 1.21 m3 | triangles 5702 | watertight yes | #5220b1e5
 prop prop-3 | slots foliage.primary foliage.secondary trunk | level site | box -5.55 0.03 7.38 .. -2.37 5.44 10.52 | area 59.27 m2 | volume 15.77 m3 | triangles 2012 | watertight yes | #ff49a387
 prop prop-4 | slots foliage.primary foliage.secondary trunk | level site | box -6.23 0.03 -4.79 .. -1.75 7.93 -0.35 | area 117.56 m2 | volume 44.08 m3 | triangles 2012 | watertight yes | #169353bc
 prop prop-5 | slots foliage.primary foliage.secondary trunk | level site | box 11.70 0.03 3.06 .. 14.41 2.98 5.73 | area 36.11 m2 | volume 7.32 m3 | triangles 2012 | watertight yes | #1f622b74

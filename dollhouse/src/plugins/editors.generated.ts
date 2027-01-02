@@ -48,8 +48,10 @@ import livingCatEditorTs from "./living/cat/editor.ts";
 import livingFigureEditorTs from "./living/figure/editor.ts";
 import openingPassageEditorTs from "./opening/passage/editor.ts";
 import propBallEditorTs from "./prop/ball/editor.ts";
+import propBasketballHoopEditorTs from "./prop/basketball-hoop/editor.ts";
 import propBasketballEditorTs from "./prop/basketball/editor.ts";
 import propBicycleEditorTs from "./prop/bicycle/editor.ts";
+import propBinEditorTs from "./prop/bin/editor.ts";
 import propBushEditorTs from "./prop/bush/editor.ts";
 import propCarEditorTs from "./prop/car/editor.ts";
 import propCombiEditorTs from "./prop/combi/editor.ts";
@@ -59,8 +61,10 @@ import propShedEditorTs from "./prop/shed/editor.ts";
 import propSoccerBallEditorTs from "./prop/soccer-ball/editor.ts";
 import propSwingEditorTs from "./prop/swing/editor.ts";
 import propTankEditorTs from "./prop/tank/editor.ts";
+import propTreeCherryEditorTs from "./prop/tree-cherry/editor.ts";
 import propTreeConiferEditorTs from "./prop/tree-conifer/editor.ts";
 import propTreeSmallEditorTs from "./prop/tree-small/editor.ts";
+import propTreeWeepingBirchEditorTs from "./prop/tree-weeping-birch/editor.ts";
 import propTreeEditorTs from "./prop/tree/editor.ts";
 import propVanEditorTs from "./prop/van/editor.ts";
 import streetRoadEditorTs from "./street/road/editor.ts";
@@ -119,8 +123,10 @@ export const EDITORS: readonly ElementEditor[] = [
   livingFigureEditorTs,
   openingPassageEditorTs,
   propBallEditorTs,
+  propBasketballHoopEditorTs,
   propBasketballEditorTs,
   propBicycleEditorTs,
+  propBinEditorTs,
   propBushEditorTs,
   propCarEditorTs,
   propCombiEditorTs,
@@ -130,8 +136,10 @@ export const EDITORS: readonly ElementEditor[] = [
   propSoccerBallEditorTs,
   propSwingEditorTs,
   propTankEditorTs,
+  propTreeCherryEditorTs,
   propTreeConiferEditorTs,
   propTreeSmallEditorTs,
+  propTreeWeepingBirchEditorTs,
   propTreeEditorTs,
   propVanEditorTs,
   streetRoadEditorTs,

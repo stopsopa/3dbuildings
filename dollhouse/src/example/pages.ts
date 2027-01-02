@@ -389,10 +389,13 @@ export const TOUR: Record<string, TourPage> = {
       ],
       ["carry", "In the picture of the house take the tree with the mouse and put it somewhere else."],
       ["paint", "Put down a car, turn it with T and give it another paint."],
-      ["lean", "Take a bicycle from the list and put it beside a wall: it leans against it."],
+      [
+        "lean",
+        "Take a bicycle from the list and put it beside a wall: it leans against it. A basketball hoop is mounted on the wall.",
+      ],
       [
         "poke",
-        "Put down a swing and click its seat in the picture of the house: it swings for a while. In the viewer there is more to play with: balls, hose, bicycle, trees, doors of cars.",
+        "Put down a swing and click its seat in the picture of the house: it swings for a while. In the viewer there is more to play with: balls, hose, bicycle, trees, doors of cars, bins (click the lid, then the side).",
       ],
       ["hose", "Take Garden hose, click a wall, then lead it over the lawn and press Enter."],
       [

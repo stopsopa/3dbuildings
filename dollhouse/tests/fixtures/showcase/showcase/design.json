@@ -2150,6 +2150,67 @@
         "params": {}
       },
       {
+        "id": "prop-23",
+        "type": "prop.bin",
+        "x": 8,
+        "z": -0.3,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "prop-24",
+        "type": "prop.bin",
+        "x": 8.8,
+        "z": -0.3,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {
+          "color": "brown"
+        }
+      },
+      {
+        "id": "prop-25",
+        "type": "prop.bin",
+        "x": 9.6,
+        "z": -0.3,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {
+          "color": "grey"
+        }
+      },
+      {
+        "id": "prop-26",
+        "type": "prop.basketball-hoop",
+        "x": 5.5,
+        "z": 11.9,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "prop-27",
+        "type": "prop.tree-cherry",
+        "x": -4.6,
+        "z": 1.6,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {}
+      },
+      {
+        "id": "prop-28",
+        "type": "prop.tree-weeping-birch",
+        "x": 13.2,
+        "z": -1.2,
+        "rotationDeg": 0,
+        "pluginVersion": 1,
+        "params": {
+          "height": 2.6,
+          "width": 1.7
+        }
+      },
+      {
         "id": "prop-3",
         "type": "prop.tree",
         "x": -4,

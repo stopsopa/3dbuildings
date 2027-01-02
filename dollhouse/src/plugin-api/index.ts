@@ -8,10 +8,12 @@
  * Builders are synchronous and pure, know nothing about three.js, and name slots, never colours or textures.
  */
 import type { Shape, Vec3 } from "../core/parts.ts";
+import type { Turn } from "../core/turn.ts";
+import { turnAround } from "../core/turn.ts";
 import type { SlotName } from "../theme-api/slots.ts";
 export type { SlotName } from "../theme-api/slots.ts";
 
-export { ball, blob, box, leaned, photo, profile, softBox, tube, turnedBody } from "../core/parts.ts";
+export { ball, blob, box, leaned, photo, plate, profile, reshaped, softBox, tube, turnedBody } from "../core/parts.ts";
 export type { Shape, Vec3 } from "../core/parts.ts";
 
 export { PASTEL, WOOD } from "../core/interior/palette.ts";
@@ -55,6 +57,21 @@ export type Leaf = {
   /** it slides so far instead of turning, or as well: degrees may be 0 then */
   slides?: Vec3;
 };
+
+/**
+ * Thing in a bin. Its shapes are made around 0, turned as it lies on the ground.
+ * packed: where its middle is in the bin, and how it is turned there. lands: where its middle comes to lie, seen from the
+ * bin (front is -z), and how it is turned on the ground. rolls: around its own x, like a bottle
+ */
+export type Content = {
+  shapes: Shape[];
+  packed: { at: Vec3; turn?: { axis: Vec3; degrees: number } };
+  lands: { at: Vec3; turnDeg: number };
+  rolls?: true;
+};
+/** of what lies in a bin */
+export const packedTurn = ({ packed: { turn } }: Content): Turn =>
+  turn ? turnAround(turn.axis, (turn.degrees * Math.PI) / 180) : [0, 0, 0, 1];
 
 /** passage, door, window: fills a hole in a wall */
 export type OpeningRuntime<P extends Params = Params> = Base<P> & {
@@ -128,12 +145,20 @@ export type PropRuntime<P extends Params = Params> = Base<P> & {
   stretched?: true;
   /** surfaces of the model in colours chosen by the user */
   paint?: (params: P) => Partial<Record<SlotName, string>>;
-  /** what a visitor can do with it: kick it (a ball, as wide as high), push it over, bend it (a tree) */
-  plays?: "rolls" | "falls" | "bends";
+  /** what a visitor can do with it: kick it (a ball, as wide as high), push it over, tip it out, bend it (a tree) */
+  plays?: "rolls" | "falls" | "bends" | "tips";
+  /** "tips": a bin. lid: opened with a click. Pushed it falls on its front, and what it holds comes out */
+  lid?: (params: P) => Leaf;
+  contents?: (params: P, random: () => number) => Content[];
   /** what comes off a shaken tree. Missing = leaves */
   sheds?: "needles";
   /** has a param "lean" (no, left, right): put beside a wall it leans against it with that side */
   leans?: true;
+  /**
+   * Put beside a wall it turns its back to it and comes so near that its pole is in the wall. wall: where the surface of
+   * the wall is then, pole: middle of the pole, both along z
+   */
+  mounts?: { wall: number; pole: number };
 };
 
 /** a wall of the house: a place on its outer side, and the direction away from it */

@@ -266,6 +266,21 @@ describe("points of a line", () => {
 });
 
 describe("leaning", () => {
+  it("a hoop beside a wall is mounted on it: its pole is in the wall. Far away it stands where it was put", () => {
+    const put = addProp(house, ids, { type: "prop.basketball-hoop", x: 3, z: 4.9, rotationDeg: 90 });
+    const own = put.design.site.props.find(({ id }) => id === put.propId);
+    const beside = addProp(house, ids, { type: "prop.bicycle", x: 3, z: 4.6, rotationDeg: 0 });
+    const bicycle = beside.design.site.props.find(({ id }) => id === beside.propId);
+    assert.ok(own && bicycle);
+    // both know the same wall
+    const surface = bicycle.z - 0.634 / 2;
+    assert.strictEqual(own.rotationDeg, 180);
+    assert.ok(Math.abs(own.z - 0.365 - surface) < 0.002, `${own.z} ${surface}`);
+    const away = addProp(house, ids, { type: "prop.basketball-hoop", x: 3, z: 9, rotationDeg: 90 });
+    const free = away.design.site.props.find(({ id }) => id === away.propId);
+    assert.deepStrictEqual([free?.z, free?.rotationDeg], [9, 90]);
+  });
+
   it("beside a wall it leans and touches it, T turns it around, taken away it stands", () => {
     const put = addProp(house, ids, { type: "prop.bicycle", x: 3, z: 4.6, rotationDeg: 0 });
     const own = (design: Design) => design.site.props[0] as Design["site"]["props"][number];

@@ -992,6 +992,12 @@ const SHOWCASE: House = {
         ["tree-small", 11, -3.3, 0],
         ["bush", 12.6, -3.7, 0, { flowers: "pink" }],
         ["tank", 13.8, 1.6, 90],
+        ["bin", 8, -0.3, 0],
+        ["bin", 8.8, -0.3, 0, { color: "brown" }],
+        ["bin", 9.6, -0.3, 0, { color: "grey" }],
+        ["basketball-hoop", 5.5, 11.9, 0],
+        ["tree-cherry", -4.6, 1.6, 0],
+        ["tree-weeping-birch", 13.2, -1.2, 0, { height: 2.6, width: 1.7 }],
       ],
     });
     house = withInside(house, ids, {

@@ -7,7 +7,7 @@ import type { Part, Vec3 } from "../core/parts.ts";
 /** place on the edge of a wall and the direction away from it */
 export type Ledge = { at: Vec3; out: Vec3 };
 /** tumble: radians around axis. turn: radians around the vertical, before that. size: 1 = whole, 0 = gone. needle: of a pine */
-export type Brick = { at: Vec3; axis: Vec3; tumble: number; turn: number; size: number; needle?: true };
+export type Brick = { at: Vec3; axis: Vec3; tumble: number; turn: number; size: number; needle?: true; color?: string };
 
 /** bigger than real ones, which would hardly be seen next to a whole house */
 export const BRICK: Vec3 = [0.4, 0.14, 0.2];

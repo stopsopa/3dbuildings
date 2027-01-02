@@ -364,7 +364,16 @@ function beatOf({ beat, phase, raise, spread }: Pose) {
   };
 }
 
-function wing(pen: Pen, body: Frame, at: Vec3, pose: Pose, side: 1 | -1, colors: Paint, scale: number, shape: Shape): void {
+function wing(
+  pen: Pen,
+  body: Frame,
+  at: Vec3,
+  pose: Pose,
+  side: 1 | -1,
+  colors: Paint,
+  scale: number,
+  shape: Shape,
+): void {
   const { arm, hand, folded: f, twist, bend } = beatOf(pose);
   const closed = f * f * (3 - 2 * f);
   /** a wing at the body lies on its side like a roof, its tip over the tail */

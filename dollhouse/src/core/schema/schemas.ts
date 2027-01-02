@@ -56,7 +56,15 @@ const eventName = v.pipe(
 const direction = v.pipe(finite, v.minValue(-1), v.maxValue(1));
 const params = v.optional(v.record(v.string(), v.union([finite, v.string(), v.boolean()])), {});
 const pluginVersion = v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 1);
-export const DEFAULT_BIRD = { coat: "grey", size: 2, delaySec: 3, againSec: 15, stepSec: 1.2, speed: 0.35, turning: 120 } as const;
+export const DEFAULT_BIRD = {
+  coat: "grey",
+  size: 2,
+  delaySec: 3,
+  againSec: 15,
+  stepSec: 1.2,
+  speed: 0.35,
+  turning: 120,
+} as const;
 export const EMPTY_SITE = { northDeg: 0, ground: [], fences: [], props: [] };
 
 /** custom = planes drawn by hand */

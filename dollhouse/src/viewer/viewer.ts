@@ -989,7 +989,8 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
         if (tree && bend && !calm) {
           const crown = crownOf(tree).map((place) => bentPoint(bend, place));
           const needles = tree.play?.kind === "bends" && tree.play.needles === true;
-          leaves.drop(crown, strength, yard.groundAt, now, needles);
+          const own = tree.groups.find(({ slot, color }) => color && slot.startsWith("foliage"))?.color;
+          leaves.drop(crown, strength, yard.groundAt, now, needles, own);
         }
       }
       if (was) {
@@ -1295,7 +1296,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
         if (size.width > 0 && pointers.size === 0) {
           const spot = spotAt(at);
           const found = toyAt(at, spot);
-          const grab = found && found.kind !== "falls" ? "grab" : found ? "pointer" : null;
+          const grab = found && found.kind !== "falls" && found.kind !== "lid" ? "grab" : found ? "pointer" : null;
           canvas.style.cursor = options.tool?.hover(spot) ?? grab ?? (canOpen(spot) || canRock(spot) ? "pointer" : "");
         }
       });

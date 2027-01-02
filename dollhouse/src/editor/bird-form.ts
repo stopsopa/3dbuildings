@@ -90,8 +90,7 @@ function detailOf(action: BirdAction): string {
 }
 
 /** kind of the bird, ids and kinds of all actions: when they change the form is made again */
-export const shapeOfBird = (design: Design, { birdId }: ChosenBird): string =>
-  {
+export const shapeOfBird = (design: Design, { birdId }: ChosenBird): string => {
   const bird = findBird(design, birdId);
   return bird ? [typeOfCoat(bird.coat), ...bird.actions.map(({ id, type }) => `${id}:${type}`)].join() : "";
 };

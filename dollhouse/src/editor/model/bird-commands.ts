@@ -30,7 +30,8 @@ export const pathOf = (action: BirdAction | undefined): readonly BirdStop[] =>
 
 /** "Pigeon 2", or the name somebody gave it */
 export const birdName = (design: Design, { id, name, coat }: Bird): string =>
-  name || `${typeOfCoat(coat) === "crow" ? "Crow" : "Pigeon"} ${birdsOf(design).findIndex((bird) => bird.id === id) + 1}`;
+  name ||
+  `${typeOfCoat(coat) === "crow" ? "Crow" : "Pigeon"} ${birdsOf(design).findIndex((bird) => bird.id === id) + 1}`;
 
 const changeBird = (design: Design, birdId: string, change: (bird: Bird) => Bird): Design => ({
   ...design,
