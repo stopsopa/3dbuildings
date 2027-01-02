@@ -95,10 +95,6 @@ export function dollhouseMiddleware(options: MiddlewareOptions): Router {
   }
   const service = createProjectService(options.storage);
 
-  const notYet: Handler = async () => {
-    throw new StorageError(501, "not-implemented", "this endpoint arrives in a later stage");
-  };
-
   const handlers: Record<EndpointName, Handler> = {
     listProjects: async ({ res }) => {
       res.json(await service.listProjects());
@@ -132,6 +128,7 @@ export function dollhouseMiddleware(options: MiddlewareOptions): Router {
       res.set("ETag", `"${revision}"`).json({ revision });
     },
     readEvents: async ({ res, key }) => sendDocument(res, await service.readEvents(key), "text/plain"),
+    readEventsGuide: async ({ res, key }) => sendDocument(res, await service.readEventsGuide(key), "text/plain"),
     listAssets: async ({ res, key }) => {
       res.json(await options.storage.listAssets(key));
     },
@@ -179,7 +176,6 @@ export function dollhouseMiddleware(options: MiddlewareOptions): Router {
       const report = await service.importProject(upload, { key, name, dryRun: dryRun === "1" });
       res.status(dryRun === "1" ? 200 : 201).json(report);
     },
-    publishProject: notYet,
   };
 
   const router = express.Router();

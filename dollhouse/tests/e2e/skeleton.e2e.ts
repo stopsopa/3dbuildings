@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import type { Locator } from "@playwright/test";
 import { expect } from "@playwright/test";
 
+import { prepareExample, serveExample } from "../../scripts/example.ts";
 import { expectHouse, expectPicture, test } from "./helpers.ts";
 import { buildScene } from "../../src/core/build.ts";
 import type { Vec3 } from "../../src/core/parts.ts";
@@ -1429,6 +1430,44 @@ for (const [name, theme] of [
     expect([...opened].filter((id) => windows.has(id)).length).toBeGreaterThan(1);
   });
 }
+
+test("plain example: every icon opens the modal of its event, nothing else is loaded", async ({ page }, info) => {
+  test.slow();
+  await prepareExample();
+  const { url, server } = await serveExample(0);
+  const missing: string[] = [];
+  page.on("response", (response) => void (response.status() >= 400 && missing.push(response.url())));
+  try {
+    await page.goto(url);
+    await expectHouse(page);
+    await page.waitForLoadState("networkidle");
+    const { icons } = (await (await page.request.get(`${url}example/design.json`)).json()) as {
+      icons: { id: string; event: string; label: string }[];
+    };
+    for (const { id, event, label } of icons) {
+      await page
+        .locator("dollhouse-viewer")
+        .evaluate((el: HTMLElement & { focusIcon(id: string): boolean }, icon) => el.focusIcon(icon), id);
+      await page.getByTestId(`icon-${id}`).click();
+      const modal = page.locator(`popover-modal[id="${event}"]`);
+      await expect(modal).toHaveAttribute("open", "");
+      await expect(modal.locator("dl")).toContainText(event);
+      await expect(modal.locator("dl")).toContainText(label);
+      if (event === "kitchen.open") {
+        await page.waitForTimeout(1500);
+        await page.screenshot({ path: info.outputPath("modal.png") });
+      }
+      // a hand is never so fast: it listens a moment after it is seen
+      await expect(async () => {
+        await page.keyboard.press("Escape");
+        await expect(modal).not.toHaveAttribute("open", "", { timeout: 500 });
+      }).toPass({ timeout: 10_000 });
+    }
+    expect(missing).toEqual([]);
+  } finally {
+    server.close();
+  }
+});
 
 /** not compared with anything: pictures of whole pages in the report, for looking */
 for (const [name, url] of [

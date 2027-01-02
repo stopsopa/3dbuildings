@@ -33,6 +33,8 @@ Vanilla TypeScript, three.js, valibot, express. No framework, no state in the br
 | [dollhouse/SUGGESTIONS.md](dollhouse/SUGGESTIONS.md)                       | open review items. A decided one moves to SOLVED.md and into PLAN.md     |
 | [dollhouse/src/themes/THEME_GUIDE.md](dollhouse/src/themes/THEME_GUIDE.md) | before making a style. List: [themes/README.md](dollhouse/src/themes/README.md) |
 | [dollhouse/src/plugins/README.md](dollhouse/src/plugins/README.md)         | directories of elements (doors, trees, furniture)                        |
+| [example/README.md](example/README.md)                                     | how a page uses a house: raw html, a modal for each event               |
+| `dollhouse/projects/<key>/events.md`                                        | events of one house explained, made with every save. For who builds a page |
 | [dollhouse/defaults/README.md](dollhouse/defaults/README.md)               | before touching example or tour houses                                   |
 | [dollhouse/vendor/README.md](dollhouse/vendor/README.md)                   | before touching vendored files: source and version of each               |
 | [KEY_TOOLTIP_ON_TOP.md](KEY_TOOLTIP_ON_TOP.md)                             | tooltips with shortcuts cover each other                                 |
@@ -49,15 +51,14 @@ Work goes stage by stage (PLAN.md, "Build order"). After each stage the user rev
 
 - 0-8 done: base, rooms, openings, levels, roofs, garden, interior, icons and events, tuner
 - 9 done: styles (`generic`, `blocks`)
-- 10 now: the user walks the tour and sends the answer made on `/tour/21`; corrections, then formats and contracts are
-  frozen
-- 11 counting gate, STOP: the user decides what is multiplied. Before it: one generic variant of each thing, no second
+- 10 done: the user approved the tour on 2027-01-02. **Formats and contracts are frozen**: only optional additions, anything
+  else needs a new format version with a migration and a fixture (PLAN.md, "Approval and freeze")
+- 11 now: counting gate, STOP: the user decides what is multiplied. Before it: one generic variant of each thing, no second
   door, no product theme
 - 12+ variants chosen there
 - last: hardening, real phones, README for hosts
 
-All 21 tour pages exist. "Optimise for publish" (packs, endpoint `publishProject`) is planned and not built: page 20 shows
-what a visitor loads now, the user decides whether packs are worth it.
+All 21 tour pages exist. Packing a house into a few files ("Optimise for publish") is not in this version.
 
 ## 4. Commands
 
@@ -67,6 +68,7 @@ The same commands are in the `xx` menu (`xx.ts`).
 | command                                       | when                                                                          |
 | --------------------------------------------- | ----------------------------------------------------------------------------- |
 | `pnpm run dev`                                | the user has it running: example app, builds again on every save               |
+| `pnpm run example`                            | plain page with one house and its events, `example/index.html`                |
 | `pnpm run type`                               | after every edit, seconds                                                     |
 | `pnpm test <part of path>`                    | while working: `pnpm test icons`, `pnpm test src/plugins/door`                 |
 | `pnpm run verify`                             | **before anything counts as done**: types, format, tests, build. About 1 min  |

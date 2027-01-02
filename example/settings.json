@@ -1,0 +1,14 @@
+{
+  "api": {
+    "endpoints": {
+      "readManifest": "example/dollhouse.json",
+      "readDesign": "example/design.json",
+      "readConfig": "example/config.json",
+      "readAsset": "example/assets/{path}"
+    }
+  },
+  "assets": {
+    "builtinBaseUrl": "dollhouse/assets/",
+    "themesBaseUrl": "dollhouse/themes/"
+  }
+}

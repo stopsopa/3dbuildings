@@ -185,8 +185,21 @@ export function iconForm(ui: Ui, iconId: string, actions: Actions, pictures: Ico
   };
 }
 
+/** in a new tab, the house stays open */
+function openGuide(ui: Ui, href: string): HTMLElement {
+  const around = ui.link({ testId: "events-guide", label: "How to use them on a page", secondary: true, href });
+  around.querySelector("a")?.setAttribute("target", "_blank");
+  return around;
+}
+
 /** every name a page can listen to, with how many icons send it */
-export function eventList(ui: Ui, actions: Actions, choose: (iconId: string) => void): Part {
+export function eventList(
+  ui: Ui,
+  actions: Actions,
+  choose: (iconId: string) => void,
+  /** address of the events explained, null = the server has no such thing */
+  guide: string | null,
+): Part {
   const list = h("ul", { class: "dh-events", "data-testid": "events" });
   const field = ui.field({ testId: "event-new", label: "New event", maxLength: 100 });
   const add = () => {
@@ -266,6 +279,7 @@ export function eventList(ui: Ui, actions: Actions, choose: (iconId: string) => 
       list,
       field.element,
       ui.button({ testId: "event-add", label: "Add event", secondary: true, tip: "left", onClick: add }),
+      ...(guide ? [openGuide(ui, guide)] : []),
     ],
     show(design) {
       const next = JSON.stringify([design.events, design.icons.map(({ id, label, event }) => [id, label, event])]);

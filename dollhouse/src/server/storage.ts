@@ -5,7 +5,8 @@
  */
 import type { Manifest } from "../core/manifest.ts";
 
-export type DocumentName = "manifest" | "design" | "config" | "events";
+/** events: names for the compiler, guide: the same events explained. Both are made from the design */
+export type DocumentName = "manifest" | "design" | "config" | "events" | "guide";
 export type StoredDocument = { body: string; revision: string };
 export type AssetInfo = { path: string; size: number; contentType: string };
 export type StoredAsset = { data: Uint8Array; contentType: string };

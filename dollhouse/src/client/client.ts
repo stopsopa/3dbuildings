@@ -167,6 +167,8 @@ export function createClient(settings: DollhouseSettings, signal?: AbortSignal) 
     async deleteAsset(key: string, path: string): Promise<void> {
       await request("deleteAsset", { key, path });
     },
+    /** its events explained, for who connects the house with a page */
+    eventsGuideUrl: (key: string) => url("readEventsGuide", { key }),
     /** icons for all projects */
     listLibrary: () => json<AssetInfo[]>("listLibrary", {}),
     libraryUrl: (path: string) => url("readLibrary", { path }),

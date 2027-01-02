@@ -96,6 +96,8 @@ export function createInspector(
     addressOf: (key: string) => string | null;
     chimneyAbove: (furnitureId: string) => void;
     chooseIcon: (iconId: string) => void;
+    /** address of events.md, null = the server does not have it */
+    eventsGuide: string | null;
     /** keys of icons which are in the project, used or not */
     uploadedIcons: () => string[];
     /** who has an icon of this name already, null = it is free */
@@ -204,7 +206,7 @@ export function createInspector(
   }
 
   function events(): HTMLElement[] {
-    const { elements, show } = eventList(ui, actions, actions.chooseIcon);
+    const { elements, show } = eventList(ui, actions, actions.chooseIcon, actions.eventsGuide);
     fillers.push(({ design }) => show(design));
     return [h("h2", {}, "Events of icons"), ...elements];
   }

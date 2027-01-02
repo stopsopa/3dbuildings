@@ -21,6 +21,7 @@ export const ENDPOINTS = {
   readConfig: { method: "GET", path: "/projects/{key}/config.json", visitor: true },
   writeConfig: { method: "PUT", path: "/projects/{key}/config.json" },
   readEvents: { method: "GET", path: "/projects/{key}/events.ts" },
+  readEventsGuide: { method: "GET", path: "/projects/{key}/events.md" },
   listAssets: { method: "GET", path: "/projects/{key}/assets" },
   readAsset: { method: "GET", path: "/projects/{key}/assets/{path}", visitor: true },
   writeAsset: { method: "PUT", path: "/projects/{key}/assets/{path}" },
@@ -32,7 +33,6 @@ export const ENDPOINTS = {
   listHistory: { method: "GET", path: "/projects/{key}/history" },
   readHistory: { method: "GET", path: "/projects/{key}/history/{id}" },
   createCheckpoint: { method: "POST", path: "/projects/{key}/history" },
-  publishProject: { method: "POST", path: "/projects/{key}/publish" },
 } as const satisfies Record<string, Endpoint>;
 
 export type EndpointName = keyof typeof ENDPOINTS;

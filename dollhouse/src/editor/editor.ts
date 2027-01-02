@@ -1462,6 +1462,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
           select(withoutGrip(selection));
         }
       },
+      eventsGuide: hasEndpoint(settings, "readEventsGuide") ? client.eventsGuideUrl(key) : null,
       chooseIcon(iconId) {
         const placed = scene.icons.find(({ icon }) => icon.id === iconId);
         const isGarden = !undo.current().levels.some(({ id }) => id === placed?.level);

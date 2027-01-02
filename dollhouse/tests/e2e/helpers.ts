@@ -18,7 +18,8 @@ export const test = base.extend<{ watchPage: void }>({
       });
       page.on("request", (request) => {
         const url = request.url();
-        if (!url.startsWith(`${baseURL}/`) && !/^(?:data|blob|about):/.test(url)) {
+        // the plain example has a server of its own on this machine
+        if (!url.startsWith(`${baseURL}/`) && !/^(?:(?:data|blob|about):|http:\/\/127\.0\.0\.1:)/.test(url)) {
           troubles.push(`request to the outside: ${url}`);
         }
       });

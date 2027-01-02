@@ -5,6 +5,8 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !dollhouse
+!example
+example/dollhouse
 dollhouse/node_modules
 dollhouse/dist
 dollhouse/projects

@@ -19,6 +19,7 @@ COPY dollhouse/package.json dollhouse/
 # version of pnpm is written only in package.json
 RUN npm install --global "$(node -p 'require("./package.json").packageManager')" && pnpm install --frozen-lockfile
 COPY dollhouse dollhouse
+COPY example example
 RUN node dollhouse/scripts/build.ts
 
 # pictures are compared only here

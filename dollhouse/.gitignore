@@ -8,6 +8,7 @@ dist/
 /projects/*/*
 !/projects/*/*.json
 !/projects/*/events.ts
+!/projects/*/events.md
 tests/__renders__/
 tests/__shots__/
 tests/e2e/.artifacts/

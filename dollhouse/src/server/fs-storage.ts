@@ -1,7 +1,7 @@
 /*
  * Reference storage: one project = one directory under DOLLHOUSE_PROJECTS_DIR.
  *
- *   <dir>/<key>/dollhouse.json design.json config.json events.ts assets/...
+ *   <dir>/<key>/dollhouse.json design.json config.json events.ts events.md assets/...
  *   <dir>/.trash/<key>-<time>/     deleted projects, kept 30 days
  *
  * Icons for all projects are in a directory of their own (DOLLHOUSE_ICONS_DIR), houses only name them.
@@ -34,6 +34,7 @@ const FILES: Record<DocumentName, string> = {
   design: "design.json",
   config: "config.json",
   events: "events.ts",
+  guide: "events.md",
 };
 
 const WORKING = ".dollhouse";

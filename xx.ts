@@ -82,6 +82,7 @@ cat <<EEE
   first start     : asdf install && pnpm install
   example app     : xx dev   (port is in .env)
   fresh examples  : xx defaults:restore && xx dev   (example and tour houses as they came, own projects stay)
+  plain example   : xx example   (example/index.html: one house on a raw html page, with a modal for each event)
   new defaults    : xx defaults:save   (example and tour houses as they are now become the defaults)
   before a commit : xx verify
 
@@ -116,6 +117,15 @@ export NODE_OPTIONS=""
 pnpm run defaults:save "\${@}"
 `,
       description: `the other way around: example and tour houses as they are now become the defaults, whole directories. Argument: key of one, like tour-05`,
+    },
+    [`example`]: {
+      command: `
+set -e
+cd "${ctx.configDir}"
+export NODE_OPTIONS=""
+pnpm run example "\${@}"
+`,
+      description: `plain page with one house and its events, example/index.html, served alone. Argument: port, 4439`,
     },
     [`build`]: {
       command: `

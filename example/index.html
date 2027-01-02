@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>House with events</title>
+    <link rel="icon" href="data:," />
+
+    <!-- 1. the viewer, and the modal used below -->
+    <script type="module" src="dollhouse/dollhouse.js" data-load="viewer"></script>
+    <script type="module" src="modal.js"></script>
+
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+      dollhouse-viewer {
+        height: 100%;
+        background: linear-gradient(#dfe9f3, #ffffff);
+      }
+      popover-modal:not(:defined) {
+        display: none;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 4px 16px;
+        margin: 16px 0 0;
+        padding-top: 16px;
+        border-top: 1px solid #dadce0;
+        font-size: 14px;
+      }
+      dt {
+        color: #5f6368;
+      }
+      dd {
+        margin: 0;
+        font-family: ui-monospace, monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- 2. the house: files in example/, where they are is said in settings.json -->
+    <dollhouse-viewer project-key="tour-13" settings="settings.json"></dollhouse-viewer>
+
+    <!-- 3. one modal for each event. All events of this house are explained in example/events.md -->
+    <popover-modal id="contact.open" header="Arrange a visit" light-dismiss>
+      <p>Call us or write, we will show you the house on any day of the week.</p>
+    </popover-modal>
+
+    <popover-modal id="parking.open" header="Parking" light-dismiss>
+      <p>Two cars fit on the paved drive beside the house.</p>
+    </popover-modal>
+
+    <popover-modal id="garden.open" header="Garden" light-dismiss>
+      <p>A fenced lawn with a swing, trees and a pool.</p>
+    </popover-modal>
+
+    <popover-modal id="living.open" header="Living room" light-dismiss>
+      <p>The biggest room of the house, with a fireplace and a sofa opposite the television.</p>
+    </popover-modal>
+
+    <popover-modal id="kitchen.open" header="Kitchen" light-dismiss>
+      <p>Fitted along one wall, with a table for four.</p>
+    </popover-modal>
+
+    <popover-modal id="bedroom.open" header="Bedroom" light-dismiss>
+      <p>On the first floor, with a double bed.</p>
+    </popover-modal>
+
+    <popover-modal id="bathroom.open" header="Bathroom" light-dismiss>
+      <p>On the first floor, with a bath.</p>
+    </popover-modal>
+
+    <script type="module">
+      // 4. an icon was pressed: open the modal which has the name of its event
+      const viewer = document.querySelector("dollhouse-viewer");
+
+      viewer.addEventListener("dollhouse:event", ({ detail }) => {
+        const modal = document.getElementById(detail.event);
+        if (!modal) {
+          console.warn(`nothing is made for the event "${detail.event}"`);
+          return;
+        }
+
+        // what the viewer has told us, for looking. A real page would not show it
+        const facts = document.createElement("dl");
+        for (const [name, value] of Object.entries(detail)) {
+          const [dt, dd] = [document.createElement("dt"), document.createElement("dd")];
+          dt.textContent = name;
+          dd.textContent = value;
+          facts.append(dt, dd);
+        }
+        modal.querySelector("dl")?.remove();
+        modal.append(facts);
+        modal.show();
+      });
+    </script>
+  </body>
+</html>

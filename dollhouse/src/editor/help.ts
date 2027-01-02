@@ -577,6 +577,11 @@ export const EDITOR_HELP: HelpRegistry = {
     what: "A name icons can send. Icons add theirs by themselves.",
     how: "Letters, digits and . : _ - like kitchen.open.",
   },
+  "events-guide": {
+    name: "How to use them on a page",
+    what: "All events of this house explained, with code to start from. Give it to a programmer or to an AI.",
+    how: "Click it. The same text is in events.md in the directory of the house, made again with every save.",
+  },
   "event-add": { name: "Add event", what: "Puts the name into the list.", how: "Write it above first." },
   "shortcuts-close": { name: "Close", what: "Closes the list.", how: "Click it." },
 };

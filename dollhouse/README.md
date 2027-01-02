@@ -29,6 +29,7 @@ What is saved, in `DOLLHOUSE_PROJECTS_DIR` (here `dollhouse/projects`):
 | `<key>/design.json`                    | editor, a second after every change                           |
 | `<key>/config.json`                    | tuner, a second after every change                            |
 | `<key>/events.ts`                      | made from the design, names of events for your page           |
+| `<key>/events.md`                      | the same events explained, with code: for a programmer or an AI |
 | `<key>/dollhouse.json`                 | name, versions and the list of files                          |
 | `<key>/assets/`                        | uploads and the picture of the house                          |
 | `<key>/.dollhouse/history/`            | earlier versions                                              |

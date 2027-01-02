@@ -23,6 +23,7 @@
     "renders": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/renders.ts",
     "build": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/build.ts",
     "dev": "NODE_OPTIONS= node --env-file .env --watch dollhouse/scripts/dev.ts",
+    "example": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/example.ts",
     "start": "NODE_OPTIONS= node --env-file .env dollhouse/dollhouseMiddleware.ts",
     "catalogue": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/catalogue.ts",
     "e2e": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/e2e.ts",

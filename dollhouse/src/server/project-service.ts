@@ -3,8 +3,8 @@
  * Kept out of the middleware so scripts (examples, migrations) use the same rules without HTTP.
  *
  * 1. content is validated before storage is touched
- * 2. design is written first, derived files (events.ts, manifest) after it
- * 3. a derived events.ts which does not match the design is generated again on read, so a crash heals itself
+ * 2. design is written first, derived files (events.ts, events.md, manifest) after it
+ * 3. a derived file which does not match the design is generated again on read, so a crash heals itself
  * 4. one lock per project: two saves never interleave
  */
 import type { Manifest } from "../core/manifest.ts";
@@ -16,6 +16,7 @@ import {
   PROJECT_KEY_PATTERN,
   PROJECT_NAME_MAX,
 } from "../core/manifest.ts";
+import { eventsGuideRevision, generateEventsGuide } from "./events-guide.ts";
 import { eventsModuleRevision, generateEventsModule } from "../core/events-module.ts";
 import type { Design, Finding } from "../core/schema/index.ts";
 import {
@@ -190,6 +191,28 @@ export function createProjectService(storage: DollhouseStorage, now: () => Date 
     };
   }
 
+  /** files which say again what is in the design */
+  async function writeDerived(key: string, design: Design, revision: string): Promise<void> {
+    await storage.writeDocument(key, "events", generateEventsModule(design, revision));
+    await storage.writeDocument(key, "guide", generateEventsGuide(design, revision));
+  }
+
+  /** one which does not belong to the design, or is missing, is made again */
+  const readDerived = (key: string, doc: "events" | "guide"): Promise<StoredDocument> =>
+    locked(key, async () => {
+      const design = await storage.readDocument(checkKey(key), "design");
+      if (!design) {
+        throw new NoProjectError(key);
+      }
+      const revisionOf = doc === "events" ? eventsModuleRevision : eventsGuideRevision;
+      const stored = await storage.readDocument(key, doc);
+      if (stored && revisionOf(stored.body) === design.revision) {
+        return stored;
+      }
+      await writeDerived(key, designIn(design.body), design.revision);
+      return (await storage.readDocument(key, doc)) as StoredDocument;
+    });
+
   async function storeDesign(key: string, body: string, expected?: string): Promise<string> {
     const validated = validateDesign(parseJson(body));
     if (!validated.ok) {
@@ -197,7 +220,7 @@ export function createProjectService(storage: DollhouseStorage, now: () => Date 
     }
     const text = stringifyDocument(canonicalizeDesign(validated.value));
     const { revision } = await storage.writeDocument(key, "design", text, expected);
-    await storage.writeDocument(key, "events", generateEventsModule(validated.value, revision));
+    await writeDerived(key, validated.value, revision);
     return revision;
   }
 
@@ -324,20 +347,10 @@ export function createProjectService(storage: DollhouseStorage, now: () => Date 
       return storage.readDocument(key, doc);
     },
 
-    readEvents: (key: string): Promise<StoredDocument> =>
-      locked(key, async () => {
-        const design = await storage.readDocument(checkKey(key), "design");
-        if (!design) {
-          throw new NoProjectError(key);
-        }
-        const stored = await storage.readDocument(key, "events");
-        if (stored && eventsModuleRevision(stored.body) === design.revision) {
-          return stored;
-        }
-        const body = generateEventsModule(designIn(design.body), design.revision);
-        const { revision } = await storage.writeDocument(key, "events", body);
-        return { body, revision };
-      }),
+    readEvents: (key: string): Promise<StoredDocument> => readDerived(key, "events"),
+
+    /** the events explained, for who connects the house with a page */
+    readEventsGuide: (key: string): Promise<StoredDocument> => readDerived(key, "guide"),
 
     saveDesign: (key: string, body: string, expected?: string) =>
       locked(key, async () => {
