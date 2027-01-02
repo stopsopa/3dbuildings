@@ -26,11 +26,16 @@ export function dress(runtime: Runtime, { id, elements }: Skin): Runtime {
   }
   if (runtime.kind === "prop") {
     const { build: _usual, model: _file, ...rest } = runtime;
+    const sheds = "sheds" in variant && variant.sheds ? { sheds: variant.sheds } : {};
     if ("model" in variant) {
-      return { ...rest, model: `${THEME_MODEL}${id}/${variant.model}`, stretched: true };
+      return { ...rest, ...sheds, model: `${THEME_MODEL}${id}/${variant.model}`, stretched: true };
     }
     const { build } = variant as { build: (...all: unknown[]) => ReturnType<NonNullable<PropRuntime["build"]>> };
-    return { ...rest, build: (params: Params, random: () => number) => build(params, random, runtime.size(params)) };
+    return {
+      ...rest,
+      ...sheds,
+      build: (params: Params, random: () => number) => build(params, random, runtime.size(params)),
+    };
   }
   return { ...runtime, ...variant } as Runtime;
 }

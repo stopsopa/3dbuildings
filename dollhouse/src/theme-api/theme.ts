@@ -50,9 +50,14 @@ export type OpeningVariant = {
 };
 export type PropVariant = {
   build: (params: Params, random: () => number, size: { width: number; depth: number; height: number }) => Shape[];
+  sheds?: "needles";
 };
 /** file in models/. It fills a box of 1 x 1 x 1 standing on the ground, and is stretched to the size of the element */
-export type ModelVariant = { model: string };
+export type ModelVariant = {
+  model: string;
+  /** a pine instead of a broad-leaved tree: needles come off when it is shaken, not leaves */
+  sheds?: "needles";
+};
 export type FenceVariant = { post: (params: Params) => Shape[]; panel: (params: Params) => Shape[] };
 export type Variant = OpeningVariant | PropVariant | ModelVariant | FenceVariant;
 

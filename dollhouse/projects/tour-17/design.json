@@ -1396,9 +1396,9 @@
       {
         "id": "prop-1",
         "type": "prop.car",
-        "x": 8.2,
-        "z": 9.6,
-        "rotationDeg": 0,
+        "x": 9.3,
+        "z": 10.1,
+        "rotationDeg": 210,
         "pluginVersion": 1,
         "params": {
           "color": "#2f5f8a"
@@ -1493,7 +1493,7 @@
           0
         ]
       },
-      "picture": "library.stopsopa-history.svg",
+      "picture": "phone",
       "color": "#188038",
       "label": "Arrange a visit",
       "event": "contact.open",
@@ -1504,7 +1504,8 @@
           0.7686
         ],
         "angleDeg": 70,
-        "reach": 4
+        "reach": 4,
+        "opacity": 0.35
       }
     },
     {

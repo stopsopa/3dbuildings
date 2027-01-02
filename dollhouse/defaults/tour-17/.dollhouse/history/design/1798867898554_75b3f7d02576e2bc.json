@@ -1396,9 +1396,9 @@
       {
         "id": "prop-1",
         "type": "prop.car",
-        "x": 8.2,
-        "z": 9.6,
-        "rotationDeg": 0,
+        "x": 8.8,
+        "z": 9.9,
+        "rotationDeg": 210,
         "pluginVersion": 1,
         "params": {
           "color": "#2f5f8a"
@@ -1484,20 +1484,28 @@
       "id": "icon-1",
       "anchor": {
         "entityId": "room-3",
-        "edgeId": "v-10",
-        "x": 2.4,
-        "y": 2.4,
-        "z": 0.18,
+        "x": 1.1895,
+        "y": 2.7,
+        "z": -1.6773,
         "normal": [
           0,
-          0,
-          1
+          1,
+          0
         ]
       },
       "picture": "phone",
       "color": "#188038",
       "label": "Arrange a visit",
-      "event": "contact.open"
+      "event": "contact.open",
+      "camera": {
+        "towards": [
+          -0.5982,
+          -0.2264,
+          0.7686
+        ],
+        "angleDeg": 70,
+        "reach": 4
+      }
     },
     {
       "id": "icon-2",

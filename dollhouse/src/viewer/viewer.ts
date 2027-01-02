@@ -864,7 +864,8 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
         const bend = play.states().get(label)?.bend;
         if (tree && bend && !calm) {
           const crown = crownOf(tree).map((place) => bentPoint(bend, place));
-          leaves.drop(crown, strength, yard.groundAt, now);
+          const needles = tree.play?.kind === "bends" && tree.play.needles === true;
+          leaves.drop(crown, strength, yard.groundAt, now, needles);
         }
       }
       if (was) {

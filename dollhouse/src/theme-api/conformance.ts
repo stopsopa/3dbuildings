@@ -93,6 +93,21 @@ export function runThemeConformance(url: string, theme: Theme): void {
       }
     });
 
+    it("what opens in the usual shape opens in the own one too", () => {
+      const space = {
+        ...{ width: 1.2, height: 1.2, thickness: 0.3, frame: { width: 0.06, depth: 0.07 } },
+        joined: { left: false, right: false },
+      };
+      for (const runtime of THEMED_ELEMENTS) {
+        const own = dress(runtime, theme);
+        if ("leaves" in runtime && runtime.leaves && "leaves" in own) {
+          const count = (leaves: typeof runtime.leaves) => leaves(runtime.defaults, space).length;
+          const opens = count(runtime.leaves) === 0 || (own.leaves !== undefined && count(own.leaves) > 0);
+          assert.ok(opens, `${runtime.id} cannot be opened`);
+        }
+      }
+    });
+
     it("models: all there, none left over, each fills its box and has known surfaces", () => {
       const names = Object.values(theme.elements).flatMap((variant) =>
         variant !== "usual" && "model" in variant ? [variant.model] : [],

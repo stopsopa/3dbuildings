@@ -4,7 +4,7 @@
   "name": "Tour: Styles",
   "createdWith": "0.0.1",
   "savedWith": "0.0.1",
-  "updatedAt": "2027-01-02T04:58:48.491Z",
+  "updatedAt": "2027-01-02T05:33:11.604Z",
   "files": {
     "design": "design.json",
     "config": "config.json",
@@ -13,8 +13,8 @@
   "assets": {
     "preview": {
       "type": "image/png",
-      "size": 23493,
-      "hash": "040b9f2f31dd0031",
+      "size": 77585,
+      "hash": "41a5991b833c28d2",
       "file": "preview.png"
     }
   }

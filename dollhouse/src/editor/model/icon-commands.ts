@@ -193,7 +193,9 @@ export function aimOnPlan(design: Design, scene: Scene, iconId: string, at: Poin
   const flat = Math.cos((aim.tiltDeg * Math.PI) / 180);
   return flat < FLAT_ENOUGH
     ? turned
-    : updateCamera(turned, iconId, { reach: Math.min(REACH.max, Math.max(REACH.min, far / flat)) });
+    : updateCamera(turned, iconId, {
+        reach: Math.min(REACH.max, Math.max(REACH.min, Math.round((far / flat) * 10) / 10)),
+      });
 }
 
 /** dragged in the house: it looks at what is under the pointer, over nothing at the nearest place of the line of sight */

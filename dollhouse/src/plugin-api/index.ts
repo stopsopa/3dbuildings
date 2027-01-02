@@ -118,6 +118,8 @@ export type PropRuntime<P extends Params = Params> = Base<P> & {
   paint?: (params: P) => Partial<Record<SlotName, string>>;
   /** what a visitor can do with it: kick it (a ball, as wide as high), push it over, bend it (a tree) */
   plays?: "rolls" | "falls" | "bends";
+  /** what comes off a shaken tree. Missing = leaves */
+  sheds?: "needles";
   /** has a param "lean" (no, left, right): put beside a wall it leans against it with that side */
   leans?: true;
 };

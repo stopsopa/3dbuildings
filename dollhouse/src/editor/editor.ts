@@ -1293,7 +1293,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       ),
       fence: button("tool-fence", "Fence", () => use("fence"), "fence"),
       prop: button("tool-prop", "Thing", () => use("prop"), "thing"),
-      icon: button("tool-icon", "Icon", () => use("icon")),
+      icon: button("tool-icon", "Icon", () => use("icon"), "icon"),
     };
     const toolButtons = Object.fromEntries(
       Object.entries(toolWrapped).map(([name, element]) => [name, element.button]),

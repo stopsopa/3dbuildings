@@ -1396,9 +1396,9 @@
       {
         "id": "prop-1",
         "type": "prop.car",
-        "x": 8.2,
-        "z": 9.6,
-        "rotationDeg": 0,
+        "x": 9.2,
+        "z": 9.8,
+        "rotationDeg": 210,
         "pluginVersion": 1,
         "params": {
           "color": "#2f5f8a"

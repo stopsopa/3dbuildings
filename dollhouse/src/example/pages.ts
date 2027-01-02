@@ -315,7 +315,10 @@ export const TOUR: Record<string, TourPage> = {
       ],
       ["behind", "Turn the lower house: an icon which gets behind it disappears, and comes back."],
       ["inside", "Take the roof off with the small arrows: icons of the rooms are there."],
-      ["icon", "In the editor press Icon (I) and click anywhere in the picture of the house or on the plan."],
+      [
+        "icon",
+        "In the editor press the Icon button (I) and click anywhere in the picture of the house or on the plan.",
+      ],
       [
         "look",
         "Choose its picture, or press Add an icon: paste an SVG or choose a file, and name it. It joins the set of all projects. Then its colour.",

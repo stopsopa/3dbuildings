@@ -650,6 +650,10 @@ test("tour-11: icon clicked, hidden behind the house, put down, event renamed, h
   expect(heading).toBeGreaterThan(20);
   expect(heading).toBeLessThan(200);
   expect(Number(await page.getByTestId("icon-camera-reach").inputValue())).toBeGreaterThan(1.6);
+  for (const field of ["reach", "heading", "tilt"]) {
+    const isFine = (input: HTMLInputElement | SVGElement | HTMLElement) => (input as HTMLInputElement).validity.valid;
+    expect(await page.getByTestId(`icon-camera-${field}`).evaluate(isFine), field).toBe(true);
+  }
   await done("camera");
   await expect(visitor.locator(".dh-icon-shape")).toHaveCount(1);
   // the page of the visitor has loaded the house again, and stays as it was
@@ -1264,36 +1268,54 @@ test("a floor flies out of the picture and slams back, bricks fall", async ({ pa
   expect(open.equals(whole)).toBe(false);
 });
 
-test("doors and windows open with a click", async ({ page }, info) => {
-  await page.goto("/viewer?project=example-family-house");
-  const canvas = await expectHouse(page);
-  const box = await boxOf(canvas);
-  const log = page.getByTestId("event-log").locator("li", { hasText: "dollhouse:opening" });
-  let opened = 0;
-  // whatever the hand says it can press on
-  for (let y = 0.3; y < 0.85 && opened < 8; y += 0.035) {
-    for (let x = 0.3; x < 0.7 && opened < 8; x += 0.02) {
-      await page.mouse.move(box.x + x * box.width, box.y + y * box.height);
-      await page.waitForTimeout(40);
-      if ((await canvas.evaluate((element) => element.style.cursor)) === "pointer") {
-        const before = await log.count();
-        await page.mouse.down();
-        await page.mouse.up();
-        await expect(log).toHaveCount(before + 1);
-        if (/"open":false/.test((await log.first().textContent()) ?? "")) {
-          // the same one again: open it
+for (const [name, theme] of [
+  ["", { id: "generic" }],
+  [" in toy blocks", { id: "blocks" }],
+  [" in a white model", { id: "blocks", drawing: "clay" }],
+  [" in a line drawing", { id: "generic", drawing: "lines" }],
+] as const) {
+  test(`doors and windows open with a click${name}`, async ({ page }, info) => {
+    test.slow();
+    await page.goto("/viewer?project=example-family-house");
+    const canvas = await expectHouse(page);
+    await page
+      .locator("dollhouse-viewer")
+      .evaluate(
+        (el: HTMLElement & { setConfig(config: object): void }, style) => el.setConfig({ theme: style }),
+        theme,
+      );
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(1000);
+    const box = await boxOf(canvas);
+    const log = page.getByTestId("event-log").locator("li", { hasText: "dollhouse:opening" });
+    const opened = new Set<string>();
+    // whatever the hand says it can press on
+    for (let y = 0.3; y < 0.85 && opened.size < 6; y += 0.035) {
+      for (let x = 0.3; x < 0.7 && opened.size < 6; x += 0.02) {
+        await page.mouse.move(box.x + x * box.width, box.y + y * box.height);
+        await page.waitForTimeout(40);
+        if ((await canvas.evaluate((element) => element.style.cursor)) === "pointer") {
+          const before = await log.count();
           await page.mouse.down();
           await page.mouse.up();
+          await expect(log).toHaveCount(before + 1);
+          const said = (await log.first().textContent()) ?? "";
+          if (/"open":false/.test(said)) {
+            // the same one again: open it
+            await page.mouse.down();
+            await page.mouse.up();
+          }
+          opened.add(/"id":"([^"]+)"/.exec(said)?.[1] ?? said);
+          x += 0.05;
         }
-        opened += 1;
-        x += 0.05;
       }
     }
-  }
-  expect(opened).toBeGreaterThan(3);
-  await page.waitForTimeout(1200);
-  await canvas.screenshot({ path: info.outputPath("open.png") });
-});
+    await page.waitForTimeout(1200);
+    await canvas.screenshot({ path: info.outputPath("open.png") });
+    // more than the doors of the house and of the car
+    expect(opened.size).toBeGreaterThan(4);
+  });
+}
 
 /** not compared with anything: pictures of whole pages in the report, for looking */
 for (const [name, url] of [

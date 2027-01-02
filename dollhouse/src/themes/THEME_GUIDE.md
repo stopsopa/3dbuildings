@@ -22,7 +22,8 @@ xx test:theme nordic
 
 1. `slots`: a look for every surface outside. A missing one is a type error.
 2. `elements`: for every element outside either `"usual"` or an own shape. Own shapes get the same params and the same
-   space as the usual ones, so a house fits after every change of style.
+   space as the usual ones, so a house fits after every change of style. What a visitor can open stays openable: doors and windows need `leaves`. A tree which is a
+   pine says `sheds: "needles"`, so no leaves fall from it.
 3. `render`: `pbr` (like the real world), `flat` (facets), `clay` (white model) or `lines` (line drawing), lines along
    edges, what happens with colours chosen by the user, and a background.
 4. `config`: light, glass and base which suit it. Whatever a house sets by itself wins.

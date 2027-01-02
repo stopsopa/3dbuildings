@@ -73,8 +73,8 @@ type Filler = (inspected: Inspected) => void;
 
 /** more choices than this go into a dropdown */
 const MOST_RADIOS = 5;
-/** tenths of a degree are enough to read */
-const rounded = (value: number | undefined) => (value === undefined ? undefined : Math.round(value * 10) / 10);
+/** whole degrees: the browser marks a number between two steps of its field as wrong */
+const rounded = (value: number | undefined) => (value === undefined ? undefined : Math.round(value));
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const WALL_KIND_LABELS: Record<WallKind, string> = { full: "Full wall", low: "Low wall", none: "No wall (open)" };

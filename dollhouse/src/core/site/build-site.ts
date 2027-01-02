@@ -190,11 +190,14 @@ function buildProp(placed: PlacedProp): Part[] {
 /** what a visitor of the viewer can do with it */
 function playOf({ prop, size, height }: PlacedProp, params: Params): Pick<Part, "play"> {
   const at: Vec3 = [prop.x, height, prop.z];
-  switch (propRuntime(prop.type)?.plays) {
+  const runtime = propRuntime(prop.type);
+  switch (runtime?.plays) {
     case "rolls":
       return { play: { kind: "rolls", at: [at[0], height + size.height / 2, at[2]], radius: size.height / 2 } };
     case "bends":
-      return { play: { kind: "bends", at, height: size.height } };
+      return {
+        play: { kind: "bends", at, height: size.height, ...(runtime.sheds === "needles" ? { needles: true } : {}) },
+      };
     case "falls": {
       const { lean } = params;
       const axis = placing({ at, turnDeg: prop.rotationDeg, scale: [1, 1, 1] }).direction([0, 0, -1]);

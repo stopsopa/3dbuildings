@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 0,
+  "view": {
+    "azimuthDeg": 140,
+    "elevationDeg": 28,
+    "distance": 1
+  },
+  "theme": {
+    "id": "blocks",
+    "drawing": "pbr"
+  },
+  "tunedFor": {
+    "size": [
+      11.1,
+      8.9,
+      10.1
+    ],
+    "levels": 2,
+    "at": "2027-01-02T05:33:04.366Z"
+  }
+}

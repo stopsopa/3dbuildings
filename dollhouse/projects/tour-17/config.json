@@ -6,8 +6,8 @@
     "distance": 1
   },
   "theme": {
-    "id": "generic",
-    "drawing": "theme"
+    "id": "blocks",
+    "drawing": "lines"
   },
   "tunedFor": {
     "size": [
@@ -16,6 +16,6 @@
       10.1
     ],
     "levels": 2,
-    "at": "2027-01-02T05:17:39.199Z"
+    "at": "2027-01-02T05:33:55.506Z"
   }
 }

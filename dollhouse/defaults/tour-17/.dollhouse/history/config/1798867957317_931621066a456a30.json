@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 0,
+  "view": {
+    "azimuthDeg": 140,
+    "elevationDeg": 28,
+    "distance": 1
+  },
+  "theme": {
+    "id": "blocks",
+    "drawing": "clay"
+  },
+  "tunedFor": {
+    "size": [
+      11.1,
+      8.9,
+      10.1
+    ],
+    "levels": 2,
+    "at": "2027-01-02T05:32:36.304Z"
+  }
+}

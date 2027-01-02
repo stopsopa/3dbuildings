@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { createLeaves } from "./leaves.ts";
 import type { Found, Yard } from "./play.ts";
 import { bentPoint, createPlay, turned } from "./play.ts";
+import blocks from "../themes/blocks/theme.ts";
 import { yardOf } from "./yard.ts";
 import { readDefault } from "../../tests/helpers/fixtures.ts";
 import { buildScene } from "../core/build.ts";
@@ -237,6 +238,20 @@ describe("tree", () => {
     const lying = leaves.at(5200);
     assert.ok(lying.length > 0 && lying.every(({ at, tumble }) => at[1] < 0.06 && Math.abs(Math.sin(tumble)) < 1e-9));
     assert.deepStrictEqual([leaves.moving(15_000), leaves.at(15_000)], [false, []]);
+  });
+
+  it("a pine loses needles: more of them, sooner on the ground. Only where the style makes it a pine", () => {
+    const [broad, pine] = [createLeaves(), createLeaves()];
+    broad.drop([[0, 4, 0]], 1, () => 0, 0);
+    pine.drop([[0, 4, 0]], 1, () => 0, 0, true);
+    assert.ok(broad.at(800).every(({ needle }) => !needle) && pine.at(800).every(({ needle }) => needle));
+    assert.ok(pine.at(800).length > broad.at(800).length);
+    const lowest = (all: typeof pine) => Math.min(...all.at(1500).map(({ at }) => at[1]));
+    assert.ok(lowest(pine) < lowest(broad));
+    const treesOf = (skin?: typeof blocks) =>
+      buildScene(family, skin).parts.flatMap(({ play }) => (play?.kind === "bends" ? [play.needles === true] : []));
+    assert.ok(treesOf().length > 0 && treesOf().every((needles) => !needles));
+    assert.ok(treesOf(blocks).every((needles) => needles));
   });
 });
 

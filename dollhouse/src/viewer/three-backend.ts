@@ -161,6 +161,14 @@ function mergeSurface(
   return geometry;
 }
 
+/** long and thin, also bigger than a real one. Two crossed blades, so it is seen from every side */
+function needleGeometry(): BufferGeometry {
+  const [long, wide] = [0.13, 0.009];
+  const corners = [-long, 0, 0, 0, 0, wide, long, 0, 0, 0, 0, -wide, -long, 0, 0, 0, wide, 0, long, 0, 0, 0, -wide, 0];
+  const up = Array.from({ length: 8 }, () => [0, 1, 0]).flat();
+  return geometryOf(corners, up, undefined, [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+}
+
 /** pointed at both ends, lying flat. Bigger than a real one, which would not be seen */
 function leafGeometry(): BufferGeometry {
   const corners = [
@@ -210,6 +218,9 @@ function paintSky([sunX, sunY, sunZ]: Lighting["sun"], colors: Lighting["sky"], 
   texture.needsUpdate = true;
   return texture;
 }
+
+/** what flies around: of a roof which fell, of a shaken tree */
+type Debris = "bricks" | "leaves" | "needles";
 
 /** degrees: flatter than this two faces belong together */
 const EDGE_DEG = 25;
@@ -265,7 +276,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
   /** leaves of doors and windows: closed ones are merged, each open one is a mesh which turns */
   let leaves: { mesh: Drawn; part: Part | null }[] = [];
   /** made when the first floor falls, when the first tree is shaken */
-  const debris: { bricks: InstancedMesh | null; leaves: InstancedMesh | null } = { bricks: null, leaves: null };
+  const debris: Record<Debris, InstancedMesh | null> = { bricks: null, leaves: null, needles: null };
   /** parts a visitor has touched: taken out of the big meshes, each drawn on its own. rest: corners before bending */
   let toys: ReadonlyMap<string, DrawnToy> = new Map();
   let loose = new Map<string, { part: Part; meshes: { mesh: Drawn; rest: Float32Array }[] }>();
@@ -574,18 +585,20 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     });
   }
 
-  function makeDebris(kind: "bricks" | "leaves"): InstancedMesh {
+  function makeDebris(kind: Debris): InstancedMesh {
     const bricks = kind === "bricks";
     const most = bricks ? MOST_BRICKS : MOST_LEAVES;
     const mesh = new InstancedMesh(
-      bricks ? new BoxGeometry(...BRICK) : leafGeometry(),
+      bricks ? new BoxGeometry(...BRICK) : kind === "needles" ? needleGeometry() : leafGeometry(),
       new MeshStandardMaterial({ color: "#ffffff", roughness: 0.95, side: bricks ? FrontSide : DoubleSide }),
       most,
     );
     const colors = (bricks ? ["chimney"] : ["foliage.primary", "foliage.secondary"]) as SlotName[];
     // not all bricks were fired the same, nor are all leaves equally green
     for (let index = 0; index < most; index += 1) {
-      const shade = new Color(SLOTS[colors[index % colors.length] as SlotName]);
+      const slot = colors[index % colors.length] as SlotName;
+      // as the tree or the chimney is in this style. The colour of a texture says nothing without its picture
+      const shade = new Color(look[slot].texture ? SLOTS[slot] : look[slot].color);
       mesh.setColorAt(index, shade.multiplyScalar((bricks ? 0.75 : 1) + ((index * 7) % 10) / (bricks ? 20 : 12)));
     }
     mesh.castShadow = bricks;
@@ -596,7 +609,21 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     return mesh;
   }
 
-  function placeDebris(kind: "bricks" | "leaves", pieces: readonly Brick[]): void {
+  /** another style: they are made again in its colours when they are needed next */
+  function forgetDebris(): void {
+    for (const kind of Object.keys(debris) as Debris[]) {
+      const mesh = debris[kind];
+      if (mesh) {
+        scene.remove(mesh);
+        mesh.geometry.dispose();
+        (mesh.material as Material).dispose();
+        mesh.dispose();
+        debris[kind] = null;
+      }
+    }
+  }
+
+  function placeDebris(kind: Debris, pieces: readonly Brick[]): void {
     if (!debris[kind] && pieces.length === 0) {
       return;
     }
@@ -972,6 +999,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     setLook(next, nextStyle = PLAIN_STYLE) {
       style = nextStyle;
       look = styled(next, style);
+      forgetDebris();
       clearMaterials();
       buildMeshes();
     },
@@ -1027,7 +1055,16 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       }
     },
     setBricks: (bricks) => placeDebris("bricks", bricks),
-    setLeaves: (leaves) => placeDebris("leaves", leaves),
+    setLeaves(leaves) {
+      placeDebris(
+        "leaves",
+        leaves.filter(({ needle }) => !needle),
+      );
+      placeDebris(
+        "needles",
+        leaves.filter(({ needle }) => needle),
+      );
+    },
     setToys: placeToys,
     setSmoke: placePuffs,
     setSize(width, height, pixelRatio) {
@@ -1051,7 +1088,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     dispose() {
       disposed = true;
       clearMeshes();
-      for (const mesh of [debris.bricks, debris.leaves]) {
+      for (const mesh of Object.values(debris)) {
         mesh?.geometry.dispose();
         (mesh?.material as Material | undefined)?.dispose();
         mesh?.dispose();

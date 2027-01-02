@@ -3,7 +3,7 @@
  * on top. It uses every possibility a theme has (own shapes, a model, all decorations, own light and background), so it
  * is also the proof that they work, and the example to copy from.
  */
-import type { OpeningSpace, Params, Shape, Vec3 } from "../../theme-api/index.ts";
+import type { Leaf, OpeningSpace, Params, Shape, Vec3 } from "../../theme-api/index.ts";
 import { box, defineTheme, turnedBody } from "../../theme-api/index.ts";
 
 const WHITE = "#fdfdfb";
@@ -35,6 +35,14 @@ const stud = ([x, y, z]: Vec3, slot: Parameters<typeof box>[0]): Shape =>
 const places = (length: number, step: number): number[] => {
   const count = Math.max(1, Math.floor(length / step));
   return Array.from({ length: count }, (_, index) => length / 2 + (index - (count - 1) / 2) * step);
+};
+
+/** degrees */
+const OPEN = 70;
+/** the frame stands a little out of the wall, and is never so thick that no glass is left */
+const windowPlaces = ({ width, height, thickness, frame }: OpeningSpace) => {
+  const front = thickness / 2 + 0.03;
+  return { front, back: front - frame.depth - 0.03, rim: Math.min(frame.width * 1.6, width / 5, height / 5) };
 };
 
 export default defineTheme({
@@ -127,28 +135,48 @@ export default defineTheme({
     "prop.sedan": "usual",
     "prop.soccer-ball": "usual",
     "prop.swing": "usual",
-    "prop.tree": { model: "tree.glb" },
+    "prop.tree": { model: "tree.glb", sheds: "needles" },
     "prop.van": "usual",
     "street.road": "usual",
     "window.casement": {
-      // one thick frame with a cross, nothing of it opens
-      build(_params: Params, { width, height, thickness, frame }: OpeningSpace) {
-        const front = thickness / 2 + 0.03;
-        const [back, rim] = [front - frame.depth - 0.03, Math.min(frame.width * 1.6, width / 5, height / 5)];
-        const bar = rim * 0.35;
-        const [x, y] = [width / 2, height / 2];
+      // a thick frame, and two halves with a bar across which open as the usual ones
+      build(_params: Params, space: OpeningSpace) {
+        const { width, height } = space;
+        const { back, front, rim } = windowPlaces(space);
         return [
           box("frame.primary", [0, 0, back], [rim, height, front]),
           box("frame.primary", [width - rim, 0, back], [width, height, front]),
           box("frame.primary", [rim, 0, back], [width - rim, rim, front]),
           box("frame.primary", [rim, height - rim, back], [width - rim, height, front]),
-          box("frame.primary", [x - bar, rim, back], [x + bar, height - rim, front - 0.02]),
-          box("frame.primary", [rim, y - bar, back], [x - bar, y + bar, front - 0.02]),
-          box("frame.primary", [x + bar, y - bar, back], [width - rim, y + bar, front - 0.02]),
-          box("glass", [rim, rim, back + 0.02], [width - rim, height - rim, back + 0.03]),
         ];
       },
-      leaves: () => [],
+      leaves(_params: Params, space: OpeningSpace): Leaf[] {
+        const { width, height } = space;
+        const { back, front, rim } = windowPlaces(space);
+        const [near, far] = [back, front - 0.02];
+        const [bar, y, x] = [rim * 0.35, height / 2, width / 2];
+        return [
+          { from: rim, to: x, degrees: -OPEN },
+          { from: x, to: width - rim, degrees: OPEN },
+        ].map(({ from, to, degrees }) => {
+          const isLeft = degrees < 0;
+          const [low, high] = [rim, height - rim];
+          return {
+            at: [isLeft ? from : to, 0, far],
+            axis: "y",
+            degrees,
+            shapes: [
+              box("frame.primary", [from, low, near], [from + bar, high, far]),
+              box("frame.primary", [to - bar, low, near], [to, high, far]),
+              box("frame.primary", [from + bar, low, near], [to - bar, low + bar, far]),
+              box("frame.primary", [from + bar, high - bar, near], [to - bar, high, far]),
+              box("frame.primary", [from + bar, y - bar, near], [to - bar, y + bar, far]),
+              box("glass", [from + bar, low + bar, near + 0.01], [to - bar, y - bar, near + 0.02]),
+              box("glass", [from + bar, y + bar, near + 0.01], [to - bar, high - bar, near + 0.02]),
+            ],
+          };
+        });
+      },
     },
     "window.roof": "usual",
   },

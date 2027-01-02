@@ -38,13 +38,14 @@ export type Part = {
   indices: number[];
   /**
    * A visitor of the viewer can play with it. rolls: a ball, at = its middle. falls: stands on two wheels and can be
-   * pushed over sideways, axis = its front, blocked = a wall is on that side (1 = right). bends: a tree.
+   * pushed over sideways, axis = its front, blocked = a wall is on that side (1 = right). bends: a tree,
+   * needles: they come off it, not leaves.
    * hose: type and params of the element which builds it again along any line
    */
   play?:
     | { kind: "rolls"; at: Vec3; radius: number }
     | { kind: "falls"; at: Vec3; axis: Vec3; blocked?: 1 | -1 }
-    | { kind: "bends"; at: Vec3; height: number }
+    | { kind: "bends"; at: Vec3; height: number; needles?: true }
     | {
         kind: "hose";
         type: string;
