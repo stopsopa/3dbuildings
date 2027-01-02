@@ -5,6 +5,7 @@
  *   /                      project list
  *   /editor /tuner /viewer ?project=<key>
  *   /tour/01               guided tour
+ *   /example/index.html    plain page with one house, the directory example/ of the repository
  *   /api/dollhouse         dollhouseMiddleware + FsStorage
  *   /static/dollhouse      dist/public
  */
@@ -24,6 +25,7 @@ import type { PageFiles } from "./pages.ts";
 import { API_BASE, projectsPage, SETTINGS_URL, STATIC_BASE, toolPage, TOUR, tourPage } from "./pages.ts";
 
 const EXAMPLE_DIR = fileURLToPath(new URL("../../dist/example/", import.meta.url));
+const PLAIN_EXAMPLE_DIR = fileURLToPath(new URL("../../../example/", import.meta.url));
 
 /** iconsDir: directory with icons for all houses, missing = every house keeps its own */
 export type ExampleEnv = { projectsDir: string; iconsDir: string | undefined; host: string; port: number };
@@ -89,6 +91,9 @@ export async function startExampleApp({
     res.json({ restored: await restoreDefaults(service) });
   });
   app.use("/example", express.static(EXAMPLE_DIR, { index: false }));
+  // the plain example of the repository. Its viewer is the one which was just built, not a copy
+  app.use("/example/dollhouse", dollhouseStatic());
+  app.use("/example", express.static(PLAIN_EXAMPLE_DIR));
   app.get("/", async (_req, res) => {
     res.send(projectsPage(await pageFiles()));
   });

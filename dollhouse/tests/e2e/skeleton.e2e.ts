@@ -1463,6 +1463,10 @@ test("plain example: every icon opens the modal of its event, nothing else is lo
         await expect(modal).not.toHaveAttribute("open", "", { timeout: 500 });
       }).toPass({ timeout: 10_000 });
     }
+    // the same page inside of the example app
+    await page.goto("/example/index.html");
+    await expectHouse(page);
+    await page.waitForLoadState("networkidle");
     expect(missing).toEqual([]);
   } finally {
     server.close();

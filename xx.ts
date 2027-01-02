@@ -82,7 +82,7 @@ cat <<EEE
   first start     : asdf install && pnpm install
   example app     : xx dev   (port is in .env)
   fresh examples  : xx defaults:restore && xx dev   (example and tour houses as they came, own projects stay)
-  plain example   : xx example   (example/index.html: one house on a raw html page, with a modal for each event)
+  plain example   : http://127.0.0.1:$(sed -n 's/^DOLLHOUSE_PORT=//p' "${ctx.configDir}/.env")/example/index.html   (while xx dev is running. Alone: xx example)
   new defaults    : xx defaults:save   (example and tour houses as they are now become the defaults)
   before a commit : xx verify
 
