@@ -40,6 +40,10 @@ export function paintRooms(
         return room && edge ? surfaceOfWall(wallFinishOf(room, edge.edgeId)) : null;
       });
     }
+    if (part.kind === "conservatory") {
+      const floor = design.conservatories.find(({ id }) => id === part.entityId)?.floor;
+      return floor ? repaint(part, ["interior.floor"], () => surfaceOfFloor(floor)) : part;
+    }
     if (part.kind === "slab" || part.kind === "ceiling") {
       const room = rooms.get(part.entityId);
       const lower = part.kind === "slab" ? below(part) : [];

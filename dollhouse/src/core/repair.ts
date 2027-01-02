@@ -66,6 +66,7 @@ export function repairDesign(
       ...listOf(fence["path"]).map((point): [Document, string] => [point, "v"]),
     ]),
     ...listOf(site["props"]).map((prop): [Document, string] => [prop, "prop"]),
+    ...listOf(design["icons"]).map((icon): [Document, string] => [icon, "icon"]),
     ...rooms.flatMap((room): [Document, string][] => [
       [room, "room"],
       ...listOf(room["footprint"]).map((corner): [Document, string] => [corner, "v"]),
@@ -114,6 +115,19 @@ export function repairDesign(
         if (item["roomId"] === room["id"] && from && to) {
           place["edgeId"] = corners[(index + 1) % corners.length]?.["id"];
           place["offset"] = snap(Math.hypot(to.x - from.x, to.z - from.z) - Number(place["offset"]));
+        }
+      }
+      for (const icon of listOf(design["icons"])) {
+        const anchor = isDocument(icon["anchor"]) ? icon["anchor"] : {};
+        const index = corners.findIndex(({ id }) => id === anchor["edgeId"]);
+        const [from, to] = [points[index], points[(index + 1) % points.length]];
+        if (anchor["entityId"] === room["id"] && from && to) {
+          // seen from the other end everything is turned by half a circle
+          const normal = Array.isArray(anchor["normal"]) ? anchor["normal"].map(Number) : [0, 1, 0];
+          anchor["edgeId"] = corners[(index + 1) % corners.length]?.["id"];
+          anchor["x"] = snap(Math.hypot(to.x - from.x, to.z - from.z) - Number(anchor["x"]));
+          anchor["z"] = snap(0 - Number(anchor["z"]));
+          anchor["normal"] = normal.map((value, axis) => (axis === 1 ? value : 0 - value));
         }
       }
       room["footprint"] = [...corners].reverse();
@@ -180,6 +194,27 @@ export function repairDesign(
   if (housed.length < furniture.length) {
     design["furniture"] = housed;
     changes.push(`${furniture.length - housed.length} pieces of furniture in rooms which do not exist were dropped`);
+  }
+  const things = new Set(
+    holders.filter(([, prefix]) => !["level", "v", "icon"].includes(prefix)).map(([{ id }]) => id),
+  );
+  const icons = listOf(design["icons"]);
+  const anchored = icons.filter(({ anchor }) => {
+    const { entityId, edgeId } = isDocument(anchor) ? anchor : {};
+    const corners = listOf(rooms.find(({ id }) => id === entityId)?.["footprint"]);
+    return things.has(entityId) && (edgeId === undefined || corners.some(({ id }) => id === edgeId));
+  });
+  if (anchored.length < icons.length) {
+    design["icons"] = anchored;
+    changes.push(`${icons.length - anchored.length} icons on things which do not exist were dropped`);
+  }
+  const events = Array.isArray(design["events"]) ? design["events"] : [];
+  const missing = [...new Set(anchored.flatMap(({ event }) => (typeof event === "string" ? [event] : [])))].filter(
+    (event) => !events.includes(event),
+  );
+  if (missing.length > 0) {
+    design["events"] = [...events, ...missing];
+    changes.push(`events sent by icons were added to the list: ${missing.join(", ")}`);
   }
   return { design, changes };
 }

@@ -108,7 +108,7 @@ describe("roof over rooms", () => {
 
   it("any random house: every roof can be built", () => {
     for (let seed = 1; seed <= 40; seed += 1) {
-      const bare = { ...randomHouse(seed), roofs: [], chimneys: [], porches: [], conservatories: [] };
+      const bare = { ...randomHouse(seed), icons: [], roofs: [], chimneys: [], porches: [], conservatories: [] };
       const design = { ...bare, openings: bare.openings.filter(({ host }) => "roomId" in host) };
       isCovered(cover(design));
     }

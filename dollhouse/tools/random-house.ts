@@ -334,6 +334,14 @@ export function randomHouse(seed: number, nearTolerance = false): Design {
       },
     ];
   });
+  const anchored = [...rooms, ...openings, ...furniture, ...roofs, ...site.props].slice(0, 12);
+  const icons = anchored.map(({ id: entityId }, index): Design["icons"][number] => ({
+    id: `icon-${index + 1}`,
+    anchor: { entityId, x: between(-1, 1), y: between(0, 2), z: between(-1, 1), normal: [0, 1, 0] },
+    picture: "info",
+    label: `Icon ${index + 1}`,
+    ...(index % 2 === 0 ? { event: `event.${index}` } : {}),
+  }));
   return {
     schemaVersion: DESIGN_VERSION,
     meta: {},
@@ -349,5 +357,7 @@ export function randomHouse(seed: number, nearTolerance = false): Design {
     conservatories,
     furniture,
     site,
+    icons,
+    events: icons.flatMap(({ event }) => event ?? []),
   };
 }

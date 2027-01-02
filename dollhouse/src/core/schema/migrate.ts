@@ -31,6 +31,8 @@ const STEPS: ((design: Document) => Document)[] = [
   }),
   // 5 -> 6: furniture. Finishes of rooms have defaults
   (design) => ({ ...design, furniture: [] }),
+  // 6 -> 7: icons and their events
+  (design) => ({ ...design, icons: [], events: [] }),
 ];
 
 /** anything which is not an older design is returned as it is, validation speaks about it */

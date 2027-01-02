@@ -24,6 +24,7 @@ export const KEYBINDINGS = {
   "tool-fence": "f",
   "tool-prop": "p",
   "tool-pipe": "l",
+  "tool-icon": "i",
   "roof-cover": "a",
   "selected-turn": "t",
   "tool-finish": "enter",

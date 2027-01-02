@@ -97,6 +97,7 @@ export function createNullBackend() {
         },
         setLook: (look) => log.looks.push(look),
         setLighting: (lighting) => log.lightings.push(lighting),
+        capture: async () => null,
         setLifts: (lifts) => log.lifts.push(Object.fromEntries(lifts)),
         setSwings: (swings) => log.swings.push(Object.fromEntries(swings)),
         setBricks: (bricks) => log.bricks.push(bricks),

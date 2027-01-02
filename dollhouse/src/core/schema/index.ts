@@ -5,6 +5,7 @@ import { DEFAULT_SLAB, DEFAULT_WALLS, DESIGN_VERSION, EMPTY_SITE } from "./schem
 import type { Design } from "./types.ts";
 
 export * from "./canonical.ts";
+export * from "./breakpoints.ts";
 export * from "./config-layers.ts";
 export { migrateDesign } from "./migrate.ts";
 export {
@@ -44,13 +45,27 @@ export function emptyDesign(): Design {
     porches: [],
     conservatories: [],
     site: structuredClone(EMPTY_SITE),
+    icons: [],
+    events: [],
   };
 }
 
 /** every id of a document, for generators which must not give one of them again */
 export function idsOf(design: Design): string[] {
-  const { levels, rooms, furniture, openings, stairs, railings, roofs, chimneys, porches, conservatories, site } =
-    design;
+  const {
+    levels,
+    rooms,
+    furniture,
+    openings,
+    stairs,
+    railings,
+    roofs,
+    chimneys,
+    porches,
+    conservatories,
+    site,
+    icons,
+  } = design;
   return [
     ...levels,
     ...rooms,
@@ -69,6 +84,7 @@ export function idsOf(design: Design): string[] {
     ...site.ground.flatMap((patch) => [patch, ...patch.outline]),
     ...site.fences.flatMap((fence) => [fence, ...fence.path]),
     ...site.props,
+    ...icons,
   ]
     .map(({ id }) => id)
     .concat(roofs.flatMap(({ group }) => group ?? []));

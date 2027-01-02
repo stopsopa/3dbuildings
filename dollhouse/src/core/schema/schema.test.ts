@@ -107,6 +107,8 @@ describe("canonical form", () => {
         porches: [...design.porches].reverse(),
         conservatories: [...design.conservatories].reverse(),
         furniture: [...design.furniture].reverse(),
+        icons: [...design.icons].reverse(),
+        events: [...design.events].reverse(),
         walls: design.walls,
         meta: design.meta,
         schemaVersion: design.schemaVersion,
@@ -125,7 +127,7 @@ describe("canonical form", () => {
 describe("config", () => {
   it("stays sparse", () => {
     const config: Config = { schemaVersion: 0, view: { azimuthDeg: 10.123456 } };
-    assert.deepStrictEqual(canonicalizeConfig(config), { schemaVersion: 0, view: { azimuthDeg: 10.12 } });
+    assert.deepStrictEqual(canonicalizeConfig(config), { schemaVersion: 0, view: { azimuthDeg: 10.1235 } });
   });
 
   it("later layer wins per field", () => {

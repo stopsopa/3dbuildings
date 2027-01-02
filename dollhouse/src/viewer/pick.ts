@@ -11,7 +11,8 @@ import type { Lifts } from "./peel.ts";
 import { keyOfPart } from "./peel.ts";
 
 export type Ray = { from: Vec3; towards: Vec3 };
-export type Hit = { part: Part; at: Vec3 };
+/** normal: away from the surface, to the side it was seen from */
+export type Hit = { part: Part; at: Vec3; normal: Vec3 };
 
 /** x, y: place in the picture, from -1 to 1, y goes up */
 export function rayThrough(camera: Camera, x: number, y: number): Ray {
@@ -53,11 +54,16 @@ function meets({ from, towards }: Ray, { min, max }: Bounds): boolean {
   return enters <= leaves;
 }
 
-/** how far along the ray the nearest triangle is */
-function distanceTo({ positions, indices }: Part, { from, towards }: Ray): number {
+/** how far along the ray the nearest triangle is, and where the triangle looks. within: only these indices of the part */
+function nearestIn(
+  { positions, indices }: Part,
+  { from, towards }: Ray,
+  within: { start: number; count: number } = { start: 0, count: indices.length },
+): { far: number; normal: Vec3 } {
   const [dx, dy, dz] = towards;
   let nearest = Infinity;
-  for (let index = 0; index < indices.length; index += 3) {
+  let normal: Vec3 = [0, 1, 0];
+  for (let index = within.start; index < within.start + within.count; index += 3) {
     const [a, b, c] = [indices[index], indices[index + 1], indices[index + 2]].map(
       (corner) => (corner as number) * 3,
     ) as [number, number, number];
@@ -76,9 +82,12 @@ function distanceTo({ positions, indices }: Part, { from, towards }: Ray): numbe
     const far = (wx * qx + wy * qy + wz * qz) / turn;
     if (u >= 0 && w >= 0 && u + w <= 1 && far > 0 && far < nearest) {
       nearest = far;
+      const across: Vec3 = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx];
+      const length = Math.hypot(...across) * (across[0] * dx + across[1] * dy + across[2] * dz > 0 ? -1 : 1);
+      normal = across.map((value) => value / length) as Vec3;
     }
   }
-  return nearest;
+  return { far: nearest, normal };
 }
 
 /** the ray as the part sees it, which is turned around its line: the same as turning the part itself back */
@@ -106,7 +115,7 @@ export function pickPart(
   lifts: Lifts = new Map(),
   swings: ReadonlyMap<string, number> = new Map(),
 ): Hit | null {
-  let best: { part: Part; far: number } | null = null;
+  let best: { part: Part; far: number; normal: Vec3 } | null = null;
   for (const part of parts) {
     const bounds = part.ghost || lifts.get(keyOfPart(part)) === null ? null : boxOf(part);
     if (!bounds) {
@@ -117,15 +126,48 @@ export function pickPart(
       ...(share === undefined || part.swing?.kind === "opens" ? [ray] : []),
       ...(part.swing && share !== undefined ? [turnedBack(ray, part.swing, share)] : []),
     ];
-    const far = Math.min(...rays.map((one) => (meets(one, bounds) ? distanceTo(part, one) : Infinity)));
-    if (far < (best?.far ?? Infinity)) {
-      best = { part, far };
+    for (const one of rays) {
+      const found = meets(one, bounds) ? nearestIn(part, one) : null;
+      if (found && found.far < (best?.far ?? Infinity)) {
+        best = { part, ...found };
+      }
     }
   }
   return (
     best && {
       part: best.part,
+      normal: best.normal,
       at: ray.from.map((value, axis) => value + (ray.towards[axis] as number) * best.far) as Vec3,
     }
   );
+}
+
+/** slots one can see through */
+const CLEAR = /^glass/;
+/** a door which is open by at least this share does not hide what is behind it */
+const OPEN = 0.5;
+
+/** something which cannot be seen through stands between the two places */
+export function isBlocked(
+  parts: readonly Part[],
+  from: Vec3,
+  to: Vec3,
+  lifts: Lifts = new Map(),
+  swings: ReadonlyMap<string, number> = new Map(),
+): boolean {
+  // 1 = the whole way
+  const ray: Ray = { from, towards: to.map((value, axis) => value - (from[axis] as number)) as Vec3 };
+  return parts.some((part) => {
+    // what flies, or is off, hides nothing
+    const lift = lifts.get(keyOfPart(part));
+    if (part.ghost || (lift !== undefined && lift !== 0) || (swings.get(part.swing?.key ?? "") ?? 0) > OPEN) {
+      return false;
+    }
+    const bounds = boxOf(part);
+    return (
+      bounds !== null &&
+      meets(ray, bounds) &&
+      part.groups.some((group) => !CLEAR.test(group.slot) && nearestIn(part, ray, group).far < 1)
+    );
+  });
 }

@@ -19,6 +19,7 @@ import type {
 } from "../core/schema/types.ts";
 import type { Field, Ui } from "../ui/controls.ts";
 import { h } from "../ui/dom.ts";
+import { buildScene } from "../core/build.ts";
 import { formOf } from "../plugin-api/editor.ts";
 import { findEditor } from "../plugins/editor-registry.ts";
 import { findRuntime } from "../plugins/registry.ts";
@@ -42,12 +43,15 @@ import {
 } from "./model/roof-commands.ts";
 import { layoutOf } from "./model/selection.ts";
 import type { Side } from "./model/pipe-commands.ts";
-import { isPlacedByHand, movePipe, pipesOf, resetPipes } from "./model/pipe-commands.ts";
+import { gutterSides, isPlacedByHand, movePipe, movePipeTo, pipesOf, resetPipes } from "./model/pipe-commands.ts";
 import type { Selection } from "./model/selection.ts";
 import { createSwatches } from "./swatches.ts";
+import { eventList, iconForm } from "./icon-form.ts";
+import { updateIcon } from "./model/icon-commands.ts";
 import { colorField, floorForm, pictureButton, wallFinishForm } from "./finishes.ts";
-import { ceilingOf, floorFinishOf, wallFinishOf } from "../core/interior/patterns.ts";
+import { ceilingOf, floorFinishOf, USUAL_FLOOR, wallFinishOf } from "../core/interior/patterns.ts";
 import { PASTEL } from "../core/interior/palette.ts";
+import { snap } from "../core/tolerances.ts";
 import { keepInside, updateFurniture } from "./model/furniture-commands.ts";
 import type { Layer } from "./model/tools.ts";
 import { updateFence, updateGround, updateProp } from "./model/site-commands.ts";
@@ -81,10 +85,13 @@ export function createInspector(
     addPoint: () => void;
     removePoint: () => void;
     /** puts a picture into the project. null = it did not work, the user was told */
-    upload: (folder: "wallpapers" | "pictures", file: File) => Promise<string | null>;
+    upload: (folder: "wallpapers" | "pictures" | "icons", file: File) => Promise<string | null>;
     /** where an uploaded picture is */
     addressOf: (key: string) => string | null;
     chimneyAbove: (furnitureId: string) => void;
+    chooseIcon: (iconId: string) => void;
+    /** keys of icons which are in the project, used or not */
+    uploadedIcons: () => string[];
   },
 ) {
   const element = h("div", { class: "dh-inspector", "data-testid": "inspector" });
@@ -123,7 +130,8 @@ export function createInspector(
 
   function fill({ input, setError }: Field, value: number | string | undefined): void {
     if (document.activeElement !== input) {
-      input.value = value === undefined ? "" : String(value);
+      // measured from a drag it has digits nobody can see
+      input.value = value === undefined ? "" : String(typeof value === "number" ? snap(value) : value);
       setError(null);
     }
   }
@@ -181,6 +189,39 @@ export function createInspector(
         write: (design, value) => updateHouse(design, { partitionThickness: value as number }),
       }),
       north(),
+      ...events(),
+    ];
+  }
+
+  function events(): HTMLElement[] {
+    const { elements, show } = eventList(ui, actions, actions.chooseIcon);
+    fillers.push(({ design }) => show(design));
+    return [h("h2", {}, "Events of icons"), ...elements];
+  }
+
+  function iconFields(iconId: string): HTMLElement[] {
+    const { elements, show } = iconForm(ui, iconId, actions, {
+      ...pictures,
+      upload: (file) => actions.upload("icons", file),
+      uploaded: actions.uploadedIcons,
+    });
+    fillers.push(({ design }) => show(design));
+    const anchorOf = (design: Design) => design.icons.find(({ id }) => id === iconId)?.anchor;
+    return [
+      h("h2", {}, "Icon"),
+      ...elements,
+      numberField({
+        testId: "icon-height",
+        label: "Height on its thing (m)",
+        min: -100,
+        max: 100,
+        step: 0.05,
+        read: ({ design }) => anchorOf(design)?.y,
+        write(design, value) {
+          const anchor = anchorOf(design);
+          return anchor ? updateIcon(design, iconId, { anchor: { ...anchor, y: value as number } }) : design;
+        },
+      }),
     ];
   }
 
@@ -354,7 +395,7 @@ export function createInspector(
       actions.apply(updateRoom(actions.current(), roomId, { interior }), `interior-${name}`);
     };
     const walls = wallFinishForm(ui, (finish, name) => change({ walls: finish }, `walls-${name}`), pictures);
-    const floorPart = floorForm(ui, (next, name) => change({ floor: next }, `floor-${name}`));
+    const floorPart = floorForm(ui, (next, name) => change({ floor: next }, `floor-${name}`), pictures);
     const ceiling = colorField(ui, "ceiling-color", "Colour of the ceiling", PASTEL, (color) =>
       change({ ceiling: color }, "ceiling"),
     );
@@ -367,10 +408,11 @@ export function createInspector(
       }
     });
     return [
-      h("h2", {}, "Inside: walls"),
-      ...walls.elements,
-      h("h2", {}, "Inside: floor and ceiling"),
+      h("h2", {}, "Floor of this room"),
       ...floorPart.elements,
+      h("h2", {}, "Walls of this room"),
+      ...walls.elements,
+      h("h2", {}, "Ceiling of this room"),
       ceiling.element,
     ];
   }
@@ -849,8 +891,19 @@ export function createInspector(
       onClick: () => actions.apply(resetPipes(actions.current(), side), "pipe-reset"),
     });
     fillers.push(({ design }) => (back.button.disabled = !isPlacedByHand(design, side)));
+    const sides = gutterSides(actions.current(), buildScene(actions.current()).gutters, side.roofId);
+    const where = ui.radios(
+      "pipe-side",
+      "Side of the roof, as on the plan",
+      sides.map(({ planeId, name }) => ({ value: planeId, label: name })),
+      (planeId) =>
+        actions.apply(movePipeTo(actions.current(), side, pipeId, { roofId: side.roofId, planeId }), "pipe-side"),
+    );
+    where.set(side.planeId);
+    where.element.hidden = sides.length < 2;
     return [
       h("h2", {}, "Downpipe"),
+      where.element,
       numberField({
         testId: "pipe-offset",
         label: "Along the gutter (m)",
@@ -930,8 +983,14 @@ export function createInspector(
         actions.apply(updateAnnex(actions.current(), annexId, patch), "annex-support");
       },
     );
+    const ground = floorForm(
+      ui,
+      (floor, name) => actions.apply(updateAnnex(actions.current(), annexId, { floor }), `annex-floor-${name}`),
+      pictures,
+    );
     fillers.push((inspected) => {
       const annex = annexOf(inspected);
+      ground.set((annex as Conservatory | undefined)?.floor ?? USUAL_FLOOR);
       const own = (annex as Porch | undefined)?.support;
       texture.set(annex?.texture ?? "");
       support.set(own ?? "");
@@ -962,6 +1021,7 @@ export function createInspector(
         ? [support.element]
         : [size("sill", "Low wall (m)", 0, 2), size("bay", "Width of panes (m)", 0.3, 3)]),
       texture.element,
+      ...(kind === "porch" ? [] : [h("h2", {}, "Its floor"), ...ground.elements]),
       h("h2", {}, "Its roof"),
       ...roofForm(
         annexId,
@@ -1000,6 +1060,8 @@ export function createInspector(
           ...wallInside(selection.roomId, selection.edgeId),
           ...roomFields(selection.roomId),
         ];
+      case "icon":
+        return iconFields(selection.iconId);
       case "furniture":
         return furnitureFields(selection.furnitureId);
       default:

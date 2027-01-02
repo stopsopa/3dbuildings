@@ -25,4 +25,16 @@ export const SHARED_HELP: HelpRegistry = {
     what: "Saves your version over the one saved elsewhere.",
     how: "Choose it when your version is the right one.",
   },
+  "history-restore": {
+    name: "Restore",
+    what: "Makes this version the current one.",
+    how: "Click it. Undo takes it back.",
+  },
+  "history-name": { name: "Name", what: "Under what name the current version is kept.", how: "1-60 characters." },
+  "history-keep": {
+    name: "Keep this version",
+    what: "Keeps the current version for good, others are thinned out with time.",
+    how: "Give it a name first, for example: before extension.",
+  },
+  "history-close": { name: "Close", what: "Closes the list.", how: "Click it." },
 };

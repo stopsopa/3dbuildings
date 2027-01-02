@@ -26,7 +26,9 @@ import type { Manifest } from "../core/manifest.ts";
 import { canonicalizeDesign, stringifyDocument } from "../core/schema/canonical.ts";
 import { idsOf } from "../core/schema/index.ts";
 import type { ConfigLayer, Design, Finding, Level, Point } from "../core/schema/types.ts";
+import { resolveConfig } from "../core/schema/config-layers.ts";
 import { validateDesign } from "../core/schema/validate.ts";
+import { hasChanged, shapeOf } from "../core/tuned.ts";
 import { findEditor } from "../plugins/editor-registry.ts";
 import { EDITORS } from "../plugins/editors.generated.ts";
 import { findRuntime } from "../plugins/registry.ts";
@@ -98,6 +100,8 @@ import {
 import { addPipe, deletePipe, movePipe, pipesOf } from "./model/pipe-commands.ts";
 import { createSwatches } from "./swatches.ts";
 import { assetKeyOf } from "../core/manifest.ts";
+import { addIcon, anchorAt, deleteIcon, iconsOn, moveIconOnPlan, updateIcon } from "./model/icon-commands.ts";
+import { dropLostIcons } from "../core/icons/icons.ts";
 import {
   addFurniture,
   deleteFurniture,
@@ -115,7 +119,8 @@ import { createUndo } from "./model/undo.ts";
 import { hintsFor, TOOL_TITLES } from "./model/hints.ts";
 import type { Snapped } from "./model/snap.ts";
 import { ALONE_KEY, createPlanView, FREE_KEY } from "./plan/plan-view.ts";
-import { openHistory, openShortcuts } from "./windows.ts";
+import { openHistory } from "../ui/history.ts";
+import { openShortcuts } from "./windows.ts";
 
 export type EditorOptions = MountOptions & {
   /** attribute project-url: where the list shown without a project leads, see projects.ts */
@@ -147,7 +152,11 @@ const isGroundTool = (name: ToolName): name is GroundTool => name === "ground" |
 const siteIdOf = (selection: Extract<Selection, { kind: "ground" | "fence" | "prop" }>): string =>
   selection.kind === "ground" ? selection.groundId : selection.kind === "fence" ? selection.fenceId : selection.propId;
 /** of the house beside the plan. Floors are taken off by what is edited, see emphasis.ts */
-const PREVIEW: ConfigLayer = { interior: { peel: { control: "none", start: 0 } } };
+const PREVIEW: ConfigLayer = {
+  interior: { peel: { control: "none", start: 0 } },
+  // one which is behind a wall can still be taken
+  icons: { occlusion: "dim" },
+};
 const LAYER_NAMES = { roof: "Roof", garden: "Garden" } as const;
 type View = "plan" | "house" | "split" | "raw";
 
@@ -271,6 +280,32 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     });
     saver = session.saver;
 
+    // ---- the presentation was made for another shape of this house: said once for every shape, when it is saved
+    const tunedFor = hasEndpoint(settings, "readConfig")
+      ? client.readConfig(key).then(
+          (config) => config?.data,
+          () => undefined,
+        )
+      : Promise.resolve(undefined);
+    let suggested = "";
+    const suggestRetune = async () => {
+      const config = await tunedFor;
+      if (!config?.tunedFor || base.destroyed() || closing.signal.aborted) {
+        return;
+      }
+      const { tunedFor: was } = config;
+      const now = shapeOf(scene, resolveConfig(settings.defaults, config).view.frame);
+      const text = JSON.stringify(now);
+      if (hasChanged(was, now) && text !== suggested) {
+        suggested = text;
+        ui.toast("The shape of the house changed since its presentation was tuned: look at it in the tuner", "warning");
+        base.emit("retune-suggested", { key, was: { size: was.size, levels: was.levels }, now });
+      }
+    };
+    const onSaved = () => void suggestRetune();
+    base.on("saved", onSaved);
+    closing.signal.addEventListener("abort", () => base.off("saved", onSaved));
+
     const undo = createUndo<Design>(opened.value);
     const ids = (options.createIds ?? createRandomIds)(idsOf(opened.value));
     let scene: SceneDescription = buildScene(undo.current());
@@ -300,7 +335,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     // ---- changing the document
 
     function apply(next: Design, merge: string | null = null, from: "tool" | "text" = "tool"): void {
-      if (!undo.apply(next, merge)) {
+      if (!undo.apply(dropLostIcons(next), merge)) {
         return;
       }
       changed(from, merge?.startsWith("drag-") ? "move" : "edit");
@@ -371,6 +406,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         openings: scene.openings,
         stairs: scene.stairs,
         furniture: scene.furniture,
+        icons: iconsOn(scene.icons, layer, levelId),
         broken,
         selection,
         draft: tool.draft(),
@@ -464,6 +500,10 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
           return "roof window";
         case "pipe":
           return "downpipe";
+        case "icon": {
+          const { iconId } = selection;
+          return design.icons.find(({ id }) => id === iconId)?.label ?? null;
+        }
         case "furniture": {
           const { furnitureId } = selection;
           const type = design.furniture.find(({ id }) => id === furnitureId)?.type ?? "";
@@ -509,6 +549,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         built,
         (parts) => emphasize({ walls: built.walls, parts: [...parts] }, design, levelId, chosen_, whole, markOnly),
         handOnHouse,
+        chosen_?.kind === "icon" ? chosen_.iconId : null,
       );
       const room = design.rooms.find(({ id }) => id === selection?.roomId);
       const floor =
@@ -787,6 +828,9 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
             if (prop) {
               apply(updateProp(undo.current(), propId, { x: prop.x + by.x, z: prop.z + by.z }), `nudge-${propId}`);
             }
+          } else if (selection?.kind === "icon") {
+            const { iconId } = selection;
+            apply(moveIconOnPlan(undo.current(), scene, { layer, levelId }, iconId, by), `nudge-${iconId}`);
           } else if (selection?.kind === "furniture") {
             const { furnitureId } = selection;
             const place = undo.current().furniture.find(({ id }) => id === furnitureId)?.place;
@@ -852,6 +896,24 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     const inHouse: HouseTool = {
       down(spot) {
         handOnHouse = true;
+        if (toolName === "icon") {
+          const anchor = spot.hit && anchorAt(undo.current(), scene, spot.hit);
+          if (anchor) {
+            const added = addIcon(undo.current(), ids, anchor);
+            apply(added.design);
+            use("select");
+            select({ kind: "icon", roomId: null, iconId: added.iconId });
+          }
+          return anchor !== null;
+        }
+        if (spot.icon !== null) {
+          const icon: Selection = { kind: "icon", roomId: null, iconId: spot.icon };
+          select(icon);
+          carries += 1;
+          const from = { x: 0, z: 0 };
+          carried = { selection: icon, design: undo.current(), from, height: 0, merge: `drag-house-${carries}` };
+          return true;
+        }
         if (isDrawing()) {
           const point = spot.on(workHeight());
           if (point) {
@@ -915,6 +977,13 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         return true;
       },
       move(spot) {
+        if (carried?.selection.kind === "icon") {
+          const anchor = spot.hit && anchorAt(carried.design, scene, spot.hit);
+          if (anchor) {
+            apply(updateIcon(carried.design, carried.selection.iconId, { anchor }), carried.merge);
+          }
+          return;
+        }
         const point = spot.on(carried?.height ?? workHeight());
         if (!point) {
           return;
@@ -950,6 +1019,12 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
         return found !== null;
       },
       hover(spot) {
+        if (toolName === "icon") {
+          return spot.hit && anchorAt(undo.current(), scene, spot.hit) ? "crosshair" : "not-allowed";
+        }
+        if (spot.icon !== null) {
+          return "move";
+        }
         if (isDrawing()) {
           handOnHouse = true;
           const point = spot.on(workHeight());
@@ -1054,6 +1129,10 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
           } else if (chosen?.kind === "furniture") {
             ui.confirm(source, `Delete this ${nameOfSelected(undo.current())}?`, "Delete", () =>
               apply(deleteFurniture(undo.current(), chosen.furnitureId)),
+            );
+          } else if (chosen?.kind === "icon") {
+            ui.confirm(source, `Delete the icon "${nameOfSelected(undo.current())}"?`, "Delete", () =>
+              apply(deleteIcon(undo.current(), chosen.iconId)),
             );
           } else if (chosen?.kind === "pipe") {
             apply(deletePipe(undo.current(), chosen, chosen.pipeId));
@@ -1167,6 +1246,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       ),
       fence: button("tool-fence", "Fence", () => use("fence"), "fence"),
       prop: button("tool-prop", "Thing", () => use("prop"), "thing"),
+      icon: button("tool-icon", "Icon", () => use("icon")),
     };
     const toolButtons = Object.fromEntries(
       Object.entries(toolWrapped).map(([name, element]) => [name, element.button]),
@@ -1229,6 +1309,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
     });
     const inspector = createInspector(ui, {
       addressOf: (assetKey) => pictures.get(assetKey) ?? null,
+      uploadedIcons: () => [...pictures.keys()].filter((assetKey) => assetKey.startsWith("icons.")).sort(),
       async upload(folder, file) {
         const [, name = "picture", ending = ""] = /^(.*?)\.([a-z]+)$/.exec(file.name.toLowerCase()) ?? [];
         // never another one under a name which is there already
@@ -1281,6 +1362,15 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
           apply(removePoint(undo.current(), siteIdOf(selection), selection.grip.id));
           select(withoutGrip(selection));
         }
+      },
+      chooseIcon(iconId) {
+        const placed = scene.icons.find(({ icon }) => icon.id === iconId);
+        const isGarden = !undo.current().levels.some(({ id }) => id === placed?.level);
+        show(isGarden ? "garden" : placed?.roof ? "roof" : "floor", isGarden ? levelId : placed?.level, {
+          kind: "icon",
+          roomId: null,
+          iconId,
+        });
       },
       current: undo.current,
       apply,
@@ -1361,7 +1451,7 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
                 // what is on the screen has to be the newest version before others are listed
                 session.saver
                   .flush()
-                  .then(() => openHistory(ui, client, key, restore, report))
+                  .then(() => openHistory(ui, client, key, "design", restore, report))
                   .catch(report);
               },
               "history",

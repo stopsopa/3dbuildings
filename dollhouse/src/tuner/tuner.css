@@ -12,14 +12,45 @@
   .dh-panes {
     flex: 1;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-columns: minmax(0, 1fr) 390px;
     min-height: 0;
   }
 
-  .dh-preview {
+  .dh-stage {
     position: relative;
     min-height: 0;
+    overflow: hidden;
     background: #eef1f4;
+  }
+
+  .dh-device {
+    position: relative;
+
+    &.dh-screen {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      background: #fff;
+      box-shadow:
+        0 0 0 8px #3c4043,
+        0 4px 24px rgb(0 0 0 / 0.35);
+    }
+  }
+
+  .dh-house {
+    height: 100%;
+  }
+
+  .dh-screens {
+    .input-wrapper {
+      width: 90px;
+      margin: 0;
+    }
+
+    .dh-note {
+      color: #5f6368;
+      font-size: 12px;
+    }
   }
 
   .dh-panel {
@@ -34,6 +65,136 @@
     align-items: flex-start;
     gap: 8px;
     margin-bottom: 20px;
+  }
+
+  .dh-part {
+    margin-bottom: 16px;
+  }
+
+  .dh-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  /* value, the button which gives it back, and where it comes from */
+  .dh-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0 4px;
+
+    .dh-from {
+      grid-column: 1 / -1;
+      margin: -14px 0 12px;
+      color: #5f6368;
+      font-size: 12px;
+
+      &:empty {
+        display: none;
+      }
+    }
+
+    [hidden] {
+      display: none;
+    }
+  }
+
+  .dh-readout {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 16px;
+    margin: 0 0 16px;
+    font-variant-numeric: tabular-nums;
+
+    dt {
+      color: #5f6368;
+    }
+
+    dd {
+      margin: 0;
+      white-space: pre;
+    }
+  }
+
+  .dh-bar {
+    display: grid;
+    grid-template-columns: 1fr auto;
+
+    .dh-slider {
+      grid-column: 1 / -1;
+      margin: 4px 0 16px;
+    }
+  }
+
+  .dh-slider {
+    width: 100%;
+    margin: -10px 0 16px;
+  }
+
+  .dh-editing:not(:empty),
+  .dh-retune {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 8px 12px;
+    background: #fef7e0;
+    border: 1px solid #f9ab00;
+  }
+
+  .dh-editing:not(:empty) {
+    margin-bottom: 12px;
+    border-radius: 6px;
+  }
+
+  .dh-retune span:first-child {
+    flex: 1 1 300px;
+  }
+
+  .dh-compass {
+    display: block;
+    margin: 0 auto 12px;
+    user-select: none;
+
+    text {
+      fill: #5f6368;
+      font-size: 11px;
+      text-anchor: middle;
+      dominant-baseline: middle;
+      pointer-events: none;
+    }
+  }
+
+  .dh-compass {
+    width: 200px;
+
+    .dh-sky {
+      fill: #d7e8fa;
+      stroke: #80868b;
+    }
+
+    .dh-half {
+      stroke: #aecbfa;
+    }
+
+    .dh-way {
+      stroke: #f9ab00;
+      stroke-width: 2;
+      stroke-dasharray: 4 3;
+    }
+
+    .dh-sun {
+      fill: #f9ab00;
+      stroke: #fff;
+      stroke-width: 2;
+      cursor: grab;
+    }
+
+    &.dh-follows .dh-sun {
+      cursor: default;
+    }
   }
 
   @media (max-width: 700px) {

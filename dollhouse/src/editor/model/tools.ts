@@ -41,6 +41,7 @@ import type { Snapping } from "./roof-tools.ts";
 import { dragRoof, pickRoof, planeAt, snapRoof, snapToRidge, spotOnPlane } from "./roof-tools.ts";
 import { addFence, addGround, addPointAt, addProp, previewProp } from "./site-commands.ts";
 import { dragSite, HOSE, pickSite, snapSite, STREET } from "./site-tools.ts";
+import { addIcon, anchorAt, iconsOn, moveIconOnPlan, surfaceBelow } from "./icon-commands.ts";
 import { addFurniture, dragFurniture, placeUnder, startOfFurniture } from "./furniture-commands.ts";
 import { addPipe, gutterAt, snapPipe } from "./pipe-commands.ts";
 import type { Snapped } from "./snap.ts";
@@ -70,7 +71,8 @@ export type ToolName =
   | "hose"
   | "street"
   /** taken from the list of furniture */
-  | "furniture";
+  | "furniture"
+  | "icon";
 
 /** which plan is shown: a floor, all roofs, or what is around the house */
 export type Layer = "floor" | "roof" | "garden";
@@ -87,12 +89,13 @@ const FLOOR_TOOLS: ToolName[] = [
   "porch",
   "conservatory",
   "furniture",
+  "icon",
 ];
 /** each plan has its own tools */
 export const TOOLS_OF: Record<Layer, readonly ToolName[]> = {
   floor: FLOOR_TOOLS,
-  roof: ["select", "roof", "plane", "chimney", "roof-window", "pipe"],
-  garden: ["select", "ground", "ground-shape", "fence", "prop", "hose", "street"],
+  roof: ["select", "roof", "plane", "chimney", "roof-window", "pipe", "icon"],
+  garden: ["select", "ground", "ground-shape", "fence", "prop", "hose", "street", "icon"],
 };
 
 export type ToolContext = {
@@ -340,6 +343,39 @@ function createFurnitureTool(context: ToolContext): Tool {
       return at ? { kind: "outline", points: propOutline(at, size), furniture: item } : null;
     },
   };
+}
+
+/** sits down on what is under the pointer as seen from above */
+function createIconTool(context: ToolContext): Tool {
+  return {
+    down(pointer) {
+      const scene = context.scene();
+      const hit = surfaceBelow(scene, context.layer(), context.levelId(), pointer);
+      const anchor = hit && anchorAt(context.design(), scene, hit);
+      if (anchor) {
+        const added = addIcon(context.design(), context.ids, anchor);
+        context.apply(added.design);
+        context.select({ kind: "icon", roomId: null, iconId: added.iconId });
+        context.done();
+      }
+    },
+    move() {},
+    up() {},
+    finish: () => false,
+    cancel: () => false,
+    reset() {},
+    draft: () => null,
+    progress: () => ({ placed: 0, dragging: false }),
+  };
+}
+
+/** icons lie over everything else */
+function pickIcon(context: ToolContext, pointer: Point): Selection | null {
+  const near = iconsOn(context.scene().icons, context.layer(), context.levelId())
+    .map(({ icon, at: [x, , z] }) => ({ iconId: icon.id, far: distance({ x, z }, pointer) }))
+    .filter(({ far }) => far <= context.reach())
+    .sort((a, b) => a.far - b.far)[0];
+  return near ? { kind: "icon", roomId: null, iconId: near.iconId } : null;
 }
 
 /** tree, car: its outline follows the pointer, a click puts it there */
@@ -882,6 +918,10 @@ function createSelectTool(context: ToolContext): Tool {
   }
 
   function dragged({ design, selection, from }: Drag, pointer: Point): Design {
+    if (selection?.kind === "icon") {
+      const place = { layer: context.layer(), levelId: context.levelId() };
+      return moveIconOnPlan(design, context.scene(), place, selection.iconId, subtract(pointer, from));
+    }
     if (selection && ["ground", "fence", "prop"].includes(selection.kind)) {
       const moved = dragSite(design, selection, from, pointer, snappingOf(context));
       context.snapped(moved.snapped);
@@ -969,7 +1009,8 @@ function createSelectTool(context: ToolContext): Tool {
     down(pointer) {
       const before = context.selection();
       const selection =
-        context.layer() === "roof"
+        pickIcon(context, pointer) ??
+        (context.layer() === "roof"
           ? pickRoof(context.design(), context.scene(), pointer, context.reach(), before)
           : context.layer() === "garden"
             ? pickSite(context.design(), pointer, context.reach(), before)
@@ -981,7 +1022,7 @@ function createSelectTool(context: ToolContext): Tool {
                 before?.roomId ?? null,
                 before,
                 context.scene().furniture,
-              );
+              ));
       context.select(selection);
       lastDrag += 1;
       drag = { from: pointer, design: context.design(), selection, merge: `drag-${lastDrag}`, moved: false };
@@ -1090,6 +1131,8 @@ export function createTool(name: ToolName, context: ToolContext): Tool {
       return createPropTool(context);
     case "furniture":
       return createFurnitureTool(context);
+    case "icon":
+      return createIconTool(context);
     case "plane":
       return createPathTool(context, true, finishPlane);
     case "pipe":

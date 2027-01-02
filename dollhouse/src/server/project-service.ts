@@ -41,6 +41,23 @@ import { packArchive, unpackArchive } from "./tar.ts";
 export type ProjectSummary = { key: string; name: string; updatedAt: string; preview: string | null };
 export type ProjectService = ReturnType<typeof createProjectService>;
 
+/** keys of assets have a dot in them, no other text of a design which could be one is the same */
+function mentions(value: unknown, text: string): boolean {
+  return typeof value === "object" && value !== null
+    ? Object.values(value).some((item) => mentions(item, text))
+    : value === text;
+}
+
+/** a broken file has no events: who reads the design is told why */
+function designIn(body: string): Design {
+  try {
+    const parsed = validateDesign(JSON.parse(body));
+    return parsed.ok ? parsed.value : emptyDesign();
+  } catch {
+    return emptyDesign();
+  }
+}
+
 function refuse(findings: Finding[]): StorageError {
   return new StorageError(422, "bad-document", findings.map(({ path, message }) => `${path}: ${message}`).join("; "), {
     findings,
@@ -180,7 +197,7 @@ export function createProjectService(storage: DollhouseStorage, now: () => Date 
     }
     const text = stringifyDocument(canonicalizeDesign(validated.value));
     const { revision } = await storage.writeDocument(key, "design", text, expected);
-    await storage.writeDocument(key, "events", generateEventsModule([], revision));
+    await storage.writeDocument(key, "events", generateEventsModule(validated.value, revision));
     return revision;
   }
 
@@ -274,7 +291,7 @@ export function createProjectService(storage: DollhouseStorage, now: () => Date 
         if (stored && eventsModuleRevision(stored.body) === design.revision) {
           return stored;
         }
-        const body = generateEventsModule([], design.revision);
+        const body = generateEventsModule(designIn(design.body), design.revision);
         const { revision } = await storage.writeDocument(key, "events", body);
         return { body, revision };
       }),
@@ -303,21 +320,28 @@ export function createProjectService(storage: DollhouseStorage, now: () => Date 
         const hash = contentRevision(data);
         const assetKey = assetKeyOf(path);
         const known = manifest.assets[assetKey];
-        if (known && known.hash !== hash) {
+        // the picture of the project is made again after every change of its presentation
+        const isPreview = assetKey === PREVIEW_ASSET && contentType === "image/png";
+        if (known && known.hash !== hash && !isPreview) {
           throw new StorageError(409, "asset-exists", `"${path}" exists with other content, use another name`);
         }
         const entry = { type: contentType, size: data.length, hash, file: path };
-        if (!known) {
+        if (known?.hash !== hash) {
           await storage.writeAsset(key, path, data, contentType);
           await writeManifest(key, { ...manifest, assets: { ...manifest.assets, [assetKey]: entry } });
         }
         return { key: assetKey, ...entry };
       }),
 
-    /** no design can use an asset before icons and wallpapers exist, then used ones will be refused here */
+    /** one which the house uses stays: wallpaper, floor, picture, icon */
     deleteAsset: (key: string, path: string) =>
       locked(key, async () => {
         const manifest = await readManifest(key);
+        const design = await storage.readDocument(key, "design");
+        const gone = Object.entries(manifest.assets).flatMap(([name, { file }]) => (file === path ? [name] : []));
+        if (design && gone.some((name) => mentions(JSON.parse(design.body), name))) {
+          throw new StorageError(409, "asset-in-use", `"${path}" is used in this house`);
+        }
         await storage.deleteAsset(key, path);
         const assets = Object.fromEntries(Object.entries(manifest.assets).filter(([, { file }]) => file !== path));
         await writeManifest(key, { ...manifest, assets });

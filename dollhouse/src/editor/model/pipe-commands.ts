@@ -40,6 +40,22 @@ export const movePipe = (design: Design, side: Side, pipeId: string, offset: num
     pipesOf(design, side).map((pipe) => (pipe.id === pipeId ? { ...pipe, offset: snap(offset) } : pipe)),
   );
 
+/** to another gutter, also of another roof. offset undefined: where there is most space */
+export function movePipeTo(design: Design, from: Side, pipeId: string, to: Side, offset?: number): Design {
+  if (from.roofId === to.roofId && from.planeId === to.planeId) {
+    return offset === undefined ? design : movePipe(design, from, pipeId, offset);
+  }
+  // those of both sides stay from now on where they are
+  const there = pipesOf(design, to);
+  const without = change(
+    design,
+    from,
+    pipesOf(design, from).filter(({ id }) => id !== pipeId),
+  );
+  const added = addPipe(change(without, to, [...there]), () => pipeId, to, offset);
+  return added?.design ?? design;
+}
+
 export const deletePipe = (design: Design, side: Side, pipeId: string): Design =>
   change(
     design,
@@ -95,6 +111,35 @@ export function gutterAt(
     .filter(({ far }) => far <= reach)
     .sort((a, b) => a.far - b.far)[0];
   return near ? { gutter: near.gutter, offset: near.offset } : null;
+}
+
+/** sides which have a gutter, for choosing one: named by where they look on the plan */
+export function gutterSides(
+  design: Design,
+  gutters: readonly PlacedGutter[],
+  roofId: string,
+): (Side & { name: string })[] {
+  const names = ["Top", "Right", "Bottom", "Left"];
+  const seen = new Map<string, Side & { name: string }>();
+  for (const { ownerId, planeId, line } of gutters) {
+    if (ownerId === roofId && !seen.has(planeId)) {
+      const roof = design.roofs.find(({ id }) => id === roofId) ?? findAnnex(design, roofId)?.annex;
+      const corners = roof?.footprint ?? [];
+      const middle = {
+        x: corners.reduce((sum, { x }) => sum + x, 0) / (corners.length || 1),
+        z: corners.reduce((sum, { z }) => sum + z, 0) / (corners.length || 1),
+      };
+      const [a, b] = line;
+      const [dx, dz] = [b.x - a.x, b.z - a.z];
+      const length = Math.hypot(dx, dz) || 1;
+      const side = (a.x - middle.x) * dz - (a.z - middle.z) * dx > 0 ? 1 : -1;
+      const turn = (Math.atan2((dz / length) * side, (dx / length) * side) * 180) / Math.PI;
+      const name = names[Math.round((turn + 360) / 90) % 4] as string;
+      const same = [...seen.values()].filter((other) => other.name.startsWith(name)).length;
+      seen.set(planeId, { roofId, planeId, name: same > 0 ? `${name} ${same + 1}` : name });
+    }
+  }
+  return [...seen.values()];
 }
 
 /** the line starts where its first pipe place does, overhang over the corner of the house left out */

@@ -179,3 +179,28 @@ main {
     monospace;
   overflow-wrap: anywhere;
 }
+
+.fill.two.visited {
+  grid-template-rows: 3fr 2fr;
+}
+
+/** a visitor's page, and what it was told */
+.beside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 260px);
+
+  dollhouse-viewer {
+    min-height: 0;
+    background: linear-gradient(#dfe9f3, #ffffff);
+  }
+
+  .said {
+    overflow: auto;
+    padding: 8px 12px;
+    border-left: 1px solid #dadce0;
+
+    ol {
+      padding-left: 20px;
+    }
+  }
+}

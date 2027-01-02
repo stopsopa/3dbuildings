@@ -6,7 +6,18 @@ import { buildScene } from "../../core/build.ts";
 import { createSequentialIds } from "../../core/ids.ts";
 import { canonicalizeDesign, validateDesign } from "../../core/schema/index.ts";
 import type { Design } from "../../core/schema/types.ts";
-import { addPipe, deletePipe, gutterAt, isPlacedByHand, movePipe, pipesOf, resetPipes } from "./pipe-commands.ts";
+import {
+  addPipe,
+  deletePipe,
+  gutterAt,
+  isPlacedByHand,
+  movePipe,
+  movePipeTo,
+  gutterSides,
+  pipesOf,
+  resetPipes,
+} from "./pipe-commands.ts";
+import { stillThere } from "./selection.ts";
 import { dragRoof, pickRoof } from "./roof-tools.ts";
 import { setSide } from "./roof-commands.ts";
 
@@ -63,5 +74,77 @@ describe("downpipes", () => {
       assert.ok(offset >= gutter.from - 0.001 && offset <= gutter.to + 0.001, String(offset));
     }
     assert.strictEqual(gutterAt(scene.gutters, pipe.at, 0.3)?.gutter, gutter);
+  });
+
+  it("goes over to another side: dragged there on the plan or chosen, its selection follows", () => {
+    const sides = gutterSides(house, scene.gutters, side.roofId);
+    assert.deepStrictEqual(sides.map(({ name }) => name).sort(), ["Bottom", "Top"]);
+    const other = scene.gutters.find(({ ownerId, planeId }) => ownerId === side.roofId && planeId !== side.planeId);
+    const pipe = gutter?.pipes[0];
+    assert.ok(other && pipe);
+    const there = { roofId: other.ownerId, planeId: other.planeId };
+    const before = pipesOf(house, there).length;
+    const chosen = { kind: "pipe" as const, roomId: null, ...side, pipeId: pipe.id };
+    const [a, b] = other.line;
+    const to = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+    for (const moved of [
+      dragRoof(house, scene, chosen, pipe.at, to, options, "level-1").design,
+      movePipeTo(house, side, pipe.id, there),
+    ]) {
+      assert.strictEqual(pipesOf(moved, there).length, before + 1);
+      assert.strictEqual(pipesOf(moved, side).length, 0);
+      assert.deepStrictEqual(stillThere(moved, chosen), { ...chosen, ...there });
+      assert.deepStrictEqual(validateDesign(moved).findings, []);
+      // the side it left places one by itself again: another one, not the same twice
+      const all = buildScene(resetPipes(moved, side)).gutters.flatMap(({ pipes }) => pipes.map(({ id }) => id));
+      assert.strictEqual(new Set(all).size, all.length);
+    }
+  });
+
+  it("stands at the wall also when the roof is bigger or smaller than the house, or has another overhang", () => {
+    const LOW = 0.1;
+    const cottage = readDefault("example-cottage");
+    const zs = cottage.roofs[0]?.footprint.map(({ z }) => z) ?? [];
+    const [north, south] = [Math.min(...zs), Math.max(...zs)];
+    for (const shift of [-0.4, -0.15, 0, 0.35, 0.8]) {
+      for (const eaves of [0.05, 0.4, 1.2]) {
+        const roofs = cottage.roofs.map((roof) => {
+          const [top, bottom] = [
+            Math.min(...roof.footprint.map(({ z }) => z)),
+            Math.max(...roof.footprint.map(({ z }) => z)),
+          ];
+          const footprint = roof.footprint.map((at) => ({
+            ...at,
+            z: at.z === top ? top - shift : at.z === bottom ? bottom + shift : at.z,
+          }));
+          return { ...roof, footprint, overhang: { ...roof.overhang, eaves } };
+        });
+        const { parts } = buildScene({
+          ...cottage,
+          porches: [],
+          openings: [],
+          chimneys: [],
+          icons: [],
+          roofs: roofs.slice(0, 1),
+        });
+        const pipes = parts.filter(({ kind }) => kind === "pipe");
+        assert.strictEqual(pipes.length, 2);
+        for (const { positions } of pipes) {
+          const lowest = Math.min(...positions.filter((_value, index) => index % 3 === 1));
+          const foot = positions.filter(
+            (_v, index) => index % 3 === 2 && (positions[index - 1] as number) < lowest + LOW,
+          );
+          // the roof of the example stands exactly on its walls
+          const away = Math.min(...foot) < (north + south) / 2 ? north - Math.max(...foot) : Math.min(...foot) - south;
+          assert.ok(away > 0.03 && away < 0.08, `shift ${shift}, overhang ${eaves}: ${away}`);
+        }
+        const channel = parts.find(({ kind }) => kind === "gutter");
+        const depths = channel?.positions.filter((_value, index) => index % 3 === 2) ?? [];
+        assert.ok(
+          Math.min(...depths.map((z) => Math.max(north - z, z - south))) > -0.001,
+          `gutter in the wall: ${shift} ${eaves}`,
+        );
+      }
+    }
   });
 });

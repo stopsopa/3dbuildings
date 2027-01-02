@@ -100,11 +100,11 @@ test("full loop: copy an example, edit, view, tune, switch, delete", async ({ pa
   const canvas = await expectHouse(page);
   await canvas.focus();
   await page.keyboard.press("ArrowRight");
-  await page.getByTestId("tuner-use-view").click();
-  await expect(page.getByTestId("tuner-azimuth")).toHaveValue("160");
+  await expect(page.getByTestId("tuner-view-now")).toContainText("160.0°");
+  await expect(page.getByTestId("tuner-status")).toHaveAttribute("data-state", /waiting|saving/);
   await expect(page.getByTestId("tuner-status")).toHaveAttribute("data-state", "saved");
   await page.reload();
-  await expect(page.getByTestId("tuner-azimuth")).toHaveValue("160");
+  await expect(page.getByTestId("tuner-view-now")).toContainText("160.0°");
 
   // another house, the same tool
   await page.getByTestId("project-switch").click();
@@ -546,7 +546,13 @@ test("tour-10: wallpaper, floor, sofa, picture, kitchen, cat, person, chimney", 
   await done("finish");
   await page.getByTestId("floor-type:carpet").check();
   await done("floors");
+  await page.mouse.click(...inside(await boxOf(page.getByTestId("plan-room:room-2")), 0.5, 0.5));
+  await page.getByTestId("floor-type:herringbone").check();
+  await page.getByTestId("floor-direction:45").check();
+  await done("floor-each");
   await shot("finishes");
+  await page.getByTestId("floor-type:herringbone").scrollIntoViewIfNeeded();
+  await shot("floors");
   await put("furniture.sofa", living, 0.78, 0.88);
   await done("sofa");
   await put("furniture.picture", living, 0.8, 0.96);
@@ -567,6 +573,176 @@ test("tour-10: wallpaper, floor, sofa, picture, kitchen, cat, person, chimney", 
   await page.getByTestId("view-house").click();
   await shot("house");
   await plan.waitFor({ state: "hidden" });
+});
+
+test("tour-11: icon clicked, hidden behind the house, put down, event renamed, heard by the page", async ({
+  page,
+}, info) => {
+  test.slow();
+  await page.goto("/tour/11");
+  const visitor = page.locator("#visitor");
+  const done = (name: string) => expect(page.getByTestId(`try-${name}`)).toHaveClass("done");
+  const shot = async (name: string) => {
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: info.outputPath(`${name}.png`) });
+  };
+  // two houses on one page: the second one waits for the first
+  await expect(visitor.getByTestId("viewer-canvas")).toBeVisible({ timeout: 45_000 });
+  const phone = visitor.getByTestId("icon-icon-1");
+  await expect(phone).toHaveAccessibleName("Arrange a visit");
+  await expect(phone).toHaveAttribute("data-state", "shown");
+  await phone.click();
+  await expect(page.getByTestId("event-log")).toContainText("contact.open");
+  await done("click");
+  await shot("start");
+
+  // half a turn: it is behind the house now
+  const picture = await boxOf(visitor.getByTestId("viewer-canvas"));
+  const middle = { x: picture.x + picture.width / 2, y: picture.y + 12 };
+  await page.mouse.move(middle.x - picture.width / 3, middle.y);
+  await page.mouse.down();
+  await page.mouse.move(middle.x + picture.width / 3, middle.y, { steps: 8 });
+  await page.mouse.up();
+  await expect(phone).toHaveAttribute("data-state", "hidden");
+  await done("behind");
+  await visitor.getByTestId("peel-off").click();
+  await done("inside");
+  await shot("behind");
+
+  await page.getByTestId("tool-icon").click();
+  const living = await boxOf(page.getByTestId("plan-room:room-1"));
+  await page.mouse.click(living.x + living.width * 0.4, living.y + living.height * 0.25);
+  await done("icon");
+  await page.getByTestId("icon-event").fill("hello.world");
+  await page.keyboard.press("Enter");
+  await done("event");
+  const svg =
+    '<svg viewBox="0 0 24 24"><path d="M3 21L12 3l9 18z" fill="#e33"/><circle cx="12" cy="15" r="3" fill="#33e"/></svg>';
+  await page
+    .getByTestId("icon-upload-file")
+    .setInputFiles({ name: "Our Logo.svg", mimeType: "image/svg+xml", buffer: Buffer.from(svg) });
+  await expect(page.getByTestId("icon-picture:icons.our-logo")).toBeChecked();
+  await page.getByTestId("icon-color-purple").click();
+  await page.getByTestId("icon-picture:info").scrollIntoViewIfNeeded();
+  await shot("form");
+  await expect(visitor.locator(".dh-icon-shape")).toHaveCount(1);
+  // the page of the visitor has loaded the house again, and stays as it was
+  await expect(visitor.locator(".dh-icon")).toHaveCount(8);
+  await expect(visitor.getByTestId("peel-label")).toHaveText("First floor");
+  await visitor.getByTestId("peel-off").click();
+  await visitor.evaluate((el: HTMLElement & { setView(view: object): void }) => el.setView({ elevationDeg: 80 }));
+  await visitor.getByRole("button", { name: "Living room", exact: true }).click();
+  await expect(page.getByTestId("event-log")).toContainText("hello.world");
+
+  await page.mouse.move(living.x + living.width * 0.4, living.y + living.height * 0.25);
+  await page.mouse.down();
+  await page.mouse.move(living.x + living.width * 0.5, living.y + living.height * 0.5, { steps: 4 });
+  await page.mouse.up();
+  await done("carry");
+  await page.getByTestId("tool-cancel").click();
+  await page.getByTestId("event-new").scrollIntoViewIfNeeded();
+  await shot("events");
+});
+
+test("tour-14: turns by itself from where it was left", async ({ page }, info) => {
+  test.slow();
+  await page.goto("/tour/14");
+  const canvas = await expectHouse(page);
+  const done = (name: string) => expect(page.getByTestId(`try-${name}`)).toHaveClass("done");
+  await page.getByTestId("tuner-tab-motion").click();
+  await expect(page.getByTestId("tuner-spin-delay")).toBeHidden();
+  await page.getByTestId("tuner-spin").check();
+  await done("on");
+  await page.getByTestId("tuner-spin-delay").fill("1");
+  await done("delay");
+  await page.getByTestId("tuner-spin-direction:cw").check();
+  await done("way");
+  await page.getByTestId("tuner-spin-speed").fill("30");
+  await done("speed");
+  const house = await boxOf(canvas);
+  await page.mouse.move(house.x + 60, house.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(house.x + 160, house.y + 60, { steps: 5 });
+  await page.mouse.up();
+  await done("stop");
+  const view = () =>
+    page
+      .getByTestId("tuner-preview")
+      .evaluate(() => document.querySelector("[data-testid=tuner-view-now]")?.textContent?.match(/[\d.]+(?=°)/g) ?? []);
+  const left = await view();
+  await page.waitForTimeout(3500);
+  const later = await view();
+  expect(later[0]).not.toBe(left[0]);
+  expect(later[1]).toBe(left[1]);
+  await page.screenshot({ path: info.outputPath("motion.png") });
+});
+
+test("tour-15: evening, night, a whole day, sun put by hand", async ({ page }, info) => {
+  test.slow();
+  await page.goto("/tour/15");
+  await expectHouse(page);
+  const done = (name: string) => expect(page.getByTestId(`try-${name}`)).toHaveClass("done");
+  const shot = async (name: string) => {
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: info.outputPath(`${name}.png`) });
+  };
+  await page.getByTestId("tuner-tab-light").click();
+  await page.getByTestId("tuner-light-golden").click();
+  await done("hour");
+  await shot("evening");
+  await page.getByTestId("tuner-light-night").click();
+  await done("night");
+  await shot("night");
+  await page.getByTestId("tuner-light-overcast").click();
+  await shot("cloudy");
+  await page.getByTestId("tuner-sun-mode:animated").check();
+  await done("day");
+  await page.getByTestId("tuner-sun-mode:fixed").check();
+  const sky = await boxOf(page.getByTestId("sun-compass"));
+  await page.mouse.click(sky.x + sky.width * 0.25, sky.y + sky.height * 0.6);
+  await done("sun");
+  await page.getByTestId("tuner-sun-relative:camera").check();
+  await done("relative");
+  await page.getByTestId("tuner-glass:opaque").check();
+  await done("glass");
+  await shot("glass");
+});
+
+test("tour-16: phone, turned, desktop, other values for narrow screens", async ({ page }, info) => {
+  test.slow();
+  await page.goto("/tour/16");
+  await expectHouse(page);
+  const done = (name: string) => expect(page.getByTestId(`try-${name}`)).toHaveClass("done");
+  const canvas = page.getByTestId("viewer-canvas");
+  const widthOf = () => canvas.evaluate((el) => el.clientWidth);
+  const shot = async (name: string) => {
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: info.outputPath(`${name}.png`) });
+  };
+  await page.getByTestId("tuner-screen-phone").click();
+  expect(await widthOf()).toBe(390);
+  await shot("phone");
+  await page.getByTestId("tuner-screen-turn").click();
+  expect(await widthOf()).toBe(760);
+  await page.getByTestId("tuner-screen-desktop").click();
+  expect(await widthOf()).toBe(1920);
+  await shot("desktop");
+  await page.getByTestId("tuner-tab-screens").click();
+  await page.getByTestId("tuner-width-add").click();
+  expect(await widthOf()).toBe(600);
+  await page.getByTestId("tuner-tab-view").click();
+  const house = await boxOf(canvas);
+  await page.mouse.move(house.x + house.width / 2, house.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(house.x + house.width * 0.9, house.y + 20, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByTestId("tuner-view-now")).not.toContainText("140.0°");
+  for (const name of ["phone", "rotate", "desktop", "narrow", "other"]) {
+    await done(name);
+  }
+  await shot("narrow");
+  await page.getByTestId("tuner-all-screens").click();
+  await expect(page.getByTestId("tuner-view-now")).toContainText("140.0°");
 });
 
 test("inside of the family house, floor by floor", async ({ page }, info) => {
@@ -907,9 +1083,9 @@ test("tuner: the house turns by itself after the set time", async ({ page }, inf
   await page.goto("/tuner?project=example-cottage");
   const canvas = await expectHouse(page);
   await page.getByTestId("tuner-tab-motion").click();
+  await page.getByTestId("tuner-spin").check();
   await page.getByTestId("tuner-spin-delay").fill("1");
   await page.getByTestId("tuner-spin-speed").fill("30");
-  await page.getByTestId("tuner-spin").check();
   await page.screenshot({ path: info.outputPath("motion.png") });
   const still = await canvas.screenshot();
   await page.waitForTimeout(4000);

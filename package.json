@@ -17,6 +17,7 @@
     "golden:update": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/golden.ts",
     "examples:update": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/examples.ts",
     "defaults:restore": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/restore-defaults.ts",
+    "icons:index": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/icons-index.ts",
     "plugins:index": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/plugins-index.ts",
     "renders": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/renders.ts",
     "build": "NODE_OPTIONS= node --env-file .env dollhouse/scripts/build.ts",

@@ -48,6 +48,25 @@ function clockwise(design: Design): Design {
   return {
     ...design,
     openings: otherEnd(design),
+    icons: design.icons.map((icon) => {
+      const { anchor } = icon;
+      const room = design.rooms.find(({ id }) => id === anchor.entityId);
+      const index = room?.footprint.findIndex(({ id }) => id === anchor.edgeId) ?? -1;
+      const [from, to] = [room?.footprint[index], room?.footprint[(index + 1) % (room?.footprint.length ?? 1)]];
+      const [x, y, z] = anchor.normal;
+      return from && to
+        ? {
+            ...icon,
+            anchor: {
+              ...anchor,
+              edgeId: to.id,
+              x: snap(Math.hypot(to.x - from.x, to.z - from.z) - anchor.x),
+              z: snap(0 - anchor.z),
+              normal: [0 - x, y, 0 - z] as typeof anchor.normal,
+            },
+          }
+        : icon;
+    }),
     furniture: design.furniture.map((item) => {
       const { place } = item;
       const room = design.rooms.find(({ id }) => id === item.roomId);
@@ -120,9 +139,20 @@ describe("repairDesign", () => {
     (broken.rooms[1] as { id: string }).id = "room-3";
     (broken.rooms[2] as { walls: Record<string, unknown> }).walls["nowhere"] = { kind: "low" };
     const { design: repaired, changes } = repairDesign(broken, createSequentialIds);
-    // the fifth: furniture of the room which got another name
-    assert.strictEqual(changes.length, 5, changes.join("; "));
+    // the last two: furniture and an icon of the room which got another name
+    assert.strictEqual(changes.length, 6, changes.join("; "));
     assert.ok(validateDesign(repaired).ok);
+  });
+
+  it("icons of things which are not there are dropped, events they send are listed", () => {
+    const { design } = allHouses().find(({ key }) => key === "example-family-house") as { design: Design };
+    const [first, second] = structuredClone(design.icons) as [Design["icons"][number], Design["icons"][number]];
+    first.anchor.entityId = "gone";
+    const broken = { ...design, icons: [first, { ...second, id: first.id }], events: [] };
+    const { design: repaired, changes } = repairDesign(broken, createSequentialIds);
+    assert.strictEqual(changes.length, 3, changes.join("; "));
+    assert.ok(validateDesign(repaired).ok);
+    assert.deepStrictEqual((repaired as Design).events, [second.event]);
   });
 
   it("older format and nonsense", () => {

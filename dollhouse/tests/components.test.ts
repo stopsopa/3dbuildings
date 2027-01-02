@@ -14,6 +14,8 @@ import type { TestServer } from "./helpers/server.ts";
 import { startServer } from "./helpers/server.ts";
 import { createClient } from "../src/client/client.ts";
 import { buildScene } from "../src/core/build.ts";
+import { eventsOf } from "../src/core/events-module.ts";
+import type { Config, Design } from "../src/core/schema/index.ts";
 import { emptyDesign } from "../src/core/schema/index.ts";
 import type { Bounds, Part, Vec3 } from "../src/core/parts.ts";
 import { boundsOf } from "../src/core/parts.ts";
@@ -31,7 +33,13 @@ const { createDollhouseProjects } = await import("../src/projects/projects.ts");
 
 const complete = readDefault("example-family-house");
 /** most tests are about the house, and count what is drawn */
-const house = { ...complete, furniture: [], site: { northDeg: 0, ground: [], fences: [], props: [] } };
+const house = {
+  ...complete,
+  furniture: [],
+  site: { northDeg: 0, ground: [], fences: [], props: [] },
+  icons: [],
+  events: [],
+};
 const WALLS = buildScene(house).parts.length;
 
 let server: TestServer;
@@ -342,9 +350,9 @@ describe("viewer", () => {
     const stopped = azimuth();
     pass(2900);
     assert.strictEqual(azimuth(), stopped);
-    // back to the start view first
+    // on from where it was left
     pass(1000);
-    assert.ok(azimuth() < stopped);
+    assert.ok(azimuth() > stopped && azimuth() < stopped + 10);
     fake.setVisible(false);
     const hidden = azimuth();
     pass(5000);
@@ -463,6 +471,104 @@ describe("viewer", () => {
     send("pointerdown");
     send("pointerup");
     assert.strictEqual(openings.length, 2);
+  });
+
+  it("icons: buttons above the house, a click reaches the page, those behind the house are inert", async () => {
+    const { el, fake, warnings, viewer } = mount({ design: complete });
+    const told = collect(el, "event");
+    const heard: unknown[] = [];
+    const listener = (event: CustomEvent) => heard.push(event.detail.label);
+    viewer.on("parking.open", listener);
+    viewer.on("parking.opne", listener);
+    await viewer.ready;
+    assert.match(String(warnings.at(-1)?.["message"]), /no event "parking.opne".*it has:.*parking.open/);
+    fake.frame();
+    const button = (picture: string) => {
+      const id = complete.icons.find((icon) => icon.picture === picture)?.id;
+      return byTestId<HTMLButtonElement>(`icon-${id}`, el);
+    };
+    const car = button("car");
+    assert.strictEqual(car.getAttribute("aria-label"), "Two parking places");
+    assert.match(car.style.transform, /^translate\(/);
+    assert.strictEqual(car.inert, false);
+    car.click();
+    const { id: iconId, anchor } = complete.icons.find(({ picture }) => picture === "car") as Design["icons"][number];
+    const label = "Two parking places";
+    assert.deepStrictEqual(told, [{ event: "parking.open", iconId, label, entityId: anchor.entityId }]);
+    assert.deepStrictEqual(heard, [label]);
+    viewer.off("parking.open", listener);
+    car.click();
+    assert.strictEqual(heard.length, 1);
+
+    // rooms are closed, then the roof is off and the eye above
+    assert.strictEqual(button("bed").inert, true);
+    viewer.setConfig({ interior: { peel: { animate: false } } });
+    viewer.setView({ elevationDeg: 75 });
+    viewer.setPeel(1);
+    fake.frame();
+    fake.advance(200);
+    assert.strictEqual(button("bed").inert, false);
+    assert.strictEqual(button("kitchen").inert, true);
+    // nothing hides them then, but those which are off with their floor
+    viewer.setConfig({ icons: { occlusion: "always", scale: 2 }, interior: { peel: { animate: false } } });
+    fake.frame();
+    assert.strictEqual(button("kitchen").inert, false);
+    viewer.setPeel(2);
+    fake.frame();
+    // its floor is there now, the one of the bed is not
+    assert.deepStrictEqual([button("kitchen").inert, button("bed").inert], [false, true]);
+    assert.strictEqual(byTestId("icons", el).style.getPropertyValue("--dh-icon-size"), "80px");
+  });
+
+  it("icons: focusIcon opens the floor, turns the camera there and gives the focus. A hand stops it", async () => {
+    const { el, fake, viewer } = mount({ design: complete });
+    await viewer.ready;
+    fake.frame();
+    viewer.setConfig({ interior: { peel: { animate: false } } });
+    const bed = complete.icons.find(({ picture }) => picture === "bed")?.id as string;
+    assert.strictEqual(viewer.focusIcon("icon-nobody"), false);
+    assert.strictEqual(viewer.focusIcon(bed), true);
+    assert.strictEqual(viewer.getPeel(), 1);
+    // on the front of the house, looked at from the back
+    const phone = complete.icons.find(({ picture }) => picture === "phone")?.id as string;
+    viewer.setView({ azimuthDeg: 0 });
+    viewer.setPeel(0);
+    const start = viewer.getView();
+    assert.strictEqual(viewer.focusIcon(phone), true);
+    assert.strictEqual(viewer.getPeel(), 0);
+    for (let step = 0; step < 20; step += 1) {
+      fake.advance(50);
+      fake.frame();
+    }
+    fake.advance(200);
+    assert.notDeepStrictEqual(viewer.getView(), start);
+    assert.strictEqual(document.activeElement, byTestId(`icon-${phone}`, el));
+    assert.strictEqual(byTestId(`icon-${phone}`, el).inert, false);
+
+    viewer.setView({ azimuthDeg: 10 });
+    viewer.setView({ azimuthDeg: 200 }, { animate: true });
+    fake.advance(100);
+    fake.frame();
+    el.dispatchEvent(new Event("pointerdown"));
+    const stopped = viewer.getView().azimuthDeg;
+    fake.advance(1000);
+    fake.frame();
+    assert.strictEqual(viewer.getView().azimuthDeg, stopped);
+  });
+
+  it("icons: a page built with the events of an older house is told what has changed", async () => {
+    const events = eventsOf({ ...complete, events: ["shed.open", ...complete.events.slice(1)] });
+    const old = mount({ design: complete, events });
+    await old.viewer.ready;
+    const [gone] = complete.events;
+    const stale = (warnings: Record<string, unknown>[]) => warnings.filter(({ code }) => code === "stale-events");
+    assert.match(
+      String(stale(old.warnings)[0]?.["message"]),
+      new RegExp(`added \\[${gone}\\], removed \\[shed.open\\]`),
+    );
+    const fresh = mount({ design: complete, events: eventsOf(complete) });
+    await fresh.viewer.ready;
+    assert.deepStrictEqual(stale(fresh.warnings), []);
   });
 
   it("quality: a slow drag lowers it after the drag, not during it", async () => {
@@ -1072,6 +1178,96 @@ describe("editor", () => {
       assert.ok(pieces().length >= 2);
     });
 
+    it("icons: put down on the plan and in the house, form, events, dragged, saved", async () => {
+      const { el, fake, backend, editor, key, drag, press } = await empty();
+      press("tool-rectangle");
+      drag([0, 0], [4, 3]);
+      press("tool-icon");
+      drag([2, 1], [2, 1]);
+      fake.frame();
+      const label = byTestId<HTMLInputElement>("icon-label", el);
+      assert.strictEqual(byTestId<HTMLInputElement>("icon-event", el).value, "room-1.open");
+      type(label, "Our room");
+      byTestId("icon-picture:star", el).click();
+      byTestId("icon-color-red", el).click();
+      const svg = '<svg viewBox="0 0 24 24"><path d="M4 4h16v16z" fill="red"/></svg>';
+      const input = byTestId<HTMLInputElement>("icon-upload-file", el);
+      Object.defineProperty(input, "files", {
+        value: [new NodeFile([svg], "Our Logo.svg", { type: "image/svg+xml" })],
+        configurable: true,
+      });
+      input.dispatchEvent(new Event("change"));
+      await until(() => fake.frame() >= 0 && el.querySelector('[data-testid="icon-picture:icons.our-logo"]'), "upload");
+      // white on the colour, or as it was painted
+      const inHouse = () => el.querySelector("[data-testid=icons] .dh-icon-badge");
+      fake.frame();
+      assert.match((inHouse()?.firstElementChild as HTMLElement).className, /dh-icon-shape/);
+      byTestId("icon-own-colors", el).click();
+      fake.frame();
+      assert.strictEqual(inHouse()?.firstElementChild?.localName, "img");
+      byTestId("icon-picture:star", el).click();
+      fake.frame();
+      assert.ok(byTestId("icon-picture:icons.our-logo", el));
+      const event = byTestId<HTMLInputElement>("icon-event", el);
+      event.value = "not a name";
+      event.dispatchEvent(new Event("change"));
+      assert.match(byTestId("icon-event-error", el).textContent ?? "", /like kitchen.open/);
+      event.value = "hello.world";
+      event.dispatchEvent(new Event("change"));
+      fake.frame();
+      fake.frame();
+
+      // in the house: on the outside of a wall
+      const canvas = byTestId("viewer-canvas", el);
+      const send = (name: string, point: Vec3) => {
+        const where = pixelOf(backend.log.cameras.at(-1) as Camera, point);
+        canvas.dispatchEvent(new PointerEvent(name, { pointerId: 1, button: 0, ...where }));
+        fake.frame();
+      };
+      press("tool-icon");
+      send("pointerdown", [4.15, 1.5, 1.5]);
+      send("pointerup", [4.15, 1.5, 1.5]);
+      fake.frame();
+      const client = createClient(server.settings);
+      assert.strictEqual(await editor.flush(), true);
+      const { icons, events, rooms } = (await client.readDesign(key)).data as Design;
+      assert.strictEqual(icons.length, 2);
+      const [first, second] = icons as [Design["icons"][number], Design["icons"][number]];
+      assert.deepStrictEqual(
+        [first.label, first.picture, first.color, first.event],
+        ["Our room", "star", "#c5221f", "hello.world"],
+      );
+      assert.deepStrictEqual(events, ["hello.world", "room-1.open"]);
+      assert.strictEqual(second.anchor.entityId, rooms[0]?.id);
+      assert.ok(second.anchor.edgeId && Math.abs(second.anchor.y - 1.5) < 0.2);
+
+      // taken on the house and dragged along the wall
+      send("pointerdown", [4.2, second.anchor.y, 1.5]);
+      assert.strictEqual(byTestId("house-caption", el).textContent?.includes("icon"), false);
+      send("pointermove", [4.15, 1.5, 2.3]);
+      send("pointerup", [4.15, 1.5, 2.3]);
+      assert.strictEqual(await editor.flush(), true);
+      const moved = ((await client.readDesign(key)).data as Design).icons[1]?.anchor;
+      assert.ok(Math.abs(Math.abs((moved?.x ?? 0) - second.anchor.x) - 0.8) < 0.15, JSON.stringify(moved));
+
+      // the list of the whole house: a used one stays, renaming goes to the icon
+      press("tool-cancel");
+      fake.frame();
+      byTestId("event-delete:hello.world", el).click();
+      const field = byTestId<HTMLInputElement>("event:hello.world", el);
+      field.value = "hello.you";
+      field.dispatchEvent(new Event("change"));
+      type(byTestId<HTMLInputElement>("event-new", el), "later");
+      press("event-add");
+      fake.frame();
+      // deleted with the room it is on
+      press("tool-select");
+      assert.strictEqual(await editor.flush(), true);
+      const last = (await client.readDesign(key)).data as Design;
+      assert.deepStrictEqual(last.events, ["hello.you", "later", "room-1.open"]);
+      assert.strictEqual(last.icons[0]?.event, "hello.you");
+    });
+
     it("garden in the house: thing put down, carried, picked from another plan, one step to undo", async () => {
       const { el, fake, backend, editor, key, drag, press } = await empty();
       press("tool-rectangle");
@@ -1275,11 +1471,14 @@ describe("tuner", () => {
     const options = { settings: server.settings, environment: fake.environment, createBackend: backend.create };
     const tuner = keep(createDollhouseTuner(el, { projectKey: key, ...options }));
     await tuner.ready;
+    // moved, and left there
     byTestId("viewer-canvas", el).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
-    byTestId("tuner-use-view", el).click();
+    fake.advance(300);
     assert.strictEqual(await tuner.flush(), true);
     const { data } = (await createClient(server.settings).readConfig(key)) ?? { data: null };
-    assert.deepStrictEqual(data, { schemaVersion: 0, view: { azimuthDeg: 155, elevationDeg: 25, distance: 1 } });
+    const { tunedFor, ...rest } = data as Config;
+    assert.deepStrictEqual(rest, { schemaVersion: 0, view: { azimuthDeg: 155, elevationDeg: 25, distance: 1 } });
+    assert.strictEqual(tunedFor?.levels, 2);
     const viewer = keep(createDollhouseViewer(mountPoint(), { projectKey: key, ...options }));
     await viewer.ready;
     assert.strictEqual(viewer.getView().azimuthDeg, 155);
@@ -1288,14 +1487,15 @@ describe("tuner", () => {
   it("limits: taken from the camera, felt at once, dropped again", async () => {
     const key = await newProject();
     const el = mountPoint();
-    const options = { environment: createFakeEnvironment().environment, createBackend: createNullBackend().create };
+    const fake = createFakeEnvironment();
+    const options = { environment: fake.environment, createBackend: createNullBackend().create };
     const tuner = keep(createDollhouseTuner(el, { projectKey: key, settings: server.settings, ...options }));
     await tuner.ready;
     const zoomIn = () => byTestId("viewer-canvas", el).dispatchEvent(new KeyboardEvent("keydown", { key: "+" }));
     zoomIn();
     byTestId("tuner-closest", el).click();
     zoomIn();
-    byTestId("tuner-use-view", el).click();
+    fake.advance(300);
     assert.strictEqual(await tuner.flush(), true);
     const client = createClient(server.settings);
     const saved = (await client.readConfig(key))?.data;
@@ -1360,18 +1560,202 @@ describe("tuner", () => {
     );
   });
 
+  async function openTuner(key: string) {
+    const el = mountPoint();
+    const fake = createFakeEnvironment();
+    const backend = createNullBackend();
+    const options = { settings: server.settings, environment: fake.environment, createBackend: backend.create };
+    const tuner = keep(createDollhouseTuner(el, { projectKey: key, ...options }));
+    await tuner.ready;
+    const saved = async () => {
+      assert.strictEqual(await tuner.flush(), true);
+      return (await createClient(server.settings).readConfig(key))?.data as Config;
+    };
+    return { el, fake, backend, tuner, saved };
+  }
+
+  it("start view: where the house is left, also moved aside. Changing something else leaves it there", async () => {
+    const { el, fake, backend, saved } = await openTuner(await newProject());
+    const canvas = byTestId("viewer-canvas", el);
+    const send = (name: string, x: number, y: number, more = {}) =>
+      canvas.dispatchEvent(
+        new PointerEvent(name, { bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: y, ...more }),
+      );
+    send("pointerdown", 0, 0, { button: 2 });
+    send("pointermove", 120, 40);
+    // the hand rests, but still holds it
+    fake.advance(1000);
+    send("pointermove", 130, 77);
+    send("pointerup", 130, 77);
+    fake.advance(300);
+    fake.frame();
+    const eye = () => backend.log.cameras.at(-1)?.position.map((value) => value.toFixed(2));
+    const left = eye();
+    const { view } = await saved();
+    assert.ok(view?.targetOffset?.every((value) => value !== 0));
+    type(byTestId<HTMLInputElement>("tuner-ambient", el), "1");
+    fake.frame();
+    assert.deepStrictEqual(eye(), left);
+    byTestId("tuner-start-view", el).click();
+    fake.frame();
+    assert.deepStrictEqual(eye(), left);
+    // one move = one step back
+    byTestId("tuner-view-undo", el).click();
+    assert.deepStrictEqual((await saved()).view?.targetOffset, [0, 0, 0]);
+    // in another tab it is only looked at
+    byTestId("tuner-tab-light", el).click();
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    fake.advance(300);
+    assert.strictEqual((await saved()).view?.azimuthDeg, 145);
+  });
+
+  it("light: ready-made, by the hour, by itself. Saved, shown at once", async () => {
+    const { el, fake, backend, saved } = await openTuner(await newProject());
+    const light = () => backend.log.lightings.at(-1);
+    const noon = light();
+    byTestId("tuner-light-night", el).click();
+    assert.ok((light()?.sunIntensity ?? 9) < (noon?.sunIntensity ?? 0) / 4);
+    assert.ok((light()?.glow ?? 0) > 0.9);
+    assert.match(byTestId("viewer-canvas", el).style.background, /gradient/);
+    byTestId("tuner-sun-mode:animated", el).click();
+    const before = light()?.sun;
+    for (let step = 0; step < 20; step += 1) {
+      fake.advance(100);
+    }
+    assert.notDeepStrictEqual(light()?.sun, before);
+    byTestId("tuner-sun-mode:fixed", el).click();
+    byTestId("tuner-sky:none", el).click();
+    byTestId("tuner-shadows", el).click();
+    assert.deepStrictEqual([light()?.shadows, light()?.glow], [0, 0]);
+    const { lighting } = await saved();
+    assert.deepStrictEqual([lighting?.sun?.mode, lighting?.sky, lighting?.shadows?.enabled], ["fixed", "none", false]);
+  });
+
+  it("values say where they come from, narrow screens have their own", async () => {
+    const { el, fake, backend, saved } = await openTuner(await newProject());
+    const back = byTestId("tuner-ambient-back", el);
+    assert.strictEqual(back.hidden || back.parentElement?.hidden, true);
+    type(byTestId<HTMLInputElement>("tuner-ambient", el), "2");
+    const turnTo = (key: string) => {
+      byTestId("viewer-canvas", el).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      fake.advance(300);
+    };
+    turnTo("ArrowRight");
+    type(byTestId<HTMLInputElement>("tuner-width", el), "600");
+    byTestId("tuner-width-add", el).click();
+    assert.match(byTestId("tuner-editing", el).textContent ?? "", /600/);
+    assert.strictEqual(byTestId("tuner-ambient-from", el).textContent, "as on all sizes");
+    type(byTestId<HTMLInputElement>("tuner-ambient", el), "3");
+    turnTo("ArrowLeft");
+    turnTo("ArrowLeft");
+    byTestId("tuner-all-screens", el).click();
+    assert.strictEqual(byTestId<HTMLInputElement>("tuner-ambient", el).value, "2");
+    assert.match(byTestId("tuner-view-now", el).textContent ?? "", /Direction/);
+    const config = await saved();
+    assert.strictEqual(config.view?.azimuthDeg, 155);
+    const [narrow] = config.responsive?.breakpoints ?? [];
+    assert.deepStrictEqual(
+      [narrow?.maxWidth, narrow?.overrides.view?.azimuthDeg, narrow?.overrides.lighting],
+      [600, 135, { ambient: { intensity: 3 } }],
+    );
+    byTestId("tuner-ambient-back", el).click();
+    byTestId("tuner-view-usual", el).click();
+    const empty = await saved();
+    assert.deepStrictEqual([empty.view, empty.lighting], [undefined, undefined]);
+    byTestId("tuner-view-undo", el).click();
+    assert.strictEqual((await saved()).view?.azimuthDeg, 155);
+
+    // a visitor with a phone, who then turns it
+    const phone = createFakeEnvironment({ width: 400, height: 700 });
+    const viewer = keep(
+      createDollhouseViewer(mountPoint(), {
+        design: house,
+        environment: phone.environment,
+        createBackend: backend.create,
+        projectConfig: config,
+      }),
+    );
+    await viewer.ready;
+    assert.strictEqual(viewer.getView().azimuthDeg, 135);
+    phone.resize({ width: 700, height: 400 });
+    assert.strictEqual(viewer.getView().azimuthDeg, 155);
+    // once it was turned by hand it stays so
+    viewer.setView({ azimuthDeg: 77 });
+    phone.resize({ width: 400, height: 700 });
+    assert.strictEqual(viewer.getView().azimuthDeg, 77);
+  });
+
+  it("the house changed since: the editor suggests to look, the tuner says what is different until it is fine", async () => {
+    const key = await newProject();
+    const client = createClient(server.settings);
+    const first = await openTuner(key);
+    byTestId("tuner-pan", first.el).click();
+    await first.saved();
+    assert.strictEqual(byTestId("tuner-retune", first.el).childElementCount, 0);
+    first.tuner.destroy();
+
+    const el = mountPoint();
+    const suggestions = collect(el, "retune-suggested");
+    const editor = keep(
+      createDollhouseEditor(el, {
+        projectKey: key,
+        settings: server.settings,
+        environment: createFakeEnvironment().environment,
+        createBackend: createNullBackend().create,
+      }),
+    );
+    await editor.ready;
+    byTestId("level-add", el).click();
+    await editor.flush();
+    const wider = {
+      ...house,
+      rooms: house.rooms.map((room) => ({ ...room, footprint: room.footprint.map((at) => ({ ...at, x: at.x * 2 })) })),
+      roofs: [],
+      chimneys: [],
+      openings: [],
+      stairs: [],
+    };
+    editor.destroy();
+    assert.deepStrictEqual(suggestions, []);
+    await client.writeDesign(key, wider);
+
+    const { el: again, saved } = await openTuner(key);
+    assert.match(byTestId("tuner-retune", again).textContent ?? "", /Tuned for .* The house is now/);
+    const was = (await client.readConfig(key))?.data.tunedFor;
+    byTestId("tuner-pan", again).click();
+    assert.deepStrictEqual((await saved()).tunedFor?.size, was?.size);
+    byTestId("tuner-retune-good", again).click();
+    assert.strictEqual(byTestId("tuner-retune", again).childElementCount, 0);
+    assert.notDeepStrictEqual((await saved()).tunedFor?.size, was?.size);
+  });
+
+  it("icons: size and what happens behind the house: saved, shown at once", async () => {
+    const key = await newProject();
+    await createClient(server.settings).writeDesign(key, complete);
+    const el = mountPoint();
+    const { environment } = createFakeEnvironment();
+    const options = { settings: server.settings, environment, createBackend: createNullBackend().create };
+    const tuner = keep(createDollhouseTuner(el, { projectKey: key, ...options }));
+    await tuner.ready;
+    type(byTestId<HTMLInputElement>("tuner-icon-scale", el), "1.5");
+    byTestId("tuner-icon-occlusion:dim", el).click();
+    assert.strictEqual(await tuner.flush(), true);
+    const saved = await createClient(server.settings).readConfig(key);
+    assert.deepStrictEqual(saved?.data.icons, { scale: 1.5, occlusion: "dim" });
+  });
+
   it("number out of range is refused next to the field", async () => {
     const key = await newProject();
     const el = mountPoint();
     const options = { environment: createFakeEnvironment().environment, createBackend: createNullBackend().create };
     const tuner = keep(createDollhouseTuner(el, { projectKey: key, settings: server.settings, ...options }));
     await tuner.ready;
-    const input = byTestId<HTMLInputElement>("tuner-distance", el);
+    const input = byTestId<HTMLInputElement>("tuner-zoom-min", el);
     input.value = "50";
     assert.ok(input.hasAttribute("data-gcp-number"));
     assert.strictEqual(input.getAttribute("data-gcp-number-pixels"), "5");
     input.dispatchEvent(new Event("input"));
-    assert.match(byTestId("tuner-distance-error", el).textContent ?? "", /0\.4 to 3/);
+    assert.match(byTestId("tuner-zoom-min-error", el).textContent ?? "", /0\.1 to 3/);
     assert.strictEqual(byTestId("tuner-status", el).dataset["state"], "saved");
   });
 });

@@ -12,6 +12,7 @@ import { describeScene } from "../../tools/describe-scene.ts";
 import { createClient, DollhouseApiError } from "../client/client.ts";
 import { buildScene } from "../core/build.ts";
 import { eventsModuleRevision } from "../core/events-module.ts";
+import type { Design } from "../core/schema/types.ts";
 import { ENDPOINT_NAMES, ENDPOINTS } from "../settings/endpoints.ts";
 import { FsStorage } from "./fs-storage.ts";
 import { dollhouseMiddleware } from "./middleware.ts";
@@ -225,6 +226,24 @@ describe("client - middleware - storage", () => {
     await assert.rejects(client.writeAsset(key, "c.png", svg("<html>")), failsWith(422, "bad-asset"));
     await assert.rejects(client.writeAsset(key, "c.svg", svg("<html>")), failsWith(422, "bad-svg"));
     await assert.rejects(client.writeAsset(key, "c.html", png), failsWith(422, "bad-asset-path"));
+    // one which an icon shows stays
+    const design = (await client.readDesign(key)).data as Design;
+    const anchor: Design["icons"][number]["anchor"] = {
+      entityId: design.rooms[0]?.id as string,
+      ...{ x: 0, y: 1, z: 0, normal: [0, 1, 0] },
+    };
+    const icons = [{ id: "icon-own", anchor, picture: "icons.a", label: "Ours", event: "ours.open" }];
+    await client.writeDesign(key, { ...design, icons, events: ["ours.open", "later"] });
+    await assert.rejects(client.deleteAsset(key, "icons/a.svg"), failsWith(409, "asset-in-use"));
+    const events = await (await send(`/projects/${key}/events.ts`)).text();
+    assert.match(events, /DOLLHOUSE_EVENTS = \["later","ours\.open"\] as const/);
+    assert.match(events, /"icon-own": "ours\.open"/);
+    // only the picture of the project is made again and again
+    const other = new Blob([png, Uint8Array.from([2])], { type: "image/png" });
+    await client.writeAsset(key, "preview.png", png);
+    await client.writeAsset(key, "preview.png", other);
+    assert.strictEqual((await client.readManifest(key)).assets["preview"]?.size, 10);
+    await client.deleteAsset(key, "preview.png");
     await client.deleteAsset(key, "b.png");
     assert.deepStrictEqual(Object.keys((await client.readManifest(key)).assets), ["icons.a"]);
   });

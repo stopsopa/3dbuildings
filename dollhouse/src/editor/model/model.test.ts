@@ -28,6 +28,7 @@ import { pick } from "./selection.ts";
 import { snapPoint } from "./snap.ts";
 import type { Layer, Tool, ToolContext, ToolName } from "./tools.ts";
 import { createTool } from "./tools.ts";
+import { dropLostIcons } from "../../core/icons/icons.ts";
 import { createUndo } from "./undo.ts";
 
 const LEVEL = "level-ground";
@@ -612,7 +613,12 @@ describe(`random sessions (${SEEDS})`, () => {
       const start = canonicalizeDesign(randomHouse(seed));
       const level = start.levels[0]?.id as string;
       const session = createSession(start, level);
-      const { undo, ids } = session;
+      const { ids } = session;
+      // as the editor does it: icons go with their things
+      const undo = {
+        ...session.undo,
+        apply: (next: Design, merge: string | null = null) => session.undo.apply(dropLostIcons(next), merge),
+      };
       const any = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
       const point = (): [number, number] => [random() * 16 - 8, random() * 16 - 8];
       for (let step = 0; step < 25; step += 1) {

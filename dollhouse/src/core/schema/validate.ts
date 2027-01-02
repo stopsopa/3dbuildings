@@ -10,6 +10,7 @@ import * as v from "valibot";
 
 import { inspectBuilding } from "../geometry/inspect.ts";
 import { signedOutline } from "../geometry/plane.ts";
+import { holdersOf } from "../icons/icons.ts";
 import { finding } from "./codes.ts";
 import { migrateDesign } from "./migrate.ts";
 import { CONFIG_VERSION, configLayerSchema, configSchema, DESIGN_VERSION, designSchema } from "./schemas.ts";
@@ -199,6 +200,21 @@ function checkReferences(design: Design): Finding[] {
     path.forEach((point, at) => unique(point.id, `site.fences[${index}].path[${at}].id`));
   });
   design.site.props.forEach(({ id }, index) => unique(id, `site.props[${index}].id`));
+  const holders = holdersOf(design);
+  design.icons.forEach(({ id, anchor: { entityId, edgeId }, event }, index) => {
+    const path = `icons[${index}]`;
+    unique(id, `${path}.id`);
+    const room = design.rooms.find((candidate) => candidate.id === entityId);
+    if (!holders.has(entityId)) {
+      findings.push(finding("unknown-reference", `${path}.anchor.entityId`, `"${entityId}" not found`, id));
+    } else if (edgeId !== undefined && !room?.footprint.some((corner) => corner.id === edgeId)) {
+      const message = `edge "${edgeId}" not found in "${entityId}"`;
+      findings.push(finding("unknown-reference", `${path}.anchor.edgeId`, message, id));
+    }
+    if (event !== undefined && !design.events.includes(event)) {
+      findings.push(finding("unknown-reference", `${path}.event`, `event "${event}" is not in the list of events`, id));
+    }
+  });
   return findings;
 }
 

@@ -22,6 +22,7 @@ import type {
   Porch,
   Railing,
   Roof,
+  Icon,
   Room,
   Stairs,
   WallSettings,
@@ -39,6 +40,7 @@ import { FsStorage } from "../src/server/fs-storage.ts";
 import { createProjectService } from "../src/server/project-service.ts";
 import { encodePng } from "../tools/png.ts";
 import { complete } from "../tools/models.ts";
+import type { GlyphName } from "../src/core/icons/glyphs.ts";
 import { PASTEL, WOOD } from "../src/core/interior/palette.ts";
 import { renderScene } from "../tools/render.ts";
 
@@ -264,6 +266,49 @@ const withInside = (design: Design, ids: IdGenerator, { rooms = {}, things }: In
   }),
 });
 
+/** on a piece of furniture or a thing in the garden: [which one of its kind, metres above its bottom], or on a wall */
+type Signs = {
+  on: [type: string, which: number, up: number] | { wall: [room: string, wall: number, along: number, up: number] };
+  picture: GlyphName;
+  label: string;
+  event: string;
+  color?: string;
+}[];
+const withIcons = (design: Design, ids: IdGenerator, signs: Signs): Design => ({
+  ...design,
+  icons: signs.map(({ on, ...rest }): Icon => {
+    if (Array.isArray(on)) {
+      const [type, which, up] = on;
+      const things = [...design.furniture, ...design.site.props].filter((thing) => thing.type === type);
+      const { id: entityId } = things[which] as { id: string };
+      return { id: ids("icon"), anchor: { entityId, x: 0, y: up, z: 0, normal: [0, 1, 0] }, ...rest };
+    }
+    const [name, wall, along, up] = on.wall;
+    const room = design.rooms.find((candidate) => candidate.name === name) as Room;
+    const { id: edgeId } = room.footprint[wall] as { id: string };
+    // outside of the wall
+    const anchor: Icon["anchor"] = { entityId: room.id, edgeId, x: along, y: up, z: 0.18, normal: [0, 0, 1] };
+    return { id: ids("icon"), anchor, ...rest };
+  }),
+  events: signs.map(({ event }) => event),
+});
+
+const SIGNS: Signs = [
+  {
+    on: { wall: ["Hall", 1, 2.4, 2.4] },
+    picture: "phone",
+    label: "Arrange a visit",
+    event: "contact.open",
+    color: "#188038",
+  },
+  { on: ["prop.car", 0, 1.8], picture: "car", label: "Two parking places", event: "parking.open" },
+  { on: ["prop.swing", 0, 2.6], picture: "star", label: "Garden for children", event: "garden.open", color: "#c26401" },
+  { on: ["furniture.sofa", 0, 1.1], picture: "sofa", label: "Living room, 30 m²", event: "living.open" },
+  { on: ["furniture.kitchen-run", 0, 2.35], picture: "kitchen", label: "Kitchen", event: "kitchen.open" },
+  { on: ["furniture.bed", 0, 1.1], picture: "bed", label: "Bedroom", event: "bedroom.open", color: "#7b3fc4" },
+  { on: ["furniture.bath", 0, 1], picture: "bath", label: "Bathroom", event: "bathroom.open", color: "#00796b" },
+];
+
 const FURNISHED: Inside = {
   rooms: {
     "Living room": {
@@ -272,17 +317,23 @@ const FURNISHED: Inside = {
       edges: { 1: { color: PASTEL.Ivory, pattern: "stripes", second: PASTEL.Sage } },
     },
     Kitchen: { walls: { color: PASTEL.Butter }, floor: { type: "tiles", color: PASTEL["Pearl grey"] } },
-    Hall: { walls: { color: PASTEL.Ivory }, floor: { type: "tiles", color: PASTEL.Sand } },
+    Hall: {
+      walls: { color: PASTEL.Ivory },
+      floor: { type: "checkerboard", color: PASTEL.Ivory, second: PASTEL.Stone, scale: 0.75, rotationDeg: 45 },
+    },
     Study: {
       walls: { color: PASTEL.Sage },
-      floor: { type: "boards", color: WOOD.Walnut },
+      floor: { type: "herringbone", color: WOOD.Walnut },
     },
     Bedroom: {
       walls: { color: PASTEL.Lavender },
       floor: { type: "carpet", color: PASTEL.Sand },
       edges: { 3: { color: PASTEL.Ivory, pattern: "floral", second: PASTEL.Lilac } },
     },
-    Bathroom: { walls: { color: PASTEL.Sky }, floor: { type: "tiles", color: PASTEL.Ivory } },
+    Bathroom: {
+      walls: { color: PASTEL.Sky },
+      floor: { type: "hexagons", color: PASTEL.Ivory, second: PASTEL["Powder blue"] },
+    },
     "Child's room": {
       walls: { color: PASTEL.Ivory, pattern: "dots", second: PASTEL.Peach },
       floor: { type: "carpet", color: PASTEL.Mint },
@@ -475,7 +526,7 @@ const EXAMPLES: House[] = [
           ["swing", 12.4, 12.4, 90, { seats: "two" }],
         ],
       });
-      return withInside(garden, ids, FURNISHED);
+      return withIcons(withInside(garden, ids, FURNISHED), ids, SIGNS);
     },
     view: { azimuthDeg: 140, elevationDeg: 28, distance: 1 },
   },
@@ -645,7 +696,11 @@ const TOUR: House[] = [
     view: { azimuthDeg: 150, elevationDeg: 45, distance: 1 },
   },
   forTour("tour-12", "Saving and history", "example-cottage"),
+  forTour("tour-11", "Icons and events", "example-family-house"),
   forTour("tour-13", "Tuner: view and limits", "example-family-house"),
+  forTour("tour-14", "Tuner: motion", "example-family-house"),
+  forTour("tour-15", "Tuner: light and glass", "example-family-house"),
+  forTour("tour-16", "Any screen", "example-family-house"),
 ];
 
 /** has everything the engine can do, no matter how odd the house gets */
@@ -993,6 +1048,8 @@ function designOf({ floors, holes = [], stairs = [], railings = [], outside = (d
     conservatories: [],
     furniture: [],
     site: structuredClone(EMPTY_SITE),
+    icons: [],
+    events: [],
   };
   return outside(inside, ids);
 }

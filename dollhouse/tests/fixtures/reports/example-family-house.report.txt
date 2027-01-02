@@ -1,4 +1,4 @@
-TOTAL levels 2 | rooms 9 | parts 171 | triangles 46636 | draw groups 39 | area 3252.70 m2 | volume 226.49 m3
+TOTAL levels 2 | rooms 9 | parts 171 | triangles 46636 | draw groups 39 | area 3252.71 m2 | volume 226.49 m3
 wall room-1/v-1 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box -0.15 0.00 -0.15 .. 0.15 2.70 5.00 | area 27.51 m2 | volume 3.03 m3 | triangles 88 | watertight yes | #a5568889
 wall room-1/v-2+room-3/v-12 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 0.00 0.00 4.95 .. 3.00 2.70 5.05 | area 13.24 m2 | volume 0.58 m3 | triangles 56 | watertight yes | #96e21436
 wall room-1/v-2+room-4/v-16 | slots interior.wall wall.cut wall.exterior.primary | level level-1 | box 3.00 0.00 4.95 .. 6.00 2.70 5.05 | area 17.06 m2 | volume 0.79 m3 | triangles 20 | watertight yes | #84b47bf7
@@ -77,10 +77,10 @@ opening opening-9/leaf-1 | slots frame.primary glass | level level-1 | box 7.46 
 opening opening-9/leaf-2 | slots frame.primary glass | level level-1 | box 8.00 0.96 5.04 .. 8.54 2.04 5.09 | area 1.56 m2 | volume 0.01 m3 | triangles 60 | watertight yes | #c29074ff
 slab floor/room-1 | slots interior.ceiling interior.floor slab.edge | level level-1 | box 0.00 0.00 0.00 .. 6.00 0.01 5.00 | area 60.22 m2 | volume 0.30 m3 | triangles 12 | watertight yes | #d60c0a9f
 slab floor/room-2 | slots interior.ceiling interior.floor slab.edge | level level-1 | box 6.00 0.00 0.00 .. 10.00 0.01 5.00 | area 40.18 m2 | volume 0.20 m3 | triangles 12 | watertight yes | #9b10efdd
-slab floor/room-3 | slots interior.ceiling interior.floor slab.edge | level level-1 | box 0.00 0.00 5.00 .. 3.00 0.01 9.00 | area 24.14 m2 | volume 0.12 m3 | triangles 12 | watertight yes | #341db1e3
-slab floor/room-4 | slots interior.ceiling interior.floor slab.edge | level level-1 | box 3.00 0.00 5.00 .. 6.00 0.01 9.00 | area 24.14 m2 | volume 0.12 m3 | triangles 12 | watertight yes | #861aadca
+slab floor/room-3 | slots interior.ceiling interior.floor slab.edge | level level-1 | box 0.00 0.00 5.00 .. 3.00 0.01 9.00 | area 24.14 m2 | volume 0.12 m3 | triangles 12 | watertight yes | #f691533c
+slab floor/room-4 | slots interior.ceiling interior.floor slab.edge | level level-1 | box 3.00 0.00 5.00 .. 6.00 0.01 9.00 | area 24.14 m2 | volume 0.12 m3 | triangles 12 | watertight yes | #7f00c4a3
 slab floor/room-5 | slots interior.ceiling interior.floor slab.edge | level level-2 | box 0.00 2.45 0.00 .. 5.00 2.71 5.00 | area 55.20 m2 | volume 6.50 m3 | triangles 12 | watertight yes | #282354f9
-slab floor/room-6 | slots interior.ceiling interior.floor slab.edge | level level-2 | box 5.00 2.45 0.00 .. 7.00 2.71 5.00 | area 23.64 m2 | volume 2.60 m3 | triangles 12 | watertight yes | #799e24bd
+slab floor/room-6 | slots interior.ceiling interior.floor slab.edge | level level-2 | box 5.00 2.45 0.00 .. 7.00 2.71 5.00 | area 23.64 m2 | volume 2.60 m3 | triangles 12 | watertight yes | #53fd7cba
 slab floor/room-7 | slots interior.ceiling interior.floor slab.edge | level level-2 | box 7.00 2.45 0.00 .. 10.00 2.71 5.00 | area 34.16 m2 | volume 3.90 m3 | triangles 12 | watertight yes | #d7e039c1
 slab floor/room-8 | slots interior.ceiling interior.floor slab.edge | level level-2 | box 0.00 2.45 5.00 .. 3.00 2.71 9.00 | area 20.98 m2 | volume 1.96 m3 | triangles 32 | watertight yes | #d7a9139c
 slab floor/room-9 | slots interior.ceiling interior.floor slab.edge | level level-2 | box 3.00 2.45 5.00 .. 6.00 2.71 9.00 | area 27.64 m2 | volume 3.12 m3 | triangles 12 | watertight yes | #b0a8b3ae
@@ -116,7 +116,7 @@ pipe pipe/roof-1/v-38/pipe-roof-1-v-38-1 | slots gutter | level level-2 | box 9.
 pipe pipe/roof-1/v-40/pipe-roof-1-v-40-1 | slots gutter | level level-2 | box 9.94 0.05 -0.64 .. 10.01 5.26 -0.20 | area 1.15 m2 | volume 0.02 m3 | triangles 60 | watertight yes | #eea0a90d
 gutter gutter/roof-2 | slots gutter | level level-2 | box -0.67 5.25 5.55 .. 3.67 5.31 9.40 | area 3.62 m2 | volume 0.01 m3 | triangles 240 | watertight yes | #9ce183b1
 pipe pipe/roof-2/v-41/pipe-roof-2-v-41-1 | slots gutter | level level-2 | box -0.64 0.05 8.94 .. -0.20 5.26 9.01 | area 1.15 m2 | volume 0.02 m3 | triangles 60 | watertight yes | #50f2ca3c
-pipe pipe/roof-2/v-43/pipe-roof-2-v-43-1 | slots gutter | level level-2 | box 3.20 2.75 8.94 .. 3.65 5.26 9.01 | area 0.57 m2 | volume 0.01 m3 | triangles 60 | watertight yes | #9ae98413
+pipe pipe/roof-2/v-43/pipe-roof-2-v-43-1 | slots gutter | level level-2 | box 3.06 2.75 8.94 .. 3.65 5.26 9.01 | area 0.58 m2 | volume 0.01 m3 | triangles 60 | watertight yes | #2574cf97
 furniture furniture-1 | slots furniture | level level-1 | box 3.20 0.01 1.65 .. 5.60 0.03 3.35 | area 26.36 m2 | volume 0.11 m3 | triangles 48 | watertight yes | #1b13c7e6
 furniture furniture-10 | slots furniture | level level-1 | box 7.74 0.01 2.50 .. 8.16 0.87 2.95 | area 1.23 m2 | volume 0.02 m3 | triangles 212 | watertight yes | #b53a0470
 furniture furniture-11 | slots furniture | level level-1 | box 8.44 0.01 2.50 .. 8.87 0.87 2.95 | area 1.23 m2 | volume 0.02 m3 | triangles 212 | watertight yes | #ed672d07

@@ -4,7 +4,9 @@
  */
 import * as v from "valibot";
 
-export const DESIGN_VERSION = 6;
+import { FLOOR_TYPES, WALL_PATTERNS } from "../interior/names.ts";
+
+export const DESIGN_VERSION = 7;
 export const CONFIG_VERSION = 0;
 
 /** coordinates beyond this are a mistake, not a house */
@@ -26,14 +28,31 @@ const pluginId = v.pipe(v.string(), v.regex(/^[a-z]+\.[a-z0-9-]+$/, "expected a 
 export const DEFAULT_FRAME = "frame.upvc-white";
 
 const hex = v.pipe(v.string(), v.regex(/^#[0-9a-f]{6}$/i, "expected a colour like #f6f1e7"));
+const patternScale = v.pipe(finite, v.minValue(0.1), v.maxValue(10));
+const pictureKey = v.pipe(v.string(), v.regex(/^[a-zA-Z0-9._-]{1,200}$/, "expected the key of an uploaded picture"));
 /** surface of a wall inside. image: key of an uploaded picture. scale: 1 = usual size, of an image its width in metres */
 const finish = v.strictObject({
   color: hex,
-  pattern: v.optional(v.picklist(["stripes", "dots", "floral", "geometric", "linen"])),
+  pattern: v.optional(v.picklist(WALL_PATTERNS)),
   second: v.optional(hex),
-  scale: v.optional(v.pipe(finite, v.minValue(0.1), v.maxValue(10))),
-  image: v.optional(v.pipe(v.string(), v.regex(/^[a-zA-Z0-9._-]{1,200}$/, "expected the key of an uploaded picture"))),
+  scale: v.optional(patternScale),
+  image: v.optional(pictureKey),
 });
+/** image: shown in place of the type */
+const floorFinish = v.strictObject({
+  type: v.picklist(FLOOR_TYPES),
+  color: hex,
+  second: v.optional(hex),
+  scale: v.optional(patternScale),
+  rotationDeg: v.optional(finite),
+  image: v.optional(pictureKey),
+});
+/** name a host page listens to */
+const eventName = v.pipe(
+  v.string(),
+  v.regex(/^[a-zA-Z][a-zA-Z0-9_.:-]{0,99}$/, "expected a name like kitchen.open: letters, digits and . : _ -"),
+);
+const direction = v.pipe(finite, v.minValue(-1), v.maxValue(1));
 const params = v.optional(v.record(v.string(), v.union([finite, v.string(), v.boolean()])), {});
 const pluginVersion = v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 1);
 export const EMPTY_SITE = { northDeg: 0, ground: [], fences: [], props: [] };
@@ -147,7 +166,7 @@ export const designSchema = v.strictObject({
       interior: v.optional(
         v.strictObject({
           walls: v.optional(finish),
-          floor: v.optional(v.strictObject({ type: v.picklist(["boards", "tiles", "carpet", "plain"]), color: hex })),
+          floor: v.optional(floorFinish),
           ceiling: v.optional(hex),
         }),
       ),
@@ -296,6 +315,8 @@ export const designSchema = v.strictObject({
       /** width of one pane */
       bay: v.optional(v.pipe(finite, v.minValue(0.3), v.maxValue(3)), 0.8),
       texture: v.optional(v.picklist(WALL_TEXTURES), "primary"),
+      /** missing = usual boards */
+      floor: v.optional(floorFinish),
       /** glass, sides can be switched to the covering one by one */
       roof: annexRoof,
     }),
@@ -341,6 +362,32 @@ export const designSchema = v.strictObject({
     }),
     EMPTY_SITE,
   ),
+  icons: v.array(
+    v.strictObject({
+      id,
+      /** place measured from what it sits on, see icons/icons.ts. edgeId: on this wall of a room */
+      anchor: v.strictObject({
+        entityId: id,
+        edgeId: v.optional(id),
+        x: coordinate,
+        y: coordinate,
+        z: coordinate,
+        normal: v.strictTuple([direction, direction, direction]),
+      }),
+      /** built-in one (icons/glyphs.ts), or the key of an uploaded picture, which always has a dot in it */
+      picture: pictureKey,
+      /** an uploaded SVG is drawn white on the badge, as the default ones. true = as it was painted */
+      ownColors: v.optional(v.literal(true)),
+      /** of its badge. Missing = accent colour of the page */
+      color: v.optional(hex),
+      /** read aloud and shown beside it */
+      label: v.pipe(v.string(), v.minLength(1, "an icon needs a label"), v.maxLength(100)),
+      /** sent when it is clicked, one of events. Missing = only the label is shown */
+      event: v.optional(eventName),
+    }),
+  ),
+  /** all names icons can send. One may wait here for its icon */
+  events: v.array(eventName),
 });
 
 const elevation = v.pipe(finite, v.minValue(0), v.maxValue(90));
@@ -349,6 +396,9 @@ const padding = v.pipe(finite, v.minValue(0), v.maxValue(0.5));
 const percent = v.pipe(finite, v.minValue(0), v.maxValue(1));
 const offset = v.pipe(finite, v.minValue(-1), v.maxValue(1));
 const zoom = v.pipe(finite, v.minValue(0.1), v.maxValue(20));
+
+const hour = v.pipe(finite, v.minValue(0), v.maxValue(24));
+const framingEntries = { fit: v.optional(v.picklist(["contain", "cover"])), padding: v.optional(padding) };
 
 /** fields of one config layer: everything optional */
 const layerEntries = {
@@ -361,11 +411,11 @@ const layerEntries = {
       targetOffset: v.optional(v.strictTuple([offset, offset, offset])),
       /** what fits into the picture: the house alone, or with its garden and neighbour */
       frame: v.optional(v.picklist(["house", "site"])),
+      /** small = as through a telescope, big = as from very near */
+      fovDeg: v.optional(v.pipe(finite, v.minValue(10), v.maxValue(80))),
     }),
   ),
-  responsive: v.optional(
-    v.strictObject({ fit: v.optional(v.picklist(["contain", "cover"])), padding: v.optional(padding) }),
-  ),
+  responsive: v.optional(v.strictObject(framingEntries)),
   quality: v.optional(
     v.strictObject({
       tier: v.optional(v.picklist(["auto", "low", "medium", "high"])),
@@ -402,6 +452,8 @@ const layerEntries = {
           speedDegPerSec: v.optional(v.pipe(finite, v.minValue(0.5), v.maxValue(90))),
           /** of the house, seen from above */
           direction: v.optional(v.picklist(["cw", "ccw"])),
+          /** not used any more: speeding up is always the same. Files which have it can still be read */
+          easeSec: v.optional(finite),
         }),
       ),
     }),
@@ -411,12 +463,41 @@ const layerEntries = {
     v.strictObject({
       sun: v.optional(
         v.strictObject({
+          /** see viewer/sun.ts */
+          mode: v.optional(v.picklist(["fixed", "timeOfDay", "animated"])),
           azimuthDeg: v.optional(finite),
           elevationDeg: v.optional(elevation),
+          hour: v.optional(hour),
+          /** 0 = winter, 1 = summer */
+          season: v.optional(percent),
+          animated: v.optional(
+            v.strictObject({
+              /** seconds for 24 hours */
+              dayLengthSec: v.optional(v.pipe(finite, v.minValue(5), v.maxValue(3600))),
+              direction: v.optional(v.picklist(["forward", "backward"])),
+              fromHour: v.optional(hour),
+              toHour: v.optional(hour),
+              loop: v.optional(v.picklist(["wrap", "pingpong"])),
+            }),
+          ),
+          /** camera = it goes round with the eye, the side which is seen is always lit as at the start */
+          relativeTo: v.optional(v.picklist(["world", "camera"])),
           intensity: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(10))),
+          color: v.optional(v.union([v.literal("auto"), hex])),
         }),
       ),
       ambient: v.optional(v.strictObject({ intensity: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(5))) })),
+      shadows: v.optional(
+        v.strictObject({
+          enabled: v.optional(v.boolean()),
+          softness: v.optional(v.pipe(finite, v.minValue(0), v.maxValue(8))),
+        }),
+      ),
+      exposure: v.optional(v.pipe(finite, v.minValue(0.2), v.maxValue(3))),
+      /** none = the page is seen behind the house */
+      sky: v.optional(v.union([v.picklist(["none", "auto"]), hex])),
+      /** windows are lit from inside when it is dark */
+      nightGlow: v.optional(v.boolean()),
     }),
   ),
   glass: v.optional(
@@ -425,6 +506,8 @@ const layerEntries = {
       reflectivity: v.optional(percent),
       tint: v.optional(v.pipe(v.string(), v.regex(/^#[0-9a-f]{6}$/i))),
       opacity: v.optional(percent),
+      /** how sharp the sun is mirrored in panes */
+      glint: v.optional(percent),
     }),
   ),
   /** house of the neighbour. fade = the further away the paler */
@@ -444,6 +527,13 @@ const layerEntries = {
       thickness: v.optional(v.pipe(finite, v.minValue(0.05), v.maxValue(5))),
     }),
   ),
+  icons: v.optional(
+    v.strictObject({
+      scale: v.optional(v.pipe(finite, v.minValue(0.5), v.maxValue(3))),
+      /** what happens to one which is behind the house */
+      occlusion: v.optional(v.picklist(["hide", "dim", "always"])),
+    }),
+  ),
   limits: v.optional(
     v.strictObject({
       /** moving the house sideways */
@@ -454,5 +544,35 @@ const layerEntries = {
   ),
 };
 
-export const configLayerSchema = v.strictObject(layerEntries);
-export const configSchema = v.strictObject({ schemaVersion: v.literal(CONFIG_VERSION), ...layerEntries });
+const entries = {
+  ...layerEntries,
+  responsive: v.optional(
+    v.strictObject({
+      ...framingEntries,
+      /** parts of a config for elements (not windows) up to this many pixels wide, see breakpoints.ts */
+      breakpoints: v.optional(
+        v.array(
+          v.strictObject({
+            maxWidth: v.pipe(v.number(), v.integer(), v.minValue(100), v.maxValue(5000)),
+            overrides: v.strictObject(layerEntries),
+          }),
+        ),
+      ),
+    }),
+  ),
+};
+const side = v.pipe(finite, v.minValue(0));
+
+export const configLayerSchema = v.strictObject(entries);
+export const configSchema = v.strictObject({
+  schemaVersion: v.literal(CONFIG_VERSION),
+  ...entries,
+  /** the house as it was when somebody looked at its presentation last, see core/tuned.ts */
+  tunedFor: v.optional(
+    v.strictObject({
+      size: v.strictTuple([side, side, side]),
+      levels: v.pipe(v.number(), v.integer(), v.minValue(0)),
+      at: v.string(),
+    }),
+  ),
+});

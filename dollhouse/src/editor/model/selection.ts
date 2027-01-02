@@ -32,7 +32,9 @@ export type Selection =
   /** in the garden. grip: as with roofs, of a fence only its points */
   | { kind: "ground"; roomId: null; groundId: string; grip?: Grip }
   | { kind: "fence"; roomId: null; fenceId: string; grip?: Grip }
-  | { kind: "prop"; roomId: null; propId: string };
+  | { kind: "prop"; roomId: null; propId: string }
+  /** on any of the plans */
+  | { kind: "icon"; roomId: null; iconId: string };
 
 export function endsOf(room: Room, edgeId: string): [Point, Point] | null {
   const index = room.footprint.findIndex(({ id }) => id === edgeId);
@@ -149,6 +151,9 @@ export function stillThere(design: Design, selection: Selection | null): Selecti
   if (selection?.kind === "furniture") {
     return design.furniture.some(({ id }) => id === selection.furnitureId) ? selection : null;
   }
+  if (selection?.kind === "icon") {
+    return design.icons.some(({ id }) => id === selection.iconId) ? selection : null;
+  }
   if (selection?.kind === "railing") {
     return design.railings.some(({ id }) => id === selection.railingId) ? selection : null;
   }
@@ -162,7 +167,22 @@ export function stillThere(design: Design, selection: Selection | null): Selecti
       design.roofs.find(({ id }) => id === selection.roofId) ?? findAnnex(design, selection.roofId)?.annex.roof;
     const pipes = owner?.planes[selection.planeId]?.pipes;
     // one which places itself is there as long as its roof is
-    return owner && (!pipes || pipes.some(({ id }) => id === selection.pipeId)) ? selection : null;
+    if (owner && (!pipes || pipes.some(({ id }) => id === selection.pipeId))) {
+      return selection;
+    }
+    // taken to another side, or to another roof
+    for (const [roofId, { planes }] of [
+      ...design.roofs.map((roof) => [roof.id, roof] as const),
+      ...[...design.porches, ...design.conservatories].map(({ id, roof }) => [id, roof] as const),
+    ]) {
+      const planeId = Object.keys(planes).find((side) =>
+        planes[side]?.pipes?.some(({ id }) => id === selection.pipeId),
+      );
+      if (planeId !== undefined) {
+        return { ...selection, roofId, planeId };
+      }
+    }
+    return null;
   }
   if (selection?.kind === "chimney") {
     return design.chimneys.some(({ id }) => id === selection.chimneyId) ? selection : null;

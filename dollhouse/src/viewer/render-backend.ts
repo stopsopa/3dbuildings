@@ -14,11 +14,19 @@ export type Lighting = {
   /** towards the sun */
   sun: Vec3;
   sunIntensity: number;
+  sunColor: string;
   ambientIntensity: number;
+  /** of the whole picture */
+  exposure: number;
+  /** what glass and everything else mirrors. null = the usual clear sky */
+  sky: { top: string; horizon: string } | null;
+  /** how much windows are lit from inside, 0 to 1 */
+  glow: number;
   glass: ResolvedConfig["glass"];
   ghost: ResolvedConfig["ghost"];
-  /** pixels of the picture they are made from */
+  /** pixels of the picture they are made from, 0 = none */
   shadows: number;
+  softness: number;
 };
 
 export interface RenderBackend {
@@ -40,6 +48,8 @@ export interface RenderBackend {
   setSmoke(puffs: readonly Puff[]): void;
   setSize(width: number, height: number, pixelRatio: number): void;
   render(camera: Camera): void;
+  /** the same picture in another size, as a file. What is on the screen stays. null = it cannot be made */
+  capture(camera: Camera, width: number, height: number): Promise<Blob | null>;
   /** frees GPU memory and the 3D context */
   dispose(): void;
 }

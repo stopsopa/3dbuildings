@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import type { BuildResult } from "../scripts/build.ts";
 import { build } from "../scripts/build.ts";
+import { makeGlyphs } from "../scripts/icons-index.ts";
 import { makeRegistries } from "../scripts/plugins-index.ts";
 import type { AssetIndex } from "../src/client/client.ts";
 import { buildScene } from "../src/core/build.ts";
@@ -281,6 +282,10 @@ describe("example app pages", () => {
     for (const [file, text] of Object.entries(await makeRegistries())) {
       assert.strictEqual(read(`src/plugins/${file}`), text, "run: pnpm run plugins:index");
     }
+  });
+
+  it("the default set of icons is up to date", async () => {
+    assert.strictEqual(read("src/core/icons/glyphs.generated.ts"), await makeGlyphs(), "run: pnpm run icons:index");
   });
 
   it("tabs keep the project", () => {

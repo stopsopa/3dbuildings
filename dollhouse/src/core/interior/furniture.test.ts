@@ -1,11 +1,14 @@
 import assert from "node:assert";
 import { describe, it } from "node:test";
 
-import { lookAddress, paintLook, parseLook, surfaceOfWall, WALL_PATTERNS } from "./patterns.ts";
+import { FLOOR_TYPES, WALL_PATTERNS } from "./names.ts";
+import { PATTERNS } from "./painters.ts";
+import { hasSecond, lookAddress, paintLook, parseLook, surfaceOfFloor, surfaceOfWall } from "./patterns.ts";
 import { PASTEL } from "./palette.ts";
 import { readDefault } from "../../../tests/helpers/fixtures.ts";
 import { buildScene } from "../build.ts";
 import type { Part } from "../parts.ts";
+import { canonicalizeDesign } from "../schema/canonical.ts";
 import { boundsOf } from "../parts.ts";
 import type { Design } from "../schema/types.ts";
 
@@ -72,13 +75,66 @@ describe("finishes", () => {
     assert.ok(slab?.groups.some(({ slot, look }) => slot === "interior.floor" && look?.startsWith("tiles")));
   });
 
+  it("every room may have another floor: turned, in two colours, with a picture. Conservatories too", () => {
+    const design = structuredClone(family);
+    const chosen = [
+      { type: "herringbone", color: "#cfae86", rotationDeg: 45 },
+      { type: "checkerboard", color: "#ffffff", second: "#222222", scale: 2 },
+      { type: "plain", color: "#ffffff", image: "floors.mine", scale: 1.5, rotationDeg: 90 },
+    ] as const;
+    chosen.forEach((floor, index) => {
+      (design.rooms[index] as Design["rooms"][number]).interior = { floor };
+    });
+    const { parts } = buildScene(design);
+    const floors = design.rooms.slice(0, chosen.length).map(({ id }) => {
+      const slab = parts.find(({ label }) => label === `floor/${id}`);
+      return slab?.groups.find(({ slot }) => slot === "interior.floor")?.look;
+    });
+    assert.deepStrictEqual(floors, [
+      "herringbone #cfae86 #cfae86 1 45",
+      "checkerboard #ffffff #222222 2",
+      "image floors.mine 1.5 0 90",
+    ]);
+    assert.strictEqual(parseLook(floors[0] as string)?.turnDeg, 45);
+    assert.deepStrictEqual(canonicalizeDesign(design).rooms.find(({ id }) => id === design.rooms[1]?.id)?.interior, {
+      floor: chosen[1],
+    });
+
+    const [glass] = design.conservatories;
+    if (glass) {
+      glass.floor = { type: "slate", color: "#a9a9a4" };
+      const base = buildScene(design).parts.find(({ label }) => label === `floor/${glass.id}`);
+      assert.ok(base?.groups.some(({ look }) => look?.startsWith("slate")));
+    }
+  });
+
+  it("patterns go on over the edge of their picture", () => {
+    for (const [name, { size, paint }] of Object.entries(PATTERNS)) {
+      for (let at = 0; at < size; at += 1) {
+        const near = (at + 0.5) / size;
+        for (const [u, v] of [
+          [1e-4, near],
+          [near, 1e-4],
+        ] as const) {
+          const [here, there] = [paint(u, v, 3, 3), paint(u + (v === near ? 1 : 0), v + (v === near ? 0 : 1), 3, 3)];
+          assert.ok(Math.abs(here.share - there.share) < 0.01, `${name} ${u} ${v}`);
+          assert.ok(Math.abs((here.light ?? 1) - (there.light ?? 1)) < 0.2, `${name} ${u} ${v}`);
+        }
+      }
+    }
+    for (const type of FLOOR_TYPES.filter((name) => name !== "plain")) {
+      assert.ok(paintLook(surfaceOfFloor({ type, color: "#ffffff" }).look as string, 32)?.size === 32, type);
+    }
+  });
+
   it("patterns are painted in their two colours and repeat, pictures are only named", () => {
     for (const pattern of WALL_PATTERNS) {
       const { look } = surfaceOfWall({ color: "#ffffff", pattern, second: "#000000", scale: 2 });
       const picture = paintLook(look as string);
       assert.ok(picture);
       const reds = picture.rgba.filter((_value, index) => index % 4 === 0);
-      assert.ok(Math.max(...reds) > 200 && Math.min(...reds) < 120, pattern);
+      const [most, least] = [Math.max(...reds), Math.min(...reds)];
+      assert.ok(most > 200 && least < (hasSecond(pattern) ? 120 : 240), `${pattern} ${least}-${most}`);
       assert.match(lookAddress(look as string) ?? "", /^data:image\/bmp;base64,Qk/);
     }
     const { look } = surfaceOfWall({ color: "#ffffff", image: "wallpapers.birds", scale: 1.5 });

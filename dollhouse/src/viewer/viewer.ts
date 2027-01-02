@@ -14,6 +14,9 @@ import type { MountOptions } from "../component/element.ts";
 import type { Environment, Size } from "../component/environment.ts";
 import { browserEnvironment } from "../component/environment.ts";
 import type { SceneDescription } from "../core/build.ts";
+import type { EventsModule } from "../core/events-module.ts";
+import { eventsOf } from "../core/events-module.ts";
+import type { PlacedIcon } from "../core/icons/icons.ts";
 import type { Part, Vec3 } from "../core/parts.ts";
 import { buildScene } from "../core/build.ts";
 import { joined } from "../core/parts.ts";
@@ -22,6 +25,7 @@ import { buildBase } from "../core/site/build-site.ts";
 import type { Model } from "../core/site/models.ts";
 import { modelsOf, readModel, withModels } from "../core/site/models.ts";
 import { PREVIEW_ASSET } from "../core/manifest.ts";
+import { breakpointsAt, resolveAt } from "../core/schema/breakpoints.ts";
 import { resolveConfig } from "../core/schema/config-layers.ts";
 import { emptyDesign } from "../core/schema/index.ts";
 import type { Config, ConfigLayer, Point, ResolvedConfig } from "../core/schema/types.ts";
@@ -50,14 +54,20 @@ import { clampPeel, createFlights, keyOfPart, peelSteps, restingLifts, withInsid
 import type { Detail } from "./detail.ts";
 import { lighten } from "./detail.ts";
 import type { Hit } from "./pick.ts";
-import { onHeight, pickPart, rayThrough } from "./pick.ts";
+import { isBlocked, onHeight, pickPart, rayThrough } from "./pick.ts";
 import { createLeaves, crownOf } from "./leaves.ts";
 import type { Found } from "./play.ts";
 import { bentPoint, createPlay } from "./play.ts";
 import { createSpin } from "./spin.ts";
+import type { DayLight } from "./sun.ts";
+import { dayLight, turnBetween } from "./sun.ts";
 import { yardOf } from "./yard.ts";
 import { createSlam } from "./slam.ts";
 import { createSmoke } from "./smoke.ts";
+import type { IconLayout } from "./icons/layout.ts";
+import { facing, layoutIcons, NO_LAYOUT } from "./icons/layout.ts";
+import { createIconOverlay } from "./icons/overlay.ts";
+import { aboveSurface, createIconWatch, LOOK_EVERY_MS } from "./icons/watch.ts";
 import { createSwings } from "./swing.ts";
 import { createStepper } from "./stepper.ts";
 import type { Quality, QualityState } from "./quality.ts";
@@ -73,6 +83,8 @@ const FALLBACK_THEME = "generic";
 /** what the pointer is on. on(height): where its ray comes down to this height */
 export type Spot = {
   hit: Hit | null;
+  /** id of the icon under it, which lies over everything */
+  icon: string | null;
   /** from the eye */
   towards: Vec3;
   on: (height: number) => Point | null;
@@ -94,6 +106,14 @@ export type HouseTool = {
 const CLICK_REACH = 4;
 /** pixels: small things are caught when the pointer is beside them */
 const GRAB_REACH = 7;
+/** pixels. In a small picture icons are smaller, a finger still hits them */
+const ICON_SIZE = { min: 28, max: 40, ofPicture: 0.07 };
+/** the camera goes to another view in this time */
+const GLIDE_MS = 700;
+/** the animated sun and its shadows make a step this often */
+const SUN_STEP_MS = 50;
+/** a sun which goes with the eye follows in steps of so many degrees */
+const SUN_STEP_DEG = 1;
 /** smoke is slow: 30 pictures in a second are enough for it, and leave the battery alone */
 const SMOKE_FRAME_MS = 32;
 
@@ -104,6 +124,12 @@ export type ViewerOptions = MountOptions & {
   onLook?: (look: Look) => void;
   /** last config layer */
   config?: ConfigLayer;
+  /** internal, for the tuner: config of the house while it is changed, in place of the one which is stored */
+  projectConfig?: Config;
+  /** internal, for the tuner: after every picture */
+  onDraw?: (camera: Camera, size: Size) => void;
+  /** generated events.ts the page was built with: a warning says when the house has other events by now */
+  events?: EventsModule;
   /** the house itself instead of a project key: nothing is loaded */
   design?: unknown;
   /** false: no picture of the project before the first frame */
@@ -130,7 +156,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   canvas.setAttribute("role", "img");
 
   let settings: DollhouseSettings = {};
-  let projectConfig: Config | null = null;
+  let projectConfig: Config | null = options.projectConfig ?? null;
   let overrides: ConfigLayer = options.config ?? {};
   let config: ResolvedConfig = resolveConfig();
   let scene: SceneDescription = buildScene(emptyDesign());
@@ -170,12 +196,42 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   const swings = createSwings();
   let cancelSwing: (() => void) | null = null;
 
+  const overlay = createIconOverlay(el.ownerDocument, (icon) => {
+    const { id: iconId, event, label, anchor } = icon;
+    if (event !== undefined) {
+      base.emit("event", { event, iconId, label, entityId: anchor.entityId });
+    }
+  });
+  const iconWatch = createIconWatch();
+  let iconLayout: IconLayout = NO_LAYOUT;
+  /** everything the last layout was made from */
+  let iconsDrawn = "";
+  /** counts changes of what may hide icons: they have to be looked at, although the camera stands */
+  let iconsChanged = 0;
+  let iconLooks = 0;
+  /** for which state the answer is final, and for which one it is waited for */
+  let iconsLooked = "";
+  let iconsWaiting = "";
+  let cancelLook: (() => void) | null = null;
+  let markedIcon: string | null = null;
+  /** ids of what is there to sit on */
+  let holders = new Set<string>();
+  let cancelGlide: (() => void) | null = null;
+
   /** while the hand works on the house the camera stands still, although the garden may grow */
   let held: SceneDescription["bounds"] = null;
   const framed = () => held ?? (config.view.frame === "site" ? scene.siteBounds : scene.bounds);
-  const cameraSeeing = (everything: SceneDescription["bounds"]) =>
-    cameraFor(view, framed(), scene.northDeg, size.width / size.height, config.responsive, everything);
-  const currentCamera = () => cameraSeeing(scene.allBounds);
+  const cameraOf = (from: View, everything: SceneDescription["bounds"] = scene.allBounds) =>
+    cameraFor(
+      from,
+      framed(),
+      scene.northDeg,
+      size.width / size.height,
+      config.responsive,
+      everything,
+      config.view.fovDeg,
+    );
+  const currentCamera = () => cameraOf(view);
 
   /** metres a floor flies to be out of the picture, wherever it is looked at from */
   const flightHeight = (): number => {
@@ -190,7 +246,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     const { allBounds: site } = scene;
     const camera =
       site && flights.moving()
-        ? cameraSeeing({ min: site.min, max: [site.max[0], site.max[1] + flightHeight(), site.max[2]] })
+        ? cameraOf(view, { min: site.min, max: [site.max[0], site.max[1] + flightHeight(), site.max[2]] })
         : currentCamera();
     return shakenCamera(camera, slam.shake(environment.now()));
   }
@@ -201,9 +257,155 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     if (!backend || !visible || size.width === 0 || size.height === 0) {
       return;
     }
-    backend.render(drawnCamera());
+    const camera = drawnCamera();
+    backend.render(camera);
+    drawIcons(camera);
+    followWithSun();
+    options.onDraw?.(camera, size);
     poster?.remove();
     poster = null;
+  }
+
+  // ---- icons
+
+  const iconSize = (): number => {
+    const { min, max, ofPicture } = ICON_SIZE;
+    const fitting = Math.min(max, Math.max(min, Math.min(size.width, size.height) * ofPicture));
+    return Math.round(fitting * config.icons.scale);
+  };
+
+  const liftsNow = () =>
+    inside(
+      flights.moving()
+        ? flights.at(scene.levels, peel, environment.now(), flightHeight())
+        : restingLifts(scene.levels, peel),
+    );
+
+  /** what decides where icons are and what is in front of them */
+  const iconPlaces = (camera: Camera, lifts: ReturnType<typeof liftsNow>): string =>
+    JSON.stringify([camera.position, camera.target, camera.aspect, [...lifts], iconsChanged]);
+
+  function lookAtIcons(camera: Camera, final: boolean): void {
+    const house = { parts: shown, lifts: liftsNow(), swings: swings.at(environment.now()) };
+    const there = scene.icons.filter((placed) => isThere(placed, house.lifts));
+    iconWatch.look(there, camera.position, house, environment.now(), final);
+    iconLooks += 1;
+  }
+
+  const isThere = (placed: PlacedIcon, lifts: ReturnType<typeof liftsNow>): boolean => {
+    const lift = lifts.get(keyOfPart(placed));
+    return holders.has(placed.icon.anchor.entityId) && (lift === undefined || lift === 0);
+  };
+
+  /** called with every picture, does something only when an icon could be elsewhere or behind something else */
+  function drawIcons(camera: Camera): void {
+    if (scene.icons.length === 0) {
+      if (iconLayout !== NO_LAYOUT) {
+        iconLayout = NO_LAYOUT;
+        iconsDrawn = "";
+        overlay.apply(iconLayout, iconSize(), null);
+      }
+      return;
+    }
+    const place = iconPlaces(camera, liftsNow());
+    if (place !== iconsLooked && config.icons.occlusion !== "always") {
+      if (iconLooks === 0) {
+        lookAtIcons(camera, true);
+        iconsLooked = place;
+      } else {
+        if (iconWatch.waits(environment.now()) === 0) {
+          lookAtIcons(camera, false);
+        }
+        if (place !== iconsWaiting) {
+          iconsWaiting = place;
+          cancelLook?.();
+          // it stands still: what is found now is how it stays
+          cancelLook = environment.after(LOOK_EVERY_MS, () => {
+            cancelLook = null;
+            if (backend && size.width > 0 && size.height > 0) {
+              const now = drawnCamera();
+              lookAtIcons(now, true);
+              iconsLooked = iconPlaces(now, liftsNow());
+              layIcons(now);
+            }
+          });
+        }
+      }
+    }
+    layIcons(camera);
+  }
+
+  function layIcons(camera: Camera): void {
+    const lifts = liftsNow();
+    const input = JSON.stringify([iconPlaces(camera, lifts), iconLooks, size, config.icons, markedIcon]);
+    if (input === iconsDrawn) {
+      return;
+    }
+    iconsDrawn = input;
+    const { bounds } = scene;
+    iconLayout = layoutIcons(
+      scene.icons.map((placed) => ({
+        id: placed.icon.id,
+        at: aboveSurface(placed),
+        normal: placed.normal,
+        there: isThere(placed, lifts),
+        blocked: iconWatch.isBlocked(placed.icon.id),
+      })),
+      {
+        camera,
+        size,
+        iconSize: iconSize(),
+        houseSize: bounds
+          ? Math.hypot(...bounds.max.map((value, axis) => value - (bounds.min[axis] as number)))
+          : Infinity,
+        mode: config.icons.occlusion,
+      },
+      iconLayout,
+    );
+    overlay.apply(iconLayout, iconSize(), markedIcon);
+  }
+
+  /** the one under the pointer, for the editor */
+  function iconAt({ clientX, clientY }: { clientX: number; clientY: number }): string | null {
+    const box = canvas.getBoundingClientRect();
+    const reach = iconSize() / 2;
+    const far = ({ x, y }: { x: number; y: number }) => Math.hypot(x - (clientX - box.left), y - (clientY - box.top));
+    return (
+      iconLayout.spots
+        .filter((spot) => !["hidden", "grouped"].includes(spot.state) && far(spot) <= reach)
+        .sort((one, other) => far(one) - far(other))[0]?.id ?? null
+    );
+  }
+
+  /** turns the camera so that the icon is seen, takes floors off when it is inside. false: there is no such icon */
+  function focusIcon(id: string): boolean {
+    const placed = scene.icons.find(({ icon }) => icon.id === id);
+    if (!placed) {
+      return false;
+    }
+    const steps = peelSteps(scene.levels);
+    const open = steps.findIndex(({ level, roof }) => level.id === placed.level && !roof);
+    if (placed.indoors && open >= 0) {
+      setPeel(open);
+    } else if (restingLifts(scene.levels, peel).get(keyOfPart(placed)) === null) {
+      setPeel(0);
+    }
+    const [x, , z] = placed.normal;
+    const start = viewOf(config.view);
+    const ahead = Math.hypot(x, z) > 0.3 ? (Math.atan2(x, -z) * 180) / Math.PI - scene.northDeg : view.azimuthDeg;
+    const at = aboveSurface(placed);
+    const lifts = inside(restingLifts(scene.levels, peel));
+    const candidates = [start.elevationDeg, 40, 60, 80].flatMap((elevationDeg) =>
+      [0, 25, -25, 50, -50, 75, -75, 110, -110, 145, -145, 180].map((aside) =>
+        clampView({ ...view, azimuthDeg: ahead + aside, elevationDeg }, config.limits),
+      ),
+    );
+    const good = candidates.find((candidate) => {
+      const { position } = cameraOf(candidate);
+      return facing({ at, normal: placed.normal }, position) > 0.1 && !isBlocked(shown, at, position, lifts);
+    });
+    glideTo(good ?? view, true, () => overlay.focus(id));
+    return true;
   }
 
   /** time from drawing to the next frame is what a frame really costs. While dragging, standing still costs nothing */
@@ -256,18 +458,21 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     waitForSpin();
   }
 
+  /** the start view is being chosen in the tuner */
+  let isHeld = false;
+
   function waitForSpin(): void {
     cancelSpin?.();
     cancelSpin = null;
     const settings = config.motion.autoRotate;
-    if (!settings.enabled || !backend || !visible || environment.reducedMotion()) {
+    if (!settings.enabled || isHeld || !backend || !visible || environment.reducedMotion()) {
       return;
     }
     const go = () => {
       cancelSpin = null;
       const now = environment.now();
       // a button which is held down is a visitor at work, although nothing moves
-      const busy = dragging || play.isHeld();
+      const busy = dragging || play.isHeld() || overlay.isUsed() || cancelGlide !== null;
       if (busy) {
         spin.touch(now);
       }
@@ -276,10 +481,48 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
         cancelSpin = environment.after(Math.max(waits, 50), go);
         return;
       }
-      changeView(spin.at(now, view, clampView(viewOf(config.view), config.limits), settings));
+      changeView(spin.at(now, view, settings));
       cancelSpin = environment.nextFrame(go);
     };
     cancelSpin = environment.after(spin.waits(environment.now(), settings), go);
+  }
+
+  /** the camera goes there by itself. Anything a visitor does takes it out of its hands */
+  function glideTo(next: View, animate: boolean, arrived: () => void = () => {}): void {
+    cancelGlide?.();
+    cancelGlide = null;
+    const target = clampView(next, config.limits);
+    if (!animate || environment.reducedMotion() || !visible || !backend) {
+      changeView(target);
+      arrived();
+      return;
+    }
+    const from = view;
+    const began = environment.now();
+    // the shorter way round
+    const turn = ((((target.azimuthDeg - from.azimuthDeg) % 360) + 540) % 360) - 180;
+    const go = () => {
+      cancelGlide = null;
+      const gone = Math.min(1, (environment.now() - began) / GLIDE_MS);
+      const share = gone * gone * (3 - 2 * gone);
+      const between = (a: number, b: number) => a + (b - a) * share;
+      if (gone === 1) {
+        changeView(target);
+        touch();
+        arrived();
+        return;
+      }
+      changeView({
+        azimuthDeg: from.azimuthDeg + turn * share,
+        elevationDeg: between(from.elevationDeg, target.elevationDeg),
+        distance: between(from.distance, target.distance),
+        targetOffset: from.targetOffset.map((value, axis) =>
+          between(value, target.targetOffset[axis] as number),
+        ) as Vec3,
+      });
+      cancelGlide = environment.nextFrame(go);
+    };
+    cancelGlide = environment.nextFrame(go);
   }
 
   function changeView(next: View): void {
@@ -287,9 +530,11 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     requestDraw();
   }
 
-  function applyConfig(): void {
-    const { quality: before, base: slab, ghost, interior } = config;
-    config = resolveConfig(settings.defaults, projectConfig, overrides);
+  /** byWidth: the element got another width, nobody has changed a setting */
+  function applyConfig(byWidth = false): void {
+    const { quality: before, base: slab, ghost, interior, view: start } = config;
+    config = resolveAt(size.width, [settings.defaults, projectConfig], overrides);
+    breakpointsNow = nameOfBreakpoints();
     if (config.quality.tier !== before.tier || config.quality.maxPixelRatio !== before.maxPixelRatio) {
       quality = startQuality(config.quality.tier, environment.deviceHints());
       applySize();
@@ -305,10 +550,18 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     if (config.theme.id !== shownTheme) {
       void showTheme(config.theme.id);
     }
-    // keeps the view inside the new limits
-    changeView(view);
+    // nobody has moved it yet: a screen which got another start view shows it. Otherwise only kept inside of the limits
+    const isAtStart = JSON.stringify(view) === JSON.stringify(clampView(viewOf(start), config.limits));
+    changeView(isAtStart && byWidth ? viewOf(config.view) : view);
     touch();
   }
+
+  /** which settings for narrow elements count now */
+  const nameOfBreakpoints = (): string =>
+    breakpointsAt(config, size.width)
+      .map(({ maxWidth }) => maxWidth)
+      .join();
+  let breakpointsNow = "";
 
   // ---- taking floors off
 
@@ -439,6 +692,8 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       backend?.setSwings(swings.at(now));
       requestDraw();
       cancelSwing = swings.moving(now) ? environment.nextFrame(turn) : null;
+      // through an open door more is seen
+      iconsChanged += cancelSwing ? 0 : 1;
     };
     turn();
   }
@@ -462,8 +717,9 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     const box = canvas.getBoundingClientRect();
     return rayThrough(
       currentCamera(),
-      ((clientX - box.left) / size.width) * 2 - 1,
-      1 - ((clientY - box.top) / size.height) * 2,
+      // on the screen it may be smaller than it is: the tuner shows big screens that way
+      ((clientX - box.left) / (box.width || size.width)) * 2 - 1,
+      1 - ((clientY - box.top) / (box.height || size.height)) * 2,
     );
   }
 
@@ -553,27 +809,82 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     // those which can be elsewhere by now are looked for by themselves
     const still = canPlay() ? shown.filter(({ play: toy }) => !toy || toy.kind === "bends") : shown;
     return {
+      icon: options.tool ? iconAt({ clientX, clientY }) : null,
       hit: pickPart(still, ray, inside(restingLifts(scene.levels, peel)), swings.at(environment.now())),
       towards: ray.towards,
       on: (height) => onHeight(ray, height),
     };
   }
 
+  // ---- light
+
+  /** when the day of the animated sun began */
+  let dawn = environment.now();
+  let cancelSun: (() => void) | null = null;
+  /** the light which is shown now */
+  let lit: { azimuthDeg: number; elevationDeg: number } = { azimuthDeg: 0, elevationDeg: 0 };
+
+  /** the sun goes round with the eye, or stands over the ground */
+  function sunNow(): DayLight {
+    const light = dayLight(config.lighting, (environment.now() - dawn) / 1000);
+    const turned =
+      config.lighting.sun.relativeTo === "camera"
+        ? view.azimuthDeg - clampView(viewOf(config.view), config.limits).azimuthDeg
+        : 0;
+    return { ...light, azimuthDeg: light.azimuthDeg + turned };
+  }
+
   function applyLighting(): void {
-    const { sun, ambient } = config.lighting;
+    const { sun, ambient, shadows, exposure, sky, nightGlow } = config.lighting;
+    const light = sunNow();
+    lit = light;
+    const natural = sun.mode !== "fixed";
     // weak devices get glass without the angle trick
     const mode = config.glass.mode === "shine" && quality.tier === "low" ? "simple" : config.glass.mode;
     backend?.setLighting({
-      sun: sunDirection(sun.azimuthDeg, sun.elevationDeg, scene.northDeg),
-      sunIntensity: sun.intensity,
-      ambientIntensity: ambient.intensity,
+      sun: sunDirection(light.azimuthDeg, light.elevationDeg, scene.northDeg),
+      sunIntensity: sun.intensity * light.strength,
+      sunColor: light.color,
+      ambientIntensity: ambient.intensity * light.ambient,
+      exposure,
+      sky: natural ? { top: light.skyTop, horizon: light.skyHorizon } : null,
+      glow: nightGlow ? light.night : 0,
       glass: { ...config.glass, mode },
       ghost: {
         ...config.ghost,
         mode: quality.tier === "low" && config.ghost.mode === "fade" ? "flat" : config.ghost.mode,
       },
-      shadows: SHADOW_SIZE[quality.tier],
+      shadows: shadows.enabled ? SHADOW_SIZE[quality.tier] : 0,
+      softness: shadows.softness,
     });
+    // behind the house the page does it: no part of the picture, so it costs nothing
+    canvas.style.background =
+      sky === "none" ? "" : sky === "auto" ? `linear-gradient(${light.skyTop}, ${light.skyHorizon} 75%)` : sky;
+    keepDayGoing();
+    requestDraw();
+  }
+
+  /** only a sun which goes by itself: the picture is drawn all the time then, which nothing else does */
+  function keepDayGoing(): void {
+    const goes = config.lighting.sun.mode === "animated" && visible && backend && !environment.reducedMotion();
+    if (!goes) {
+      cancelSun?.();
+      cancelSun = null;
+      return;
+    }
+    cancelSun ??= environment.after(SUN_STEP_MS, () => {
+      cancelSun = null;
+      if (backend) {
+        applyLighting();
+      }
+    });
+  }
+
+  /** called with every picture: shadows are made again only when the sun is really elsewhere */
+  function followWithSun(): void {
+    if (config.lighting.sun.relativeTo === "camera" && turnBetween(lit, sunNow()) > SUN_STEP_DEG) {
+      applyLighting();
+    }
   }
 
   /** house is visible in plain colours already, a theme which cannot be loaded leaves it so */
@@ -623,6 +934,9 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       parts.push(buildBase(scene.siteBounds, margin, thickness));
     }
     shown = parts;
+    holders = new Set(parts.map(({ entityId }) => entityId));
+    iconsChanged += 1;
+    overlay.setIcons(scene.icons, (key) => pictures.get(key) ?? null);
     yard = yardOf(scene);
     play.set(parts, yard);
     backend?.setParts(parts, scene.bounds);
@@ -640,7 +954,9 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     new Set(
       [...scene.furniture.map(({ item }) => item), ...scene.site.props.map(({ prop }) => prop)]
         .filter(({ importance }) => importance === "high")
-        .map(({ id }) => id),
+        .map(({ id }) => id)
+        // an icon never stays alone in the air
+        .concat(scene.icons.map(({ icon }) => icon.anchor.entityId)),
     ),
     new Set(scene.furniture.filter(({ item }) => item.type.startsWith("living.")).map(({ item }) => item.id)),
   ];
@@ -861,19 +1177,32 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       );
     }
     // whatever a visitor does, also only moving the mouse over it
+    for (const type of ["pointerdown", "wheel", "keydown"]) {
+      el.addEventListener(
+        type,
+        () => {
+          cancelGlide?.();
+          cancelGlide = null;
+        },
+        { signal, passive: true, capture: true },
+      );
+    }
     for (const type of ["pointermove", "pointerdown", "pointerup", "wheel", "keydown", "focusin"]) {
       el.addEventListener(type, touch, { signal, passive: true, capture: true });
     }
     // right button moves the house, its menu would be in the way
     canvas.addEventListener("contextmenu", (event) => config.limits.pan && event.preventDefault(), { signal });
-    canvas.addEventListener(
-      "wheel",
-      (event) => {
-        event.preventDefault();
-        changeView(zoomView(view, wheelZoomFactor(event.deltaY)));
-      },
-      { signal, passive: false },
-    );
+    // over an icon the house is zoomed too
+    for (const surface of [canvas, overlay.element] as HTMLElement[]) {
+      surface.addEventListener(
+        "wheel",
+        (event) => {
+          event.preventDefault();
+          changeView(zoomView(view, wheelZoomFactor(event.deltaY)));
+        },
+        { signal, passive: false },
+      );
+    }
     canvas.addEventListener(
       "keydown",
       (event) => {
@@ -957,17 +1286,25 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       addressOf: (key) => pictures.get(key) ?? null,
       problem: (code, message) => base.emit("warning", { code, message }),
     });
-    el.prepend(canvas);
+    el.prepend(canvas, overlay.element);
+    el.append(overlay.menu);
+    el.classList.toggle("dh-worked-on", options.tool !== undefined);
     bindPointer();
     showScene(design);
     applyConfig();
     changeView(viewOf(config.view));
     el.append(stepper.element);
     setPeel(config.interior.peel.start, false);
+    compareEvents();
+    isLoaded = true;
+    listeners.forEach((_fns, eventName) => checkEventName(eventName));
     base.onDestroy(
       environment.observeSize(el, (next) => {
         size = next;
         if (backend && size.width > 0 && size.height > 0) {
+          if (nameOfBreakpoints() !== breakpointsNow) {
+            applyConfig(true);
+          }
           applySize();
           // changing the size clears the canvas: draw in the same frame, otherwise it blinks
           cancelFrame?.();
@@ -980,6 +1317,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
         visible = next;
         requestDraw();
         startSmoke();
+        keepDayGoing();
         touch();
       }),
     );
@@ -993,35 +1331,85 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     cancelSmoke?.();
     cancelPlay?.();
     cancelSpin?.();
+    cancelGlide?.();
+    cancelLook?.();
+    cancelSun?.();
+    el.classList.remove("dh-worked-on");
     backend?.dispose();
     backend = null;
   });
 
-  const listeners = new Map<EventListenerFn, EventListenerFn>();
+  // ---- events of icons, as the page knows them
+
+  /** by name of the event: what the page gave -> what listens */
+  const listeners = new Map<string, Map<EventListenerFn, EventListenerFn>>();
+  let isLoaded = false;
+
+  /** a misspelt name would be a click which silently does nothing */
+  function checkEventName(eventName: string): void {
+    const { events } = scene.declared;
+    if (!events.includes(eventName)) {
+      const known = events.length > 0 ? `it has: ${[...events].sort().join(", ")}` : "it has none";
+      base.emit("warning", { code: "unknown-event", message: `no event "${eventName}" in this house, ${known}` });
+    }
+  }
+
+  function compareEvents(): void {
+    const own = options.events;
+    const now = eventsOf(scene.declared);
+    if (!own || own.DOLLHOUSE_EVENTS_REVISION === now.DOLLHOUSE_EVENTS_REVISION) {
+      return;
+    }
+    const added = now.DOLLHOUSE_EVENTS.filter((name) => !own.DOLLHOUSE_EVENTS.includes(name));
+    const removed = own.DOLLHOUSE_EVENTS.filter((name) => !now.DOLLHOUSE_EVENTS.includes(name));
+    const changes = [
+      ...(added.length > 0 ? [`added [${added.join(", ")}]`] : []),
+      ...(removed.length > 0 ? [`removed [${removed.join(", ")}]`] : []),
+    ];
+    base.emit("warning", {
+      code: "stale-events",
+      message: `events module was generated for another version of this design: ${changes.join(", ") || "icons send other events"}`,
+      details: { added, removed },
+    });
+  }
 
   return {
     ready,
-    /** events of icons, by name given in the design */
-    on(eventName: string, fn: EventListenerFn): void {
+    /** events of icons, by name given in the design. Typed: on<DollhouseEventName>(...) with the generated module */
+    on<Name extends string = string>(eventName: Name, fn: EventListenerFn): void {
+      const own = listeners.get(eventName) ?? new Map<EventListenerFn, EventListenerFn>();
+      listeners.set(eventName, own);
+      if (own.has(fn)) {
+        return;
+      }
       const filtered: EventListenerFn = (event) => {
         if (event.detail.event === eventName) {
           fn(event);
         }
       };
-      listeners.set(fn, filtered);
+      own.set(fn, filtered);
       base.on("event", filtered);
+      if (isLoaded) {
+        checkEventName(eventName);
+      }
     },
-    off(_eventName: string, fn: EventListenerFn): void {
-      const filtered = listeners.get(fn);
+    off<Name extends string = string>(eventName: Name, fn: EventListenerFn): void {
+      const filtered = listeners.get(eventName)?.get(fn);
       if (filtered) {
         base.off("event", filtered);
-        listeners.delete(fn);
+        listeners.get(eventName)?.delete(fn);
       }
     },
     getView: (): View => ({ ...view, targetOffset: [...view.targetOffset] }),
-    setView(next: Partial<View>): void {
+    /** animate: the camera goes there, otherwise it is there at once */
+    setView(next: Partial<View>, { animate = false }: { animate?: boolean } = {}): void {
       touch();
-      changeView({ ...view, ...next });
+      glideTo({ ...view, ...next }, animate);
+    },
+    /** turns the house so that this icon is seen and gives it the focus. false = there is no such icon */
+    focusIcon(id: string): boolean {
+      touch();
+      return focusIcon(id);
     },
     getPeel: () => peel,
     /** takes this many floors off, counted from the top */
@@ -1039,12 +1427,54 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       overrides = validated.value;
       applyConfig();
     },
+    /** internal, for the tuner: the house is shown as it would be with this config */
+    setProjectConfig(next: Config): void {
+      projectConfig = next;
+      applyConfig();
+    },
+    /** internal, for the tuner: it does not turn by itself while its start view is chosen */
+    hold(on: boolean): void {
+      isHeld = on;
+      touch();
+    },
+    /** internal, for the tuner: the day of the animated sun begins again */
+    restartDay(): void {
+      dawn = environment.now();
+      applyLighting();
+    },
+    /** internal, for the tuner: the start view as a picture, whatever is looked at now */
+    capture: (width: number, height: number): Promise<Blob | null> => {
+      const start = clampView(viewOf(config.view), config.limits);
+      const camera = cameraFor(
+        start,
+        framed(),
+        scene.northDeg,
+        width / height,
+        config.responsive,
+        scene.allBounds,
+        config.view.fovDeg,
+      );
+      const picture = backend?.capture(camera, width, height) ?? Promise.resolve(null);
+      // the canvas was used for it: what was there is drawn again before anybody sees it
+      cancelFrame?.();
+      draw();
+      return picture;
+    },
+    /** internal, for the tuner */
+    getScene: () => scene,
     /** internal, for the editor and the tuner: pictures of the project, by key */
     setPictures(next: ReadonlyMap<string, string>): void {
       next.forEach((address, key) => pictures.set(key, address));
+      overlay.setIcons(scene.icons, (key) => pictures.get(key) ?? null);
     },
     /** internal: live preview of the editor, which has built the scene already. Camera stays where it is */
-    setScene(next: SceneDescription, show: (parts: readonly Part[]) => readonly Part[], hold = false): void {
+    setScene(
+      next: SceneDescription,
+      show: (parts: readonly Part[]) => readonly Part[],
+      hold = false,
+      icon: string | null = null,
+    ): void {
+      markedIcon = icon;
       held = hold ? framed() : null;
       scene = next;
       showing = show;
@@ -1063,6 +1493,7 @@ export const VIEWER_METHODS = [
   "off",
   "getView",
   "setView",
+  "focusIcon",
   "getPeel",
   "setPeel",
   "getQuality",

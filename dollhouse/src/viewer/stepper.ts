@@ -4,7 +4,8 @@
  */
 export function createStepper(document: Document, onStep: (by: 1 | -1) => void) {
   const element = document.createElement("div");
-  element.className = "dh-peel";
+  // looks the same for a visitor and in the tuner
+  element.className = "dh-peel no-gcp-css";
   element.dataset["testid"] = "peel";
   const button = (testId: string, name: string, sign: string, by: 1 | -1) => {
     const made = document.createElement("button");

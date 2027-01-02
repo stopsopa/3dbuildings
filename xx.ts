@@ -81,6 +81,7 @@ cat <<EEE
   known problems  : dollhouse/TUNE.md
   first start     : asdf install && pnpm install
   example app     : xx dev   (port is in .env)
+  fresh examples  : xx defaults:restore && xx dev   (example and tour houses as they came, own projects stay)
   before a commit : xx verify
 
 EEE

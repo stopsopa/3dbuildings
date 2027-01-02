@@ -45,6 +45,7 @@ export const TOOL_TITLES: Record<ToolName, string> = {
   hose: "Garden hose",
   street: "Street",
   furniture: "Furniture",
+  icon: "Icon",
 };
 
 const LEAVE: Hint = { button: "tool-cancel", text: "back to Select" };
@@ -78,8 +79,20 @@ function selected(kind: Selection["kind"]): Hint[] {
         remove,
         leave,
       ];
+    case "icon":
+      return [
+        { press: "Drag", text: "over the house or the plan: it sits down on what is under it" },
+        common[1] as Hint,
+        remove,
+        leave,
+      ];
     case "pipe":
-      return [{ press: "Drag", text: "move it along its gutter" }, common[1] as Hint, remove, leave];
+      return [
+        { press: "Drag", text: "move it along its gutter, or over to another one" },
+        common[1] as Hint,
+        remove,
+        leave,
+      ];
     case "ground":
       return [
         { press: "Drag", text: "move it, or its corners and sides" },
@@ -180,6 +193,8 @@ export function hintsFor(
       return [{ press: "Click", text: "on a roof" }, LEAVE];
     case "prop":
       return [{ press: "Click", text: "where it stands" }, { button: "selected-turn", text: "turn" }, LEAVE];
+    case "icon":
+      return [{ press: "Click", text: "on anything in the picture of the house or on the plan" }, LEAVE];
     case "stairs":
       return [{ press: "Click", text: "where they stand" }, { button: "selected-turn", text: "turn" }, LEAVE];
     default:

@@ -9,6 +9,8 @@
  */
 import { inspectBuilding } from "./geometry/inspect.ts";
 import type { PlacedFurniture } from "./interior/furnish.ts";
+import { placeIcons } from "./icons/icons.ts";
+import type { PlacedIcon } from "./icons/icons.ts";
 import { buildFurniture } from "./interior/furnish.ts";
 import { paintRooms } from "./interior/paint.ts";
 import type { PlacedStairs } from "./interior/floors.ts";
@@ -27,7 +29,7 @@ import type { PlannedWall } from "./geometry/walls.ts";
 import { roomHeight } from "./geometry/walls.ts";
 import type { Bounds, Part } from "./parts.ts";
 import { boundsOf } from "./parts.ts";
-import type { Finding, Level } from "./schema/types.ts";
+import type { Design, Finding, Level } from "./schema/types.ts";
 import { parseDesign } from "./schema/validate.ts";
 
 export type SceneDescription = {
@@ -52,6 +54,10 @@ export type SceneDescription = {
   furniture: PlacedFurniture[];
   site: PlacedSite;
   gutters: PlacedGutter[];
+  /** as they are in the design, also icons of things which could not be built */
+  declared: Pick<Design, "icons" | "events">;
+  /** those whose thing was built */
+  icons: PlacedIcon[];
 } & Roofs;
 
 export class InvalidDesignError extends Error {
@@ -127,7 +133,12 @@ export function buildScene(input: unknown): SceneDescription {
     height: heights.get(room.id) as number,
   }));
   const underRoofs = buildUnderRoofs(roofs, dressed, standing);
-  const gutters = placeGutters([...roofs, ...annexes.map(({ roof }) => roof)], standing);
+  const gutters = placeGutters(
+    [...roofs, ...annexes.map(({ roof }) => roof)],
+    standing,
+    walls,
+    new Set(annexes.map(({ roof }) => roof.id)),
+  );
   const inPlace = walls.flatMap((wall) => (openings.get(wall) ?? []).map((placed) => ({ wall, placed })));
   const openingParts = inPlace
     .flatMap(({ wall, placed }) => buildOpening(placed, wall, levels.get(wall.level) as Level))
@@ -171,5 +182,7 @@ export function buildScene(input: unknown): SceneDescription {
     furniture,
     roofs,
     annexes,
+    declared: { icons: design.icons, events: design.events },
+    icons: placeIcons(design, { parts, walls, openings: inPlace, furniture, site }),
   };
 }

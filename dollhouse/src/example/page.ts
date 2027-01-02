@@ -8,7 +8,7 @@ import "../../vendor/alert-box/alert-box.js";
 import "./page.css";
 import { CLIENT_HEADER } from "../settings/endpoints.ts";
 import { loadAce } from "../ui/ace.ts";
-import type { Design } from "../core/schema/types.ts";
+import type { Config, Design } from "../core/schema/types.ts";
 import { createUi } from "../ui/controls.ts";
 import { h } from "../ui/dom.ts";
 import { useKeys } from "../ui/keys.ts";
@@ -16,9 +16,18 @@ import type { View } from "../viewer/camera.ts";
 import { PAGE_HELP } from "./help.ts";
 import type { ToolName } from "./navigation.ts";
 import { leave, toolUrl, TOOLS } from "./navigation.ts";
-import { tickChange } from "./tour-ticks.ts";
+import { tickChange, tickConfig } from "./tour-ticks.ts";
 
 type ToolElement = HTMLElement & { flush?: () => Promise<boolean>; getView?: () => View; ready?: Promise<void> };
+
+type ViewerElement = ToolElement & {
+  settings: unknown;
+  ready: Promise<void>;
+  getView(): View;
+  setView(view: View): void;
+  getPeel(): number;
+  setPeel(step: number): void;
+};
 
 const kind = document.body.dataset["page"] as "projects" | "tour" | ToolName;
 const project = new URLSearchParams(location.search).get("project");
@@ -157,17 +166,28 @@ async function watchViewer(): Promise<void> {
 /** items fulfilled by pressing a button */
 const PRESSED: Record<string, string> = {
   "project-export": "export",
-  "tuner-use-view": "start",
+  "tuner-view-undo": "takeback",
   "tuner-start-view": "back",
   "tuner-closest": "limits",
-  "tuner-spin": "spin",
+  "tuner-screen-phone": "phone",
+  "tuner-screen-desktop": "desktop",
+  "tuner-screen-turn": "rotate",
+  "tuner-view-usual": "inherited",
+  "event-add": "list",
+  "event-icon": "list",
 };
 
 function watchEvents(): void {
   const area = document.querySelector(".example") as HTMLElement;
   area.addEventListener("dollhouse:changed", (event) => {
-    const { action, design } = (event as CustomEvent<{ action: string; design: Design }>).detail;
-    tickChange(action, design).forEach(tick);
+    const { action, design, config } = (event as CustomEvent<{ action: string; design?: Design; config?: Config }>)
+      .detail;
+    if (design) {
+      tickChange(action, design).forEach(tick);
+    }
+    if (config) {
+      tickConfig(config).forEach(tick);
+    }
   });
   for (const [name, item] of [
     ["saved", "saved"],
@@ -181,6 +201,12 @@ function watchEvents(): void {
   ] as const) {
     area.addEventListener(`dollhouse:${name}`, () => tick(item));
   }
+  // turned by hand while it turns by itself
+  area.addEventListener("pointerup", (event) => {
+    if ((event.target as Element).localName === "canvas" && document.querySelector("[data-try=on].done")) {
+      tick("stop");
+    }
+  });
   area.addEventListener("click", (event) => {
     const pressed = (event.target as Element).closest<HTMLElement>("[data-testid]")?.dataset["testid"] ?? "";
     const item = PRESSED[pressed.split(":")[0] as string];
@@ -193,6 +219,33 @@ function watchEvents(): void {
       tick("noticed");
     }
   }).observe(area, { childList: true, subtree: true });
+}
+
+/** tour-11: the page of a visitor beside the editor. Shows the house as it was saved last, seen from where it was */
+function watchVisitor(visitor: ViewerElement): void {
+  const log = document.querySelector("#log");
+  const look = () => {
+    if (visitor.querySelector('.dh-icon[data-state="hidden"]') && visitor.getView().azimuthDeg !== start) {
+      tick("behind");
+    }
+  };
+  let start = NaN;
+  void visitor.ready.then(() => (start = visitor.getView().azimuthDeg));
+  visitor.addEventListener("pointerup", () => setTimeout(look, 400));
+  visitor.addEventListener("dollhouse:peel", () => tick("inside"));
+  visitor.addEventListener("dollhouse:event", (event) => {
+    const { event: name, label } = (event as CustomEvent<{ event: string; label: string }>).detail;
+    log?.prepend(h("li", {}, h("code", {}, name), ` ${label}`));
+    tick("click");
+  });
+  document.addEventListener("dollhouse:saved", async () => {
+    const [view, peel] = [visitor.getView(), visitor.getPeel()];
+    // the same key again: mounted anew
+    visitor.settings = visitor.settings;
+    await visitor.ready;
+    visitor.setView(view);
+    visitor.setPeel(peel);
+  });
 }
 
 function setUpTour(): void {
@@ -219,6 +272,10 @@ function setUpTour(): void {
   nav.append(step("tour-previous", "Previous", previous), step("tour-next", "Next", next));
   openSelected("editor");
   watchEvents();
+  const visitor = document.querySelector<ViewerElement>("#visitor");
+  if (visitor) {
+    void customElements.whenDefined("dollhouse-viewer").then(() => watchVisitor(visitor));
+  }
   if (tool.localName === "dollhouse-viewer") {
     void watchViewer();
   }

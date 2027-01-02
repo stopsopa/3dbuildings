@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "meta": {},
   "walls": {
     "exteriorThickness": 0.3,
@@ -1836,5 +1836,7 @@
         "params": {}
       }
     ]
-  }
+  },
+  "icons": [],
+  "events": []
 }

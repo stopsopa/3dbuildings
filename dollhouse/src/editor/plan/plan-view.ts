@@ -7,6 +7,8 @@
  */
 import type { Environment, Size } from "../../component/environment.ts";
 import type { SceneDescription } from "../../core/build.ts";
+import { glyphAddress } from "../../core/icons/glyphs.ts";
+import type { PlacedIcon } from "../../core/icons/icons.ts";
 import { along, cross, directionOf, distance, leftOf, rightOf, subtract } from "../../core/geometry/plane.ts";
 import type { StairsLayout } from "../../core/interior/stairs.ts";
 import type { PlannedWall } from "../../core/geometry/walls.ts";
@@ -35,6 +37,8 @@ export type PlanContent = {
   openings: readonly PlacedInWall[];
   stairs: SceneDescription["stairs"];
   furniture: SceneDescription["furniture"];
+  /** of this plan */
+  icons: readonly PlacedIcon[];
   /** rooms and openings left out because of a building problem */
   broken: ReadonlySet<string>;
   selection: Selection | null;
@@ -499,6 +503,31 @@ export function createPlanView(
     ];
   }
 
+  /** over everything else, as in the picture of the house */
+  function drawIcons({ icons, selection }: PlanContent): SVGElement[] {
+    const SIZE = 9;
+    return icons.map(({ icon: { id, picture, color }, at: [x, , z] }) => {
+      const glyph = glyphAddress(picture);
+      const chosen = selection?.kind === "icon" && selection.iconId === id;
+      const badge = svg("circle", { cx: x, cy: z, r: px(chosen ? SIZE + 2 : SIZE) });
+      badge.style.fill = color ?? "";
+      return svg(
+        "g",
+        { class: `dh-icon-mark${chosen ? " dh-selected" : ""}`, "data-testid": `plan-icon:${id}` },
+        badge,
+        glyph
+          ? svg("image", {
+              href: glyph,
+              x: x - px(SIZE * 0.65),
+              y: z - px(SIZE * 0.65),
+              width: px(SIZE * 1.3),
+              height: px(SIZE * 1.3),
+            })
+          : null,
+      );
+    });
+  }
+
   /** compass rose in the corner: where north is */
   function drawNorth(left: number, top: number, width: number, northDeg: number): SVGElement {
     const SIZE = 22;
@@ -554,6 +583,7 @@ export function createPlanView(
       root.replaceChildren(
         ...(garden ? [] : [grid(left, top, width, height)]),
         ...(garden ? drawGarden(content) : drawRoofs(content)),
+        ...drawIcons(content),
         ...(garden ? [grid(left, top, width, height), drawNorth(left, top, width, design.site.northDeg)] : []),
         ...(draft ? drawDraft(draft, halfWall) : []),
         ...(snapped ? drawSnapped(snapped) : []),
@@ -670,6 +700,7 @@ export function createPlanView(
             }),
           ]
         : []),
+      ...drawIcons(content),
       ...(draft ? drawDraft(draft, halfWall) : []),
       ...(snapped ? drawSnapped(snapped) : []),
     );

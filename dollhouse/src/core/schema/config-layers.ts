@@ -1,23 +1,41 @@
 /*
  * Config layers: every value of config.json may come from several places, later wins, merged per field.
  * Order: built-in defaults -> settings.defaults -> project config.json -> mount-time overrides.
- * (theme and breakpoint layers join with their stages)
+ * Settings for narrow containers come between the last two, see breakpoints.ts. The layer of a theme joins with stage 9.
  */
 import type { Config, ConfigLayer, ResolvedConfig } from "./types.ts";
 
 export const DEFAULT_CONFIG: ResolvedConfig = {
-  view: { azimuthDeg: 145, elevationDeg: 25, distance: 1, targetOffset: [0, 0, 0], frame: "house" },
-  responsive: { fit: "contain", padding: 0.08 },
+  view: { azimuthDeg: 145, elevationDeg: 25, distance: 1, targetOffset: [0, 0, 0], frame: "house", fovDeg: 35 },
+  responsive: { fit: "contain", padding: 0.08, breakpoints: [] },
   quality: { tier: "auto", maxPixelRatio: 2, adaptive: true },
   interior: { peel: { start: 0, control: "stepper", animate: true }, showWhenClosed: true },
   openings: { click: true },
   things: { play: true },
   motion: { autoRotate: { enabled: false, delaySec: 5, speedDegPerSec: 6, direction: "ccw" } },
   theme: { id: "generic" },
-  lighting: { sun: { azimuthDeg: 200, elevationDeg: 45, intensity: 3 }, ambient: { intensity: 0.65 } },
-  glass: { mode: "shine", reflectivity: 0.8, tint: "#a9c4cf", opacity: 0.35 },
+  lighting: {
+    sun: {
+      mode: "fixed",
+      azimuthDeg: 200,
+      elevationDeg: 45,
+      hour: 15,
+      season: 0.7,
+      animated: { dayLengthSec: 60, direction: "forward", fromHour: 5, toHour: 21, loop: "pingpong" },
+      relativeTo: "world",
+      intensity: 3,
+      color: "auto",
+    },
+    ambient: { intensity: 0.65 },
+    shadows: { enabled: true, softness: 1 },
+    exposure: 1,
+    sky: "none",
+    nightGlow: true,
+  },
+  glass: { mode: "shine", reflectivity: 0.8, tint: "#a9c4cf", opacity: 0.35, glint: 0.5 },
   ghost: { mode: "fade", fadeDistance: 9, opacity: 0.85, desaturate: 0.5 },
   base: { mode: "none", margin: 1, thickness: 0.4 },
+  icons: { scale: 1, occlusion: "hide" },
   limits: { pan: true, zoom: { min: 0.4, max: 3 }, elevationDeg: { min: 2, max: 88 } },
 };
 
@@ -40,7 +58,7 @@ export function mergeDeep(base: Record<string, unknown>, over: Record<string, un
 export function resolveConfig(...layers: (ConfigLayer | Config | null | undefined)[]): ResolvedConfig {
   const merged = layers.reduce<Record<string, unknown>>((sum, layer) => {
     if (layer) {
-      const { schemaVersion: _version, ...fields } = layer as Config;
+      const { schemaVersion: _version, tunedFor: _tuned, ...fields } = layer as Config;
       return mergeDeep(sum, fields);
     }
     return sum;

@@ -10,7 +10,7 @@ import { buildScene } from "../core/build.ts";
 import type { Part, Vec3 } from "../core/parts.ts";
 import type { Params } from "../plugin-api/index.ts";
 
-const family = readDefault("example-family-house");
+const family = { ...readDefault("example-family-house"), icons: [] };
 const FLAT: Yard = { obstacles: [], groundAt: () => 0 };
 const AWAY: Vec3 = [1, -0.5, 0];
 

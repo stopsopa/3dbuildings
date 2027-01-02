@@ -179,6 +179,89 @@
     }
   }
 
+  .dh-radios.dh-tiles.dh-badges {
+    grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+    gap: 8px 4px;
+
+    label {
+      align-items: center;
+    }
+
+    .dh-name {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    input:checked + .dh-badge {
+      outline: 2px solid var(--gcp-css-primary, #1a73e8);
+      outline-offset: 2px;
+    }
+
+    input:focus-visible + .dh-badge {
+      outline: 3px solid #f9ab00;
+      outline-offset: 2px;
+    }
+  }
+
+  /* as in the picture of the house */
+  .dh-badge {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 38px;
+    height: 38px;
+    overflow: hidden;
+    border: 2px solid var(--dh-icon-color);
+    border-radius: 50%;
+    background: var(--dh-icon-color);
+
+    &.dh-painted {
+      background: #fff;
+    }
+
+    img,
+    .dh-icon-shape {
+      display: block;
+      width: 62%;
+      height: 62%;
+      object-fit: contain;
+    }
+
+    .dh-icon-shape {
+      background: #fff;
+      mask: center / contain no-repeat;
+    }
+  }
+
+  .dh-events {
+    margin: 0 0 16px;
+    padding: 0;
+    list-style: none;
+
+    li {
+      margin-bottom: 10px;
+    }
+
+    .dh-event {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 4px;
+
+      .input-wrapper {
+        margin: 0;
+      }
+    }
+
+    .dh-senders {
+      color: #5f6368;
+      font-size: 12px;
+    }
+  }
+
   .dh-points {
     display: flex;
     flex-wrap: wrap;
@@ -472,6 +555,19 @@
       stroke: #3c4043;
       stroke-width: 1.5;
       pointer-events: none;
+    }
+
+    .dh-icon-mark {
+      circle {
+        fill: var(--gcp-css-primary);
+        stroke: #fff;
+        stroke-width: 2;
+      }
+
+      &.dh-selected circle {
+        stroke: #202124;
+        stroke-width: 3;
+      }
     }
 
     .dh-north {

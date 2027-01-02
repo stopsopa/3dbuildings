@@ -2,8 +2,10 @@
  * Which "try this" items a change of the house fulfils. From what the editor says in dollhouse:changed.
  */
 import { buildScene } from "../core/build.ts";
-import type { Design } from "../core/schema/types.ts";
+import type { Config, Design } from "../core/schema/types.ts";
 
+/** pictures the examples use, and the one a new icon starts with */
+const EXAMPLE_ICONS = ["phone", "car", "star", "sofa", "kitchen", "bed", "bath", "info"];
 /** as it comes */
 const CAR_PAINT = "#8d2f2f";
 
@@ -72,6 +74,10 @@ export function tickChange(action: string, design: Design): string[] {
       ? ["finish"]
       : []),
     ...(design.rooms.some(({ interior }) => interior?.floor) ? ["floors"] : []),
+    ...(new Set(design.rooms.flatMap(({ interior }) => (interior?.floor ? [JSON.stringify(interior.floor)] : [])))
+      .size > 1
+      ? ["floor-each"]
+      : []),
     ...(design.furniture.some(({ type }) => type === "furniture.sofa") ? ["sofa"] : []),
     ...(design.furniture.some(({ type }) => type === "furniture.picture") ? ["picture"] : []),
     ...(design.furniture.some(({ params }) => Number(params["length"] ?? 0) > 3) ? ["kitchen"] : []),
@@ -80,6 +86,32 @@ export function tickChange(action: string, design: Design): string[] {
     ...(design.chimneys.length > 0 && design.furniture.some(({ type }) => type === "furniture.fireplace")
       ? ["fire"]
       : []),
+    // examples use other pictures than the one every new icon starts with
+    ...(design.icons.some(({ picture }) => picture === "info") ? ["icon"] : []),
+    ...(design.icons.some(({ picture }) => picture.includes(".") || !EXAMPLE_ICONS.includes(picture)) ? ["look"] : []),
+    ...(design.icons.some(({ event }) => event === "hello.world") ? ["event"] : []),
+    ...(action === "move" && design.icons.length > 0 ? ["carry"] : []),
     ...(problems.length > 0 ? ["problem"] : []),
+  ];
+}
+
+/** the same for what the tuner changed */
+export function tickConfig({ motion, lighting, glass, responsive, view }: Config): string[] {
+  const spin = motion?.autoRotate;
+  const sun = lighting?.sun;
+  return [
+    ...(view?.azimuthDeg !== undefined ? ["start"] : []),
+    ...(spin?.enabled ? ["on"] : []),
+    ...(spin?.delaySec !== undefined ? ["delay"] : []),
+    ...(spin?.direction !== undefined ? ["way"] : []),
+    ...(spin?.speedDegPerSec !== undefined ? ["speed"] : []),
+    ...(sun?.azimuthDeg !== undefined && (sun.mode ?? "fixed") === "fixed" ? ["sun"] : []),
+    ...(sun?.mode === "timeOfDay" ? ["hour"] : []),
+    ...(sun?.mode === "timeOfDay" && (sun.hour ?? 15) > 21 ? ["night"] : []),
+    ...(sun?.mode === "animated" ? ["day"] : []),
+    ...(sun?.relativeTo === "camera" ? ["relative"] : []),
+    ...(glass ? ["glass"] : []),
+    ...(responsive?.breakpoints?.length ? ["narrow"] : []),
+    ...(responsive?.breakpoints?.some(({ overrides }) => Object.keys(overrides).length > 0) ? ["other"] : []),
   ];
 }

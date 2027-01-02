@@ -745,6 +745,8 @@ Checked by tests: fixture house + config, then house enlarged ×2 / shrunk / lev
 
 Consequences: project `config.json` is sparse — stores only fields admin actually changed. Tuner shows for each field where current value comes from ("from theme" / "inherited from component settings" badge) with "override for this project" / "back to inherited" actions. `settings.defaults` validated by same config schema as `config.json` (partial) → typo in it fails component start with clear message, same as any other setting.
 
+**Motion as decided by the user (2027-01-02), instead of everything below and of the widgets in "Tuner":** on or off; when on: delay, direction, speed. Nobody touches it for the delay → it turns from where it was left, slowly up to speed, and keeps turning. No way back to the start view, no maps, no time bar.
+
 **Motion / auto-rotate** — house presentation spin:
 
 - `delaySec` — wait after load before spin starts (user first sees the chosen start view standing still).
@@ -791,6 +793,8 @@ Performance notes: shadow map re-rendered only when sun moved (static sun + spin
 - **Breakpoint overrides** (optional, for the rare case relative framing is not enough): `responsive.breakpoints: [{ maxWidth: 600, overrides: { view: {...}, motion: {...}, icons: {...} } }]` — partial config applied when **container** (not window) is narrower than `maxWidth`; e.g. slower spin, different start angle or fewer icons on phone. Last layer of "Config layers" before mount-time overrides.
 - **Tuner device preview** — toolbar above canvas: size presets (phone portrait/landscape, tablet, laptop, desktop, custom W×H) + free drag handle on canvas corner; canvas takes that size so admin sees real framing and motion per device. Selecting a size with breakpoint defined switches panel to edit that breakpoint's overrides (badge "editing: ≤ 600 px").
 - Admin UI itself (editor, tuner panels) also reflows: panels collapse to drawers on narrow containers; usable from tablet up, phone not a target for editing.
+
+**As built (stage 7, format 7):** `icons[]: {id, anchor: {entityId, edgeId?, x, y, z, normal}, picture, color?, label, event?}` and `events: string[]`. The anchor is measured from the place and direction of its thing (`core/icons/icons.ts`), for a wall of a room from the corner the wall starts at, so an icon goes along with a moved or turned thing; it is deleted together with it. `picture` without a dot is one of the default set: SVG files in `core/icons/default/`, put into the code by `pnpm run icons:index`; with a dot it is the key of an upload. An uploaded SVG is drawn white on the colour of the badge like the default ones, `ownColors: true` shows it as it was painted. Everything uploaded into `icons/` is offered again beside the default set. Deciding is pure (`viewer/icons/layout.ts`), looking for what hides an icon is in `watch.ts` (one ray for each icon, at most every 120 ms while the camera moves, once more when it stands), the buttons are in `overlay.ts`. The revision of events is not stored in the design, the viewer computes it from the loaded house. An asset which a house uses cannot be deleted (409 `asset-in-use`). Size of icons follows the size of the picture (28-40 px times `icons.scale`), `--dollhouse-accent` is the colour of those without their own.
 
 ### Generated events module
 
@@ -1078,6 +1082,8 @@ Placed in rooms from editor catalog: `furniture[]: {id, pluginId, roomId, positi
 
 **As built (stage 6, format 6):** `furniture[]: {id, roomId, type, place: {x, z, rotationDeg, up?} | {edgeId, offset, up?}, importance?, pluginVersion, params}`; finishes are `rooms[].interior {walls, floor, ceiling}` and for one wall `rooms[].walls[edge].finish` (so they follow corners which are added or removed). Patterns are painted by calculation in the browser (`core/interior/patterns.ts`), nothing is downloaded; an uploaded picture is named by its asset key. Furniture elements use the prop contract with `kind: "furniture" | "living"`, `backs` (turns its back to a wall), `hangs` (on a wall), `doors` (open with a click). Made so far: table, chair, sofa, bed, wardrobe, kitchen, toilet, bath, washbasin, fireplace, TV, bookshelf, rug, picture, mirror, cat, person. Lighter house for weak devices: `viewer/detail.ts`, simple form of an item = one box in its main colour, `quality.adaptive: false` switches it off.
 
+**Floors and wallpapers (after stage 6):** every room has its own floor, 19 kinds (`core/interior/names.ts`, formulas in `painters.ts`): `interior.floor {type, color, second?, scale?, rotationDeg?, image?}`; 20 wallpapers; a conservatory has `floor` too. A new pattern is one formula, one name and one label.
+
 ### Interior and the rest of the plan
 
 - **Themes**: interior is engine-owned, one style. Themes style the exterior; only render mode reaches inside (see "Themes"). Figures and cats keep their look outside too.
@@ -1286,7 +1292,7 @@ Everything a host page can use, in one place (details in the sections named):
 | levels | `getPeel()`, `setPeel(step)` | take roof and levels off |
 | config | `setConfig(partial)`, `getConfig()` | last config layer |
 | quality | `getQuality()` | current tier, adaptive row, reason |
-| DOM events | `dollhouse:event`, `dollhouse:peel`, `dollhouse:opening` (`{id, open, piece?}`, a door or window was clicked, piece = one door of a car), `dollhouse:poked` (`{id, piece}`, a swing, ball, hose, bicycle or tree was clicked), `dollhouse:quality`, `dollhouse:warning`, `dollhouse:error` | bubble from the element; `detail` carries `{code, …}` |
+| DOM events | `dollhouse:event` (`{event, iconId, label, entityId}`), `dollhouse:peel`, `dollhouse:opening` (`{id, open, piece?}`, a door or window was clicked, piece = one door of a car), `dollhouse:poked` (`{id, piece}`, a swing, ball, hose, bicycle or tree was clicked), `dollhouse:quality`, `dollhouse:warning`, `dollhouse:error` | bubble from the element; `detail` carries `{code, …}` |
 
 Editor and tuner add: `dollhouse:saved`, `dollhouse:dirty`, `dollhouse:project-created`, `dollhouse:open-tuner`, `dollhouse:retune-suggested`. Anything not in this table is internal and may change. A test compares this table with the actual exports and element methods.
 
@@ -1445,6 +1451,8 @@ Panel sections (tabs, `vanilla-tabs`), each maps to one part of `config.json`:
 6. **Icons & quality** — icon scale, occlusion mode, max pixel ratio, antialias; **effect switches**: neighbour house (`fade` / `flat` / `solid` / `off`) with fade distance, glass (`shine` / `simple` / `opaque`), see-through drawing (`sorted` / `dither`) — each tooltip says when to switch it and points to `TUNE.md`.
 
 Footer: save status ("Saving…" / "Saved" / "Not saved: <reason>"), Save now (`Ctrl/Cmd+S`), Reset section to defaults, History. Saving works as in editor (see "Single source of truth").
+
+**As built (stage 8):** values are bound to fields by their path (`tuner/model.ts`, `fields.ts`): a changed one has a small arrow which gives it back, an inherited one says from where. The start view has no fields (decision of the user): while its tab is open, wherever the house is left with the mouse is the start, the numbers are only shown, moves can be taken back; in other tabs the house is only looked at. Widgets: `sun-compass.ts`, `stage.ts` (screens), their numbers are pure in `geometry.ts`. Light of the day is pure in `viewer/sun.ts`. Differences to the text above: `glass` is a field of its own beside `lighting`, with `glint`; `sky` also knows `none` (the page is seen, the default); the inner clock of the animated day starts when the page is opened; `view.fovDeg`. A narrow screen gets its settings by the width of the element (`core/schema/breakpoints.ts`), and its start view only as long as the visitor has not moved the house. `tunedFor` is kept until "Looks good" is pressed; the editor sends `dollhouse:retune-suggested`. `preview.png` is made from the start view four seconds after the last change. Not made: `quality.antialias`, `quality.maxFps`, `quality.transparency`, `motion.damping`, a pause of the animated sun in the tuner; the tab Style comes with stage 9.
 
 ## Editor (admin)
 

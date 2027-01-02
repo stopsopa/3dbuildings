@@ -22,7 +22,7 @@ import { GROUND_TOP } from "./place.ts";
 
 const showcase = readDesign("showcase/showcase/design.json");
 const semi = readDefault("example-semi-detached");
-const family = readDefault("example-family-house");
+const family = { ...readDefault("example-family-house"), icons: [] };
 
 const topArea = (part: Part): number =>
   trianglesOf(part)
@@ -315,7 +315,7 @@ describe("budget and base", () => {
 
   it("no house loses anything to its garden", () => {
     for (const { design } of allHouses()) {
-      const bare: Design = { ...design, site: { northDeg: 0, ground: [], fences: [], props: [] } };
+      const bare: Design = { ...design, icons: [], site: { northDeg: 0, ground: [], fences: [], props: [] } };
       const inHouse = (parts: readonly Part[]) => parts.filter(({ level }) => level !== SITE);
       assert.deepStrictEqual(inHouse(buildScene(design).parts), buildScene(bare).parts);
     }

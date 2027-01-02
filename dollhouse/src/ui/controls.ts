@@ -107,9 +107,51 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
         raiseKeyTips();
       }
     });
+    closeWhenLeft(card);
     root.append(card);
     tips.set(testId, id);
     return id;
+  }
+
+  /**
+   * A line of a list which was clicked is made again under the mouse. Then the browser tells nobody that the mouse has
+   * left it, and its card would stay for ever. So while a card is open it is looked at where the mouse really is.
+   */
+  function closeWhenLeft(card: HTMLElement): void {
+    const GRACE = 500;
+    let leaving: ReturnType<typeof setTimeout> | undefined;
+    const isHeld = () => {
+      const owners = [...document.querySelectorAll(`[popovertarget="${card.id}"][data-popover-hover]`)];
+      // others are opened by somebody else, who closes them too
+      return (
+        owners.length === 0 ||
+        card.matches(":hover") ||
+        owners.some((owner) => owner.matches(":hover, :focus-visible") || owner.querySelector(":focus-visible"))
+      );
+    };
+    const look = () => {
+      if (isHeld()) {
+        clearTimeout(leaving);
+        leaving = undefined;
+        return;
+      }
+      leaving ??= setTimeout(() => {
+        leaving = undefined;
+        if (!isHeld()) {
+          closePopover(card);
+        }
+      }, GRACE);
+    };
+    card.addEventListener("toggle", (event) => {
+      clearTimeout(leaving);
+      leaving = undefined;
+      if ((event as ToggleEvent).newState === "open") {
+        document.addEventListener("mousemove", look, { passive: true });
+        look();
+      } else {
+        document.removeEventListener("mousemove", look);
+      }
+    });
   }
 
   /** what is opened last is on top: a shortcut shown already would be covered by the card, so it is opened again */
@@ -298,6 +340,8 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
     label: string,
     choices: { value: string; label: string; picture?: HTMLElement }[],
     onPick: (value: string) => void,
+    /** tiles: pictures side by side with the name under them, for long lists. badges: small ones, names only read aloud */
+    look: "list" | "tiles" | "badges" = "list",
   ): { element: HTMLElement; set: (value: string) => void } {
     const name = uniqueId("radio");
     const inputs = choices.map(({ value }) => {
@@ -308,7 +352,16 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
     const element = h(
       "div",
       {
-        class: choices.some(({ picture }) => picture) ? "dh-radios dh-with-pictures" : "dh-radios",
+        class: [
+          "dh-radios",
+          ...(look === "badges"
+            ? ["dh-tiles", "dh-badges"]
+            : look === "tiles"
+              ? ["dh-tiles"]
+              : choices.some(({ picture }) => picture)
+                ? ["dh-with-pictures"]
+                : []),
+        ].join(" "),
         role: "radiogroup",
         "aria-label": label,
         "data-testid": testId,
@@ -317,7 +370,9 @@ export function createUi(root: HTMLElement, help: HelpRegistry) {
         "data-popover-hover": "600:200",
       },
       h("div", { class: "dh-radios-label" }, label),
-      ...inputs.map((input, index) => h("label", {}, input, choices[index]?.picture, ` ${choices[index]?.label}`)),
+      ...inputs.map((input, index) =>
+        h("label", {}, input, choices[index]?.picture, h("span", { class: "dh-name" }, ` ${choices[index]?.label}`)),
+      ),
     );
     return {
       element,

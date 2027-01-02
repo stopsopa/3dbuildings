@@ -1,11 +1,15 @@
 /*
  * Gutters along the lower edges of roofs, and a downpipe from each of them along the wall, down to the ground or to what
  * is under it (terrace, lower roof). They follow what is left of a roof after it met others.
+ *
+ * A pipe stands at the real wall, wherever that is: the outline of a roof may be bigger or smaller than the house. A roof
+ * which ends inside of a wall has its gutter on the outside of that wall.
  */
 import { heightAt } from "../geometry/convex.ts";
 import { distance, dot, isInside, subtract } from "../geometry/plane.ts";
 import type { Part, Shape, Vec3 } from "../parts.ts";
 import { assemble, joined, profile, turnedBody } from "../parts.ts";
+import type { PlannedWall } from "../geometry/walls.ts";
 import type { Level, Point, Room } from "../schema/types.ts";
 import { ON_LINE, SAME_POINT } from "../tolerances.ts";
 import type { RoofPlane } from "./planes.ts";
@@ -19,6 +23,10 @@ const STRIPS = 6;
 const PIPE = { radius: 0.035, corners: 8, fromWall: 0.05, fromCorner: 0.18 };
 /** shorter ones are only corners left over by other roofs */
 const SHORTEST = 0.5;
+/** metres from the outline of a roof in which a wall is looked for: outwards it would be another wing of the house */
+const WALL_NEAR = { inwards: 3, outwards: 0.7 };
+/** where a roof goes on past the end of a wall the nearest piece of it counts */
+const BESIDE = { step: 0.1, most: 3 };
 /** the pipe stands this much over what it ends on */
 const FOOT = 0.05;
 
@@ -104,13 +112,47 @@ export type PlacedGutter = {
   shape: Shape;
 };
 
+/** how far outside of the line the roof rises from the wall really is. null = there is no wall */
+function faceFinder({ edge }: RoofPlane, walls: readonly PlannedWall[]): (offset: number) => number | null {
+  const outlines = walls.map(({ outline }) =>
+    outline.map((point) => {
+      const by = subtract(point, edge.from);
+      return { offset: dot(by, edge.along), out: -dot(by, edge.up) };
+    }),
+  );
+  const exactly = (offset: number): number | null => {
+    const outs = outlines.flatMap((outline) =>
+      outline.flatMap((a, index) => {
+        const b = outline[(index + 1) % outline.length] as typeof a;
+        const between = a.offset !== b.offset && (a.offset - offset) * (b.offset - offset) <= 0;
+        const out = between ? a.out + ((b.out - a.out) * (offset - a.offset)) / (b.offset - a.offset) : Infinity;
+        return out >= -WALL_NEAR.inwards && out <= WALL_NEAR.outwards ? [out] : [];
+      }),
+    );
+    return outs.length > 0 ? Math.max(...outs) : null;
+  };
+  return (offset) => {
+    for (let aside = 0; aside <= BESIDE.most; aside += BESIDE.step) {
+      const found = exactly(offset + aside) ?? exactly(offset - aside);
+      if (found !== null) {
+        return found;
+      }
+    }
+    return null;
+  };
+}
+
 const nowhere = { entityId: "", kind: "", level: "", label: "" };
 const EDGE = 0.05;
 
 export function placeGutters(
   roofs: readonly PlacedRoof[],
   rooms: readonly { room: Room; level: Level; height: number }[],
+  /** of the house. Roofs of porches and conservatories stand on what is theirs: annexes, by id */
+  walls: readonly PlannedWall[] = [],
+  annexes: ReadonlySet<string> = new Set(),
 ): PlacedGutter[] {
+  const taken = new Set(roofs.flatMap(({ planes }) => planes.flatMap(({ pipes }) => pipes?.map(({ id }) => id) ?? [])));
   /** top of what is under this place, seen from a roof over this level */
   const floorAt = (point: Point, level: Level, limit: number): number =>
     Math.max(
@@ -126,8 +168,8 @@ export function placeGutters(
       ),
     );
 
-  function pipeShape({ plane, over }: Eave, offset: number, edge: number, level: Level): Shape | null {
-    const wall = at(plane, offset, PIPE.radius + PIPE.fromWall);
+  function pipeShape({ plane, over }: Eave, offset: number, edge: number, level: Level, face: number): Shape | null {
+    const wall = at(plane, offset, face + PIPE.radius + PIPE.fromWall);
     const outlet = at(plane, offset, over + RADIUS);
     const top = edge - RADIUS + SHEET;
     const bend = top - 0.1 - Math.max(0.1, distance(wall, outlet) * 0.6);
@@ -143,7 +185,19 @@ export function placeGutters(
   }
 
   return roofs.flatMap((roof): PlacedGutter[] => {
-    const eaves = roof.planes.filter(({ gutter }) => gutter).flatMap(eavesOf);
+    const own = annexes.has(roof.id)
+      ? []
+      : walls.filter(({ level, kind }) => level === roof.level.id && kind === "full");
+    const faceOf = new Map(roof.planes.map((plane) => [plane, faceFinder(plane, own)]));
+    const face = (plane: RoofPlane, offset: number): number => faceOf.get(plane)?.(offset) ?? 0;
+    const eaves = roof.planes
+      .filter(({ gutter }) => gutter)
+      .flatMap(eavesOf)
+      .map((eave) => {
+        const { plane, start, end, over } = eave;
+        const faces = [0.02, 0.25, 0.5, 0.75, 0.98].map((share) => face(plane, start + (end - start) * share));
+        return { ...eave, edge: over, over: Math.max(over, ...faces) };
+      });
     const ends = eaves.map(({ plane, start, end, over }) => [at(plane, start, over), at(plane, end, over)]);
     return eaves.map((eave, index): PlacedGutter => {
       const { plane, start, end, over } = eave;
@@ -152,7 +206,7 @@ export function placeGutters(
       const meets = (point: Point) =>
         ends.some((other, place) => place !== index && other.some((corner) => distance(corner, point) < RADIUS));
       const [first, last] = [at(plane, start, over), at(plane, end, over)];
-      const edge = heightAt(plane.under, first) + plane.rise * 0.75;
+      const edge = heightAt(plane.under, at(plane, start, eave.edge)) + plane.rise * 0.75;
       const long = [start - (meets(first) ? 2 * RADIUS : 0), end + (meets(last) ? 2 * RADIUS : 0)] as const;
       const origin = at(plane, 0, over);
       const turn = ([x, y, z]: Vec3): Vec3 => [x * along.x - z * up.x, y, x * along.z - z * up.z];
@@ -179,7 +233,10 @@ export function placeGutters(
             []
           : [
               {
-                id: `pipe-${roof.id}-${plane.id}-${same.indexOf(eave) + 1}`,
+                // one which was taken to another side kept its name
+                id: [`pipe-${roof.id}-${plane.id}-${same.indexOf(eave) + 1}`].map((id) =>
+                  taken.has(id) ? `${id}-again` : id,
+                )[0] as string,
                 // at a corner of the house, not where another roof comes in
                 offset:
                   start <= SAME_POINT || end < length - SAME_POINT
@@ -193,7 +250,7 @@ export function placeGutters(
           id,
           offset: inside,
           at: at(plane, inside, over + RADIUS),
-          shape: pipeShape(eave, inside, edge, roof.level),
+          shape: pipeShape(eave, inside, edge, roof.level, face(plane, inside)),
         };
       });
       return {

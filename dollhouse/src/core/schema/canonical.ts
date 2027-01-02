@@ -33,10 +33,26 @@ const canonicalFinish = ({ color, pattern, second, scale, image }: NonNullable<W
   ...(image === undefined ? {} : { image }),
 });
 
+const canonicalFloor = ({
+  type,
+  color,
+  second,
+  scale,
+  rotationDeg,
+  image,
+}: NonNullable<NonNullable<Design["rooms"][number]["interior"]>["floor"]>) => ({
+  type,
+  color: color.toLowerCase(),
+  ...(second === undefined ? {} : { second: second.toLowerCase() }),
+  ...(scale === undefined ? {} : { scale: snap(scale) }),
+  ...(rotationDeg === undefined ? {} : { rotationDeg: snap(rotationDeg, ANGLE_GRID) }),
+  ...(image === undefined ? {} : { image }),
+});
+
 function canonicalInterior({ walls, floor, ceiling }: NonNullable<Design["rooms"][number]["interior"]>) {
   const interior = {
     ...(walls === undefined ? {} : { walls: canonicalFinish(walls) }),
-    ...(floor === undefined ? {} : { floor: { type: floor.type, color: floor.color.toLowerCase() } }),
+    ...(floor === undefined ? {} : { floor: canonicalFloor(floor) }),
     ...(ceiling === undefined ? {} : { ceiling: ceiling.toLowerCase() }),
   };
   return Object.keys(interior).length > 0 ? { interior } : {};
@@ -230,6 +246,7 @@ export function canonicalizeDesign(design: Design): Design {
       sill: snap(conservatory.sill),
       bay: snap(conservatory.bay),
       texture: conservatory.texture,
+      ...(conservatory.floor === undefined ? {} : { floor: canonicalFloor(conservatory.floor) }),
       roof: { type: conservatory.roof.type, ...canonicalRoof(conservatory.roof) },
     })),
     site: {
@@ -253,10 +270,28 @@ export function canonicalizeDesign(design: Design): Design {
         x: snap(prop.x),
         z: snap(prop.z),
         rotationDeg: snap(prop.rotationDeg, ANGLE_GRID),
+        ...(prop.importance === undefined ? {} : { importance: prop.importance }),
         pluginVersion: prop.pluginVersion,
         params: canonicalParams(prop.params),
       })),
     },
+    icons: [...design.icons].sort(byId).map(({ id, anchor, picture, ownColors, color, label, event }) => ({
+      id,
+      anchor: {
+        entityId: anchor.entityId,
+        ...(anchor.edgeId === undefined ? {} : { edgeId: anchor.edgeId }),
+        x: snap(anchor.x),
+        y: snap(anchor.y),
+        z: snap(anchor.z),
+        normal: anchor.normal.map((value) => snap(value)) as typeof anchor.normal,
+      },
+      picture,
+      ...(ownColors ? { ownColors } : {}),
+      ...(color === undefined ? {} : { color: color.toLowerCase() }),
+      label,
+      ...(event === undefined ? {} : { event }),
+    })),
+    events: [...new Set(design.events)].sort(),
   };
 }
 
@@ -264,7 +299,8 @@ export function canonicalizeDesign(design: Design): Design {
 export function canonicalizeConfig(config: Config): Config {
   const ordered = (value: unknown, schema: unknown): unknown => {
     if (typeof value === "number") {
-      return snap(value, ANGLE_GRID);
+      // finer than can be seen: the start view is kept exactly where it was left
+      return snap(value);
     }
     if (Array.isArray(value)) {
       return value.map((item) => ordered(item, undefined));

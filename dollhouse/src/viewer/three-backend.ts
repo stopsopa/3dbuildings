@@ -6,7 +6,7 @@
  * - a surface has its plain colour until its textures arrive, a missing texture leaves it so
  * - glass and metal reflect a small sky calculated from the sun, nothing is downloaded for it
  */
-import type { Material, Texture } from "three";
+import type { Material, Texture, WebGLRenderTarget } from "three";
 import {
   ACESFilmicToneMapping,
   BoxGeometry,
@@ -40,6 +40,7 @@ import {
   Scene,
   SRGBColorSpace,
   TextureLoader,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
@@ -57,6 +58,7 @@ import { MOST_LEAVES } from "./leaves.ts";
 import { paintLook, parseLook } from "../core/interior/patterns.ts";
 import { keyOfPart } from "./peel.ts";
 import { bentPoint } from "./play.ts";
+import type { Camera } from "./camera.ts";
 import type { BackendEvents, DrawnToy, Lighting, RenderBackend } from "./render-backend.ts";
 import { UnsupportedBrowserError } from "./render-backend.ts";
 import type { Brick } from "./slam.ts";
@@ -176,7 +178,9 @@ function puffGeometry(shape: number): BufferGeometry {
 }
 
 /** blue above, pale at the horizon, grey ground, bright spot where the sun is */
-function paintSky([sunX, sunY, sunZ]: Lighting["sun"]): DataTexture {
+function paintSky([sunX, sunY, sunZ]: Lighting["sun"], colors: Lighting["sky"], strength: number): DataTexture {
+  const linear = (hex: string) => new Color(hex).toArray();
+  const [top, horizon] = colors ? [linear(colors.top), linear(colors.horizon)] : [null, null];
   const [WIDTH, HEIGHT] = [64, 32];
   const data = new Float32Array(WIDTH * HEIGHT * 4);
   for (let row = 0; row < HEIGHT; row += 1) {
@@ -185,8 +189,12 @@ function paintSky([sunX, sunY, sunZ]: Lighting["sun"]): DataTexture {
       const around = ((column + 0.5) / WIDTH - 0.5) * 2 * Math.PI;
       const flat = Math.sqrt(1 - up * up);
       const facing = Math.cos(around) * flat * sunX + up * sunY + Math.sin(around) * flat * sunZ;
-      const glow = Math.max(0, facing) ** 60 * 12;
-      const sky = up > 0 ? [0.85 - 0.55 * up, 0.92 - 0.35 * up, 1] : [0.42, 0.41, 0.39];
+      const glow = Math.max(0, facing) ** 60 * 12 * strength;
+      const above =
+        top && horizon
+          ? horizon.map((value, at) => value + ((top[at] as number) - value) * Math.max(0, up) ** 0.6)
+          : [0.85 - 0.55 * up, 0.92 - 0.35 * up, 1];
+      const sky = up > 0 ? above : [0.42, 0.41, 0.39];
       data.set([...sky.map((value) => value + glow), 1], (row * WIDTH + column) * 4);
     }
   }
@@ -195,6 +203,29 @@ function paintSky([sunX, sunY, sunZ]: Lighting["sun"]): DataTexture {
   texture.needsUpdate = true;
   return texture;
 }
+
+/** painting what is mirrored takes time: a sun which moves does it only now and then */
+const SKY_STEP = 0.1;
+function skyIsOther(before: Lighting | null, { sun, sky, sunIntensity }: Lighting): boolean {
+  if (!before) {
+    return true;
+  }
+  const far = Math.hypot(...sun.map((value, axis) => value - (before.sun[axis] as number)));
+  const colors = (one: Lighting["sky"]) =>
+    one ? [...new Color(one.top).toArray(), ...new Color(one.horizon).toArray()] : [];
+  const [was, is] = [colors(before.sky), colors(sky)];
+  const paler = was.length === is.length ? Math.hypot(...is.map((value, at) => value - (was[at] as number))) : 1;
+  return (
+    far > SKY_STEP || paler > SKY_STEP || Math.abs(Math.min(1, sunIntensity) - Math.min(1, before.sunIntensity)) > 0.3
+  );
+}
+
+/** light of a lamp behind the window */
+const LAMP = "#ffb65c";
+const glowOf = ({ glow }: Lighting): number => glow * 0.9;
+/** the smoother the pane, the smaller and brighter the sun in it. Glint 0.5 = as the theme made it */
+const sharpness = (roughness: number, glint: number): number =>
+  glint < 0.5 ? 0.7 + (roughness - 0.7) * glint * 2 : roughness * (1 - (glint - 0.5) * 1.4);
 
 export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEvents): RenderBackend {
   const renderer = createRenderer(canvas);
@@ -210,6 +241,10 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
   light.shadow.normalBias = 0.03;
   scene.add(light, light.target);
   const skies = new PMREMGenerator(renderer);
+  let mirrored: WebGLRenderTarget | null = null;
+  /** box around everything which throws shadows, as long as the parts stay the same */
+  let shaded: Bounds | null = null;
+  let mirroredAs: Lighting | null = null;
   const loader = new TextureLoader();
 
   let parts: readonly Part[] = [];
@@ -292,6 +327,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
         texture.wrapS = RepeatWrapping;
         texture.wrapT = RepeatWrapping;
         texture.repeat.setScalar(1 / picture.metres);
+        texture.rotation = ((parsed.turnDeg ?? 0) * Math.PI) / 180;
         texture.anisotropy = ANISOTROPY;
         texture.colorSpace = SRGBColorSpace;
         texture.magFilter = LinearFilter;
@@ -310,7 +346,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       );
       return;
     }
-    const { width, height } = parsed;
+    const { width, height, turnDeg } = parsed;
     loader.loadAsync(address).then(
       (texture) => {
         if (disposed) {
@@ -321,6 +357,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
         texture.wrapS = RepeatWrapping;
         texture.wrapT = RepeatWrapping;
         texture.repeat.set(1 / width, 1 / (height || (width * high) / wide));
+        texture.rotation = ((turnDeg ?? 0) * Math.PI) / 180;
         texture.colorSpace = SRGBColorSpace;
         texture.anisotropy = ANISOTROPY;
         material.map = texture;
@@ -368,16 +405,18 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     if (known) {
       return known;
     }
-    const { mode, reflectivity, tint, opacity } = (lighting as Lighting).glass;
+    const { mode, reflectivity, tint, opacity, glint } = (lighting as Lighting).glass;
     const solid = mode === "opaque";
     const material = new MeshStandardMaterial({
       color: tint,
-      roughness: look.glass.roughness,
+      roughness: sharpness(look.glass.roughness, glint),
       metalness: 0,
       transparent: !solid,
       opacity: solid ? 1 : opacity,
       depthWrite: solid,
       envMapIntensity: mode === "shine" ? 1 + reflectivity : 0.5,
+      emissive: LAMP,
+      emissiveIntensity: glowOf(lighting as Lighting),
     });
     if (mode === "shine") {
       material.onBeforeCompile = (shader) => {
@@ -579,7 +618,8 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
   /** everything inside of a box as seen from the sun, no more: the smaller it is, the sharper shadows are */
   function aimSun(): void {
     // a street goes on and on, and throws no shadow
-    const bounds = boundsOf(parts.filter(({ fades }) => !fades)) ?? boundsOf(parts);
+    shaded ??= boundsOf(parts.filter(({ fades }) => !fades)) ?? boundsOf(parts);
+    const bounds = shaded;
     if (!bounds || !lighting) {
       return;
     }
@@ -808,9 +848,21 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
     aimSun();
   }
 
+  function draw(view: Camera): void {
+    camera.fov = view.fovDeg;
+    camera.aspect = view.aspect;
+    camera.near = view.near;
+    camera.far = view.far;
+    camera.updateProjectionMatrix();
+    camera.position.set(...view.position);
+    camera.lookAt(...view.target);
+    renderer.render(scene, camera);
+  }
+
   return {
     setParts(next, nextHouse) {
       parts = next;
+      shaded = null;
       house = nextHouse;
       buildMeshes();
     },
@@ -824,20 +876,31 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       const before = lighting;
       const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
       lighting = next;
-      if (light.shadow.mapSize.width !== next.shadows) {
+      light.castShadow = next.shadows > 0;
+      if (next.shadows > 0 && light.shadow.mapSize.width !== next.shadows) {
         light.shadow.mapSize.setScalar(next.shadows);
         light.shadow.map?.dispose();
         light.shadow.map = null;
       }
-      aimSun();
+      light.shadow.radius = next.softness;
+      if (!same([before?.sun, before?.shadows, before?.softness], [next.sun, next.shadows, next.softness])) {
+        aimSun();
+      }
       light.intensity = next.sunIntensity;
-      light.color = new Color("#fff4e2");
+      light.color = new Color(next.sunColor);
       scene.environmentIntensity = next.ambientIntensity;
-      if (!same(before?.sun, next.sun)) {
-        const sky = paintSky(next.sun);
-        scene.environment?.dispose();
-        scene.environment = skies.fromEquirectangular(sky).texture;
+      renderer.toneMappingExposure = next.exposure;
+      if (!mirrored || skyIsOther(mirroredAs, next)) {
+        mirroredAs = next;
+        const sky = paintSky(next.sun, next.sky, Math.min(1, next.sunIntensity));
+        mirrored?.dispose();
+        mirrored = skies.fromEquirectangular(sky);
+        scene.environment = mirrored.texture;
         sky.dispose();
+      }
+      const pane = materials.get("glass");
+      if (pane) {
+        pane.emissiveIntensity = glowOf(next);
       }
       if (!same(before?.glass, next.glass)) {
         materials.get("glass")?.dispose();
@@ -874,15 +937,18 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       // false: size in the page is set by css, only the drawing buffer changes
       renderer.setSize(width, height, false);
     },
-    render(view) {
-      camera.fov = view.fovDeg;
-      camera.aspect = view.aspect;
-      camera.near = view.near;
-      camera.far = view.far;
-      camera.updateProjectionMatrix();
-      camera.position.set(...view.position);
-      camera.lookAt(...view.target);
-      renderer.render(scene, camera);
+    render: draw,
+    async capture(view, width, height) {
+      const before = renderer.getSize(new Vector2());
+      const ratio = renderer.getPixelRatio();
+      renderer.setPixelRatio(1);
+      renderer.setSize(width, height, false);
+      draw({ ...view, aspect: width / height });
+      // the picture is taken at once, only the file is made later
+      const file = new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(before.x, before.y, false);
+      return file;
     },
     dispose() {
       disposed = true;
@@ -898,7 +964,7 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
       for (const loading of textures.values()) {
         void loading.then((texture) => texture?.dispose());
       }
-      scene.environment?.dispose();
+      mirrored?.dispose();
       light.dispose();
       skies.dispose();
       renderer.dispose();

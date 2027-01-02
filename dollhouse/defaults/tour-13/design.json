@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "meta": {},
   "walls": {
     "exteriorThickness": 0.3,
@@ -137,8 +137,11 @@
           "color": "#fbf9f5"
         },
         "floor": {
-          "type": "tiles",
-          "color": "#e3d3ba"
+          "type": "checkerboard",
+          "color": "#fbf9f5",
+          "second": "#a9a9a4",
+          "scale": 0.75,
+          "rotationDeg": 45
         }
       }
     },
@@ -183,7 +186,7 @@
           "color": "#b9ccb4"
         },
         "floor": {
-          "type": "boards",
+          "type": "herringbone",
           "color": "#8f6a4c"
         }
       }
@@ -266,8 +269,9 @@
           "color": "#cfe2f0"
         },
         "floor": {
-          "type": "tiles",
-          "color": "#fbf9f5"
+          "type": "hexagons",
+          "color": "#fbf9f5",
+          "second": "#b4cbdd"
         }
       }
     },
@@ -1474,5 +1478,140 @@
         }
       }
     ]
-  }
+  },
+  "icons": [
+    {
+      "id": "icon-1",
+      "anchor": {
+        "entityId": "room-3",
+        "edgeId": "v-10",
+        "x": 2.4,
+        "y": 2.4,
+        "z": 0.18,
+        "normal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "picture": "phone",
+      "color": "#188038",
+      "label": "Arrange a visit",
+      "event": "contact.open"
+    },
+    {
+      "id": "icon-2",
+      "anchor": {
+        "entityId": "prop-1",
+        "x": 0,
+        "y": 1.8,
+        "z": 0,
+        "normal": [
+          0,
+          1,
+          0
+        ]
+      },
+      "picture": "car",
+      "label": "Two parking places",
+      "event": "parking.open"
+    },
+    {
+      "id": "icon-3",
+      "anchor": {
+        "entityId": "prop-8",
+        "x": 0,
+        "y": 2.6,
+        "z": 0,
+        "normal": [
+          0,
+          1,
+          0
+        ]
+      },
+      "picture": "star",
+      "color": "#c26401",
+      "label": "Garden for children",
+      "event": "garden.open"
+    },
+    {
+      "id": "icon-4",
+      "anchor": {
+        "entityId": "furniture-2",
+        "x": 0,
+        "y": 1.1,
+        "z": 0,
+        "normal": [
+          0,
+          1,
+          0
+        ]
+      },
+      "picture": "sofa",
+      "label": "Living room, 30 m²",
+      "event": "living.open"
+    },
+    {
+      "id": "icon-5",
+      "anchor": {
+        "entityId": "furniture-8",
+        "x": 0,
+        "y": 2.35,
+        "z": 0,
+        "normal": [
+          0,
+          1,
+          0
+        ]
+      },
+      "picture": "kitchen",
+      "label": "Kitchen",
+      "event": "kitchen.open"
+    },
+    {
+      "id": "icon-6",
+      "anchor": {
+        "entityId": "furniture-18",
+        "x": 0,
+        "y": 1.1,
+        "z": 0,
+        "normal": [
+          0,
+          1,
+          0
+        ]
+      },
+      "picture": "bed",
+      "color": "#7b3fc4",
+      "label": "Bedroom",
+      "event": "bedroom.open"
+    },
+    {
+      "id": "icon-7",
+      "anchor": {
+        "entityId": "furniture-21",
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "normal": [
+          0,
+          1,
+          0
+        ]
+      },
+      "picture": "bath",
+      "color": "#00796b",
+      "label": "Bathroom",
+      "event": "bathroom.open"
+    }
+  ],
+  "events": [
+    "bathroom.open",
+    "bedroom.open",
+    "contact.open",
+    "garden.open",
+    "kitchen.open",
+    "living.open",
+    "parking.open"
+  ]
 }

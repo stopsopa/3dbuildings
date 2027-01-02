@@ -101,7 +101,27 @@ export const EDITOR_HELP: HelpRegistry = {
     what: "This wall looks like the rest of the room again.",
     how: "Click it.",
   },
-  "floor-type": { name: "Floor", what: "What the floor of this room is made of.", how: "Pick one." },
+  "floor-type": {
+    name: "Floor",
+    what: "What the floor is made of. Every room has its own.",
+    how: "Pick one. Own picture asks for a file the first time.",
+  },
+  "floor-second": {
+    name: "Second colour",
+    what: "Of the pattern: other tiles, joints, veins or chips.",
+    how: "Click one of the colours, or the big field for any other.",
+  },
+  "floor-scale": {
+    name: "Size of the pattern",
+    what: "1 = usual size. Of your own picture: how many metres wide it is.",
+    how: "0.1-10.",
+  },
+  "floor-direction": { name: "Direction", what: "How the pattern is turned.", how: "Pick one." },
+  "floor-picture": {
+    name: "Upload a picture",
+    what: "It is kept in this project and repeated over the floor.",
+    how: "Choose a PNG, JPEG or WebP file, up to 10 MB.",
+  },
   "floor-color": {
     name: "Colour of the floor",
     what: "Woods first, then soft colours.",
@@ -288,6 +308,11 @@ export const EDITOR_HELP: HelpRegistry = {
     what: "Distance from the corner where this side starts.",
     how: "Metres. Easier: drag it.",
   },
+  "pipe-side": {
+    name: "Side of the roof",
+    what: "Which gutter the pipe goes down from. Only sides with a gutter are here.",
+    how: "Pick one, or drag the pipe over to another gutter on the plan.",
+  },
   "pipe-reset": {
     name: "Place them automatically",
     what: "Pipes of this side stand at a corner of the house again.",
@@ -461,17 +486,51 @@ export const EDITOR_HELP: HelpRegistry = {
     what: "Where north is on the plan: 0 = top, 90 = right.",
     how: "Degrees, 0-360. Decides where the sun comes from, nothing moves.",
   },
-  "history-restore": {
-    name: "Restore",
-    what: "Makes this version the current one.",
-    how: "Click it. Undo takes it back.",
+  "tool-icon": {
+    name: "Icon",
+    what: "A button on the house. Your page is told when a visitor clicks it.",
+    how: "Click on anything in the picture of the house or on the plan. It stays on that thing when it is moved.",
   },
-  "history-name": { name: "Name", what: "Under what name the current version is kept.", how: "1-60 characters." },
-  "history-keep": {
-    name: "Keep this version",
-    what: "Keeps the current version for good, others are thinned out with time.",
-    how: "Give it a name first, for example: before extension.",
+  "icon-label": {
+    name: "Label",
+    what: "Shown beside the icon when the mouse is over it, and read aloud.",
+    how: "1-100 characters.",
   },
-  "history-close": { name: "Close", what: "Closes the list.", how: "Click it." },
+  "icon-event": {
+    name: "Event it sends",
+    what: "Name your page listens to. Several icons may send the same one.",
+    how: "Choose one of the list or write a new one, like kitchen.open. Empty = only the label is shown.",
+  },
+  "icon-picture": {
+    name: "Picture",
+    what: "The default set, and after it everything uploaded into this project.",
+    how: "Pick one. An uploaded one can be used for as many icons as you like.",
+  },
+  "icon-upload": {
+    name: "Upload an SVG or a picture",
+    what: "It joins the set above. An SVG is drawn white on the colour, as the default ones, and cleaned of everything which is not a drawing.",
+    how: "Choose an SVG, PNG, JPEG or WebP file.",
+  },
+  "icon-own-colors": {
+    name: "Keep the colours of the file",
+    what: "The SVG is shown as it was painted, with a ring in the colour below.",
+    how: "For logos and drawings in more colours.",
+  },
+  "icon-color": {
+    name: "Colour",
+    what: "Of the badge, or of the ring around a photo.",
+    how: "Click a usual one, one which another icon of this house has, or the big field for any other.",
+  },
+  "icon-height": {
+    name: "Height on its thing",
+    what: "Measured from the bottom of what it sits on.",
+    how: "Metres. Easier: drag the icon in the picture of the house.",
+  },
+  "event-new": {
+    name: "New event",
+    what: "A name icons can send. Icons add theirs by themselves.",
+    how: "Letters, digits and . : _ - like kitchen.open.",
+  },
+  "event-add": { name: "Add event", what: "Puts the name into the list.", how: "Write it above first." },
   "shortcuts-close": { name: "Close", what: "Closes the list.", how: "Click it." },
 };

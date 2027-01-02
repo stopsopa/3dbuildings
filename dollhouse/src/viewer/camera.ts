@@ -6,12 +6,12 @@
 import type { Bounds, Vec3 } from "../core/parts.ts";
 import type { ResolvedConfig } from "../core/schema/types.ts";
 
-export type View = Omit<ResolvedConfig["view"], "frame">;
+export type View = Omit<ResolvedConfig["view"], "frame" | "fovDeg">;
 export type Limits = ResolvedConfig["limits"];
 export type Camera = { position: Vec3; target: Vec3; fovDeg: number; aspect: number; near: number; far: number };
 
 export const FOV_DEG = 35;
-export type Framing = ResolvedConfig["responsive"];
+export type Framing = Pick<ResolvedConfig["responsive"], "fit" | "padding">;
 /** the whole house with a small margin */
 export const DEFAULT_FRAMING: Framing = { fit: "contain", padding: 0.08 };
 /** used when there is nothing to look at yet (empty plot) */
@@ -63,13 +63,14 @@ export function cameraFor(
   aspect: number,
   { fit, padding }: Framing = DEFAULT_FRAMING,
   everything: Bounds | null = bounds,
+  fovDeg = FOV_DEG,
 ): Camera {
   const { min, max } = bounds ?? EMPTY_BOUNDS;
   const radius = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2;
   const target = ([0, 1, 2] as const).map(
     (axis) => (min[axis] + max[axis]) / 2 + view.targetOffset[axis] * radius,
   ) as Vec3;
-  const halfVertical = radians(FOV_DEG) / 2;
+  const halfVertical = radians(fovDeg) / 2;
   const halfHorizontal = Math.atan(Math.tan(halfVertical) * aspect);
   // contain: the tighter direction decides, cover: the looser one and edges may be cut
   const pick = fit === "contain" ? Math.min : Math.max;
@@ -95,7 +96,7 @@ export function cameraFor(
       target[2] - Math.cos(azimuth) * flat,
     ],
     target,
-    fovDeg: FOV_DEG,
+    fovDeg,
     aspect,
     near: Math.max(distance - reach, distance / 100),
     far: distance + reach * 2,
