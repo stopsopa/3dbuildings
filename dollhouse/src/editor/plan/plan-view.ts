@@ -507,13 +507,16 @@ export function createPlanView(
   }
 
   /** over everything else, as in the picture of the house */
+  /** the plan under it has to stay readable */
+  const ON_PLAN = 0.4;
   function drawIcons({ icons, cameras, selection }: PlanContent): SVGElement[] {
     const SIZE = 9;
-    const beams = cameras.flatMap(({ iconId, eye, outline, handle }) => {
+    const beams = cameras.flatMap(({ iconId, eye, outline, handle, opacity }) => {
       const color = icons.find(({ icon }) => icon.id === iconId)?.icon.color ?? "";
       const beam = svg("polygon", { class: "dh-beam", "data-testid": `plan-camera:${iconId}`, points: list(outline) });
       beam.style.fill = color;
       beam.style.stroke = color;
+      beam.style.fillOpacity = String(opacity * ON_PLAN);
       if (selection?.kind !== "icon" || selection.iconId !== iconId) {
         return [beam];
       }

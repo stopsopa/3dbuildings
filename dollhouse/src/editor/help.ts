@@ -564,8 +564,13 @@ export const EDITOR_HELP: HelpRegistry = {
   },
   "icon-camera-reach": {
     name: "How far it sees",
-    what: "Length of the beam. It goes through walls, only the ground ends it sooner.",
+    what: "Length of the beam. Walls, doors, floors and roofs end it sooner, windows let it through.",
     how: "Metres, 0.5-50. Easier: drag the dot at its end on the plan.",
+  },
+  "icon-camera-opacity": {
+    name: "How visible the beam is",
+    what: "5 = hardly seen, 100 = strong. It gets weaker with the distance from the camera.",
+    how: "Per cent. Press and drag left or right.",
   },
   "event-new": {
     name: "New event",

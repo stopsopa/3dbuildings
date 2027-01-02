@@ -297,6 +297,7 @@ export function canonicalizeDesign(design: Design): Design {
               towards: camera.towards.map((value) => snap(value)) as typeof camera.towards,
               angleDeg: snap(camera.angleDeg, ANGLE_GRID),
               reach: snap(camera.reach),
+              ...(camera.opacity === undefined ? {} : { opacity: snap(camera.opacity) }),
             },
           }),
     })),

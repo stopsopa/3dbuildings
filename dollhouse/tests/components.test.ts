@@ -1263,7 +1263,7 @@ describe("editor", () => {
       );
       assert.deepStrictEqual(events, ["hello.world", "room-1.open"]);
       assert.strictEqual(second.anchor.entityId, rooms[0]?.id);
-      assert.ok(second.anchor.edgeId && Math.abs(second.anchor.y - 1.5) < 0.2);
+      assert.ok(second.anchor.edgeId === undefined && Math.abs(second.anchor.y - 1.5) < 0.2);
 
       // a camera: looks away from its wall, turned by its fields, by its beam, taken away again
       const has = byTestId<HTMLInputElement>("icon-camera", el);
@@ -1293,7 +1293,7 @@ describe("editor", () => {
       send("pointerup", [4.15, 1.5, 2.3]);
       assert.strictEqual(await editor.flush(), true);
       const moved = ((await client.readDesign(key)).data as Design).icons[1]?.anchor;
-      assert.ok(Math.abs(Math.abs((moved?.x ?? 0) - second.anchor.x) - 0.8) < 0.15, JSON.stringify(moved));
+      assert.ok(Math.abs(Math.abs((moved?.z ?? 0) - second.anchor.z) - 0.8) < 0.15, JSON.stringify(moved));
 
       // the list of the whole house: a used one stays, renaming goes to the icon
       press("tool-cancel");

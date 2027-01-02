@@ -633,6 +633,11 @@ test("tour-11: icon clicked, hidden behind the house, put down, event renamed, h
   await page.getByTestId("icon-camera").check();
   await page.getByTestId("icon-camera-reach").fill("1.5");
   await page.getByTestId("icon-camera-reach").blur();
+  // the dot has to come back into the plan with the shorter beam
+  const planBox = await boxOf(page.getByTestId("plan"));
+  await expect
+    .poll(async () => ((await page.getByTestId("plan-camera-handle").boundingBox())?.y ?? 0) > planBox.y)
+    .toBe(true);
   const handle = await boxOf(page.getByTestId("plan-camera-handle"));
   const grip = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
   await page.mouse.move(grip.x, grip.y);
@@ -662,7 +667,7 @@ test("tour-11: icon clicked, hidden behind the house, put down, event renamed, h
     el.setView({ elevationDeg: 25, distance: 0.7, targetOffset: [0, 0, 0] });
   });
   await page.waitForTimeout(2500);
-  await visitor.screenshot({ path: info.outputPath("camera-through-walls.png") });
+  await visitor.screenshot({ path: info.outputPath("camera-closed-house.png") });
   await visitor.evaluate((el: HTMLElement & { setPeel(step: number): void }) => el.setPeel(2));
   await page.waitForTimeout(1500);
   await visitor.evaluate((el: HTMLElement & { setView(view: object): void }) =>

@@ -189,7 +189,7 @@ function build(input: unknown): SceneDescription {
     : allBounds;
   const icons = placeIcons(design, { parts, walls, openings: inPlace, furniture, site });
   // they count nowhere in the measures of the house
-  const { cameras, parts: cameraParts } = buildCameras(icons);
+  const { cameras, parts: cameraParts } = buildCameras(icons, parts);
   return {
     parts: [...parts, ...cameraParts],
     bounds: around(parts.filter(({ ghost, level }) => !ghost && level !== SITE)) ?? siteBounds,

@@ -20,7 +20,6 @@ import {
   EquirectangularReflectionMapping,
   FloatType,
   FrontSide,
-  GreaterDepth,
   IcosahedronGeometry,
   InstancedMesh,
   LinearFilter,
@@ -88,8 +87,6 @@ const FLAT: ReadonlySet<SlotName> = new Set([
 /** before the neighbour, who may stand behind it */
 const FADING_ORDER = GHOST_ORDER - 0.7;
 const SMOKE_ORDER = GLASS_ORDER + 0.5;
-/** how clear a beam is where the house is in front of it */
-const BEHIND = 0.7;
 /** seen through windows too */
 const BEAM_ORDER = GLASS_ORDER + 0.3;
 
@@ -485,9 +482,9 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
   }
 
   /** what a camera sees: light in the air, the same in every style and at every hour */
-  const beamMaterial = (color = "#ffffff", behind = false) =>
+  const beamMaterial = (color = "#ffffff") =>
     kept(
-      `beam ${color}${behind ? " behind" : ""}`,
+      `beam ${color}`,
       () =>
         new MeshBasicMaterial({
           color,
@@ -496,7 +493,6 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
           depthWrite: false,
           side: DoubleSide,
           toneMapped: false,
-          ...(behind ? { depthFunc: GreaterDepth, opacity: BEHIND } : {}),
         }),
     );
 
@@ -757,12 +753,6 @@ export function createThreeBackend(canvas: HTMLCanvasElement, events: BackendEve
         mesh.receiveShadow = !isBeam;
         mesh.renderOrder = isBeam ? BEAM_ORDER : FADING_ORDER;
         addMesh(level, mesh);
-        if (isBeam) {
-          // where the house is in front of it: seen through the walls
-          const behind = new Mesh(mesh.geometry, beamMaterial(color, true));
-          behind.renderOrder = BEAM_ORDER;
-          addMesh(level, behind);
-        }
       }
     }
     const isFlat = ({ slot, look: pattern }: Part["groups"][number]) => FLAT.has(slot) && pattern === undefined;

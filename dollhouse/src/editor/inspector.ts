@@ -49,7 +49,7 @@ import { createSwatches } from "./swatches.ts";
 import { eventList, iconForm } from "./icon-form.ts";
 import { cameraAim, iconHeight, setCamera, setIconHeight, turnCamera, updateCamera } from "./model/icon-commands.ts";
 import type { SceneDescription } from "../core/build.ts";
-import { REACH, STEEPEST } from "../core/icons/cameras.ts";
+import { REACH, STEEPEST, USUAL_OPACITY } from "../core/icons/cameras.ts";
 import { colorField, floorForm, pictureButton, wallFinishForm } from "./finishes.ts";
 import { ceilingOf, floorFinishOf, USUAL_FLOOR, wallFinishOf } from "../core/interior/patterns.ts";
 import { PASTEL } from "../core/interior/palette.ts";
@@ -281,6 +281,15 @@ export function createInspector(
         step: 0.1,
         read: ({ design }) => cameraOf(design)?.reach,
         write: (design, value) => updateCamera(design, iconId, { reach: value as number }),
+      }),
+      numberField({
+        testId: "icon-camera-opacity",
+        label: "How visible the beam is (%)",
+        min: 5,
+        max: 100,
+        step: 1,
+        read: ({ design }) => Math.round((cameraOf(design)?.opacity ?? USUAL_OPACITY) * 100),
+        write: (design, value) => updateCamera(design, iconId, { opacity: (value as number) / 100 }),
       }),
     );
     fillers.push(({ design }) => {

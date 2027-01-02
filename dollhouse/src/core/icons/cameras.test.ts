@@ -4,8 +4,7 @@ import { describe, it } from "node:test";
 import { readDefault } from "../../../tests/helpers/fixtures.ts";
 import { isBlocked, isOnCamera, pickPart } from "../../viewer/pick.ts";
 import { buildScene } from "../build.ts";
-import type { Vec3 } from "../parts.ts";
-import { boundsOf } from "../parts.ts";
+import type { Part, Vec3 } from "../parts.ts";
 import { canonicalizeDesign } from "../schema/canonical.ts";
 import type { Design, Icon } from "../schema/types.ts";
 import { validateDesign } from "../schema/validate.ts";
@@ -43,25 +42,64 @@ describe("cameras of icons", () => {
     );
   });
 
-  it("the beam has its whole length wherever it points, also through walls. Only the ground ends it", () => {
-    const lengthOf = (towards: Vec3, reach: number): number => {
-      const { parts, cameras } = buildScene(withCamera(towards, { angleDeg: 10, reach }));
-      const { min, max } = boundsOf(parts.filter(({ label }) => label.endsWith("/beam"))) as { min: Vec3; max: Vec3 };
-      const eye = cameras[0]?.eye as Vec3;
-      return Math.max(...eye.map((at, axis) => Math.max(at - (min[axis] as number), (max[axis] as number) - at)));
-    };
-    const ways: Vec3[] = [
-      [1, 0, 0],
-      [-1, 0, 0],
-      [0, 0, 1],
-      [0, 0, -1],
+  const beamOf = (design: Design) => {
+    const { parts, cameras } = buildScene(design);
+    const beam = parts.find(({ label }) => label.endsWith("/beam")) as Part;
+    const [, ...corners] = Array.from(
+      { length: beam.positions.length / 3 },
+      (_, index) => beam.positions.slice(index * 3, index * 3 + 3) as Vec3,
+    );
+    const eye = cameras[0]?.eye as Vec3;
+    const fars = corners.map((corner) => Math.hypot(...corner.map((at, axis) => at - (eye[axis] as number))));
+    return { eye, corners, fars, fades: beam.fades as number[], camera: cameras[0] };
+  };
+  const box: Design = { ...family, openings: [], furniture: [], stairs: [] };
+  const inBox = (towards: Vec3, at: Partial<Design["icons"][number]["anchor"]> = {}, more = {}): Design => {
+    const [icon] = withCamera(towards, { angleDeg: 10, reach: 20, ...more }).icons as [Icon];
+    return { ...box, icons: [{ ...icon, anchor: { ...icon.anchor, ...at } }] };
+  };
+
+  it("walls end the beam from both sides, so do floors, roofs and the ground", () => {
+    const xs = room.footprint.map(({ x }) => x);
+    const west = Math.min(...xs);
+    const half = family.walls.exteriorThickness / 2;
+    const inside = beamOf(inBox([-1, 0, 0]));
+    assert.ok(Math.abs(Math.min(...inside.corners.map(([x]) => x)) - west - half) < 0.03, "from inside");
+    // from the garden, against the same wall
+    const aside = inside.eye[0] - west + 3;
+    const outside = beamOf(inBox([1, 0, 0], { x: -aside }));
+    assert.ok(Math.abs(Math.max(...outside.corners.map(([x]) => x)) - west + half) < 0.03, "from outside");
+    // away from the house nothing ends it
+    assert.ok(Math.min(...beamOf(inBox([-1, 0, 0], { x: -aside })).fars) > 19.9);
+    for (const way of [
+      [0, -1, 0],
       [0, 1, 0],
-    ];
-    for (const way of ways) {
-      assert.ok(Math.abs(lengthOf(way, 20) - 20) < 0.1, `${way.join()}: ${lengthOf(way, 20)}`);
+    ] as Vec3[]) {
+      assert.ok(Math.max(...beamOf(inBox(way)).fars) < 2.5, `${way.join()}`);
     }
-    const down = lengthOf([0, -1, 0], 20);
-    assert.ok(down > 1 && down < 2, `ground: ${down}`);
+  });
+
+  it("is as visible as it was said, less with the distance. Its dot stays at its full length behind a wall", () => {
+    const { fades, fars, camera, eye } = beamOf(inBox([-1, 0, 0], {}, { opacity: 0.9 }));
+    assert.strictEqual(fades[0], 0.9);
+    assert.ok(fades.slice(1).every((clear, index) => clear < 0.9 && clear > 0.9 * 0.25 && (fars[index] as number) > 0));
+    assert.ok(Math.abs(Math.abs((camera?.handle.x ?? 0) - eye[0]) - 20) < 1e-6);
+    assert.ok(!validateDesign(inBox([-1, 0, 0], {}, { opacity: 2 })).ok);
+  });
+
+  it("many cameras cost little: the house is built again with every move of the hand", () => {
+    const [icon] = withCamera([1, 0, 0], { reach: 10 }).icons as [Icon];
+    const ten = { ...family, icons: Array.from({ length: 10 }, (_, index) => ({ ...icon, id: `icon-${index + 50}` })) };
+    const fastest = (design: Design) =>
+      Math.min(
+        ...Array.from({ length: 12 }, () => {
+          const start = performance.now();
+          buildScene(design);
+          return performance.now() - start;
+        }),
+      );
+    const each = (fastest(ten) - fastest({ ...family, icons: [] })) / 10;
+    assert.ok(each < 12, `${each.toFixed(1)} ms for one camera`);
   });
 
   it("is never in the way: measures of the house, pointer, other icons, things", () => {

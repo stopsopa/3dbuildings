@@ -585,7 +585,6 @@
     .dh-beam {
       fill: var(--gcp-css-primary);
       stroke: var(--gcp-css-primary);
-      fill-opacity: 0.18;
       stroke-opacity: 0.6;
       stroke-width: 1;
       vector-effect: non-scaling-stroke;
