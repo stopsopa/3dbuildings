@@ -152,7 +152,10 @@ const isGroundTool = (name: ToolName): name is GroundTool => name === "ground" |
 const siteIdOf = (selection: Extract<Selection, { kind: "ground" | "fence" | "prop" }>): string =>
   selection.kind === "ground" ? selection.groundId : selection.kind === "fence" ? selection.fenceId : selection.propId;
 /** of the house beside the plan. Floors are taken off by what is edited, see emphasis.ts */
+/** in the middle of the picture: here the house is worked on, not presented */
+const MIDDLE: [number, number, number] = [0, 0, 0];
 const PREVIEW: ConfigLayer = {
+  view: { targetOffset: MIDDLE },
   interior: { peel: { control: "none", start: 0 } },
   // one which is behind a wall can still be taken
   icons: { occlusion: "dim" },
@@ -712,7 +715,10 @@ export function createDollhouseEditor(el: HTMLElement, options: EditorOptions) {
       if (changes) {
         // the garden is bigger than the house: all of it has to be seen
         if (!stay) {
-          viewer.setConfig({ ...PREVIEW, view: { frame: layer === "garden" ? "site" : "house" } });
+          viewer.setConfig({
+            ...PREVIEW,
+            view: { targetOffset: MIDDLE, frame: layer === "garden" ? "site" : "house" },
+          });
         }
         // each of the plans has its own tools
         use("select");

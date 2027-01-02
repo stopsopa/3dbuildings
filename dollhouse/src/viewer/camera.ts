@@ -34,13 +34,14 @@ export const viewOf = ({ azimuthDeg, elevationDeg, distance, targetOffset }: Res
   targetOffset,
 });
 
-export function clampView(view: View, limits: Limits): View {
+/** home: middle of the picture of the start view, there it stays when the house may not be moved */
+export function clampView(view: View, limits: Limits, home: View["targetOffset"] = [0, 0, 0]): View {
   return {
     azimuthDeg: ((view.azimuthDeg % 360) + 360) % 360,
     elevationDeg: clamp(view.elevationDeg, limits.elevationDeg.min, limits.elevationDeg.max),
     distance: clamp(view.distance, limits.zoom.min, limits.zoom.max),
     // the middle of the picture stays within the house: it can be moved, not lost
-    targetOffset: limits.pan ? (view.targetOffset.map((value) => clamp(value, -1, 1)) as Vec3) : [0, 0, 0],
+    targetOffset: limits.pan ? (view.targetOffset.map((value) => clamp(value, -1, 1)) as Vec3) : home,
   };
 }
 

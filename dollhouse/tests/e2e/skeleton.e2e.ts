@@ -953,6 +953,10 @@ test("showcase of things: bicycle on the wall, hose from the tap", async ({ page
   test.slow();
   await page.goto("/viewer?project=example-family-house");
   const canvas = await expectHouse(page);
+  // places below are from a picture with the house in its middle
+  await page
+    .locator("dollhouse-viewer")
+    .evaluate((el: HTMLElement & { setView(view: object): void }) => el.setView({ targetOffset: [0, 0, 0] }));
   await page.waitForLoadState("networkidle");
   const box = await boxOf(canvas);
   // from the sky: a tree would be bent
@@ -1008,6 +1012,10 @@ test("playing in the garden: ball, hose, bicycle, tree, doors of the car", async
   test.slow();
   await page.goto("/viewer?project=example-family-house");
   const canvas = await expectHouse(page);
+  // places below are from a picture with the house in its middle
+  await page
+    .locator("dollhouse-viewer")
+    .evaluate((el: HTMLElement & { setView(view: object): void }) => el.setView({ targetOffset: [0, 0, 0] }));
   await page.waitForLoadState("networkidle");
   // from now on time stands still between the pictures
   await page.clock.install();

@@ -6,7 +6,7 @@
 import type { Config, ConfigLayer, ResolvedConfig } from "./types.ts";
 
 export const DEFAULT_CONFIG: ResolvedConfig = {
-  view: { azimuthDeg: 145, elevationDeg: 25, distance: 1, targetOffset: [0, 0, 0], frame: "house", fovDeg: 35 },
+  view: { azimuthDeg: 145, elevationDeg: 25, distance: 1, targetOffset: [0, -0.34, 0], frame: "house", fovDeg: 35 },
   responsive: { fit: "contain", padding: 0.08, breakpoints: [] },
   quality: { tier: "auto", maxPixelRatio: 2, adaptive: true },
   interior: { peel: { start: 0, control: "stepper", animate: true }, showWhenClosed: true },

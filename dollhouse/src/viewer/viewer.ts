@@ -397,7 +397,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     const lifts = inside(restingLifts(scene.levels, peel));
     const candidates = [start.elevationDeg, 40, 60, 80].flatMap((elevationDeg) =>
       [0, 25, -25, 50, -50, 75, -75, 110, -110, 145, -145, 180].map((aside) =>
-        clampView({ ...view, azimuthDeg: ahead + aside, elevationDeg }, config.limits),
+        clampView({ ...view, azimuthDeg: ahead + aside, elevationDeg }, config.limits, config.view.targetOffset),
       ),
     );
     const good = candidates.find((candidate) => {
@@ -533,7 +533,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   function glideTo(next: View, animate: boolean, arrived: () => void = () => {}): void {
     cancelGlide?.();
     cancelGlide = null;
-    const target = clampView(next, config.limits);
+    const target = clampView(next, config.limits, config.view.targetOffset);
     if (!animate || environment.reducedMotion() || !visible || !backend) {
       changeView(target);
       arrived();
@@ -568,7 +568,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
   }
 
   function changeView(next: View): void {
-    view = clampView(next, config.limits);
+    view = clampView(next, config.limits, config.view.targetOffset);
     requestDraw();
   }
 
@@ -599,7 +599,8 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
       void showTheme(config.theme.id);
     }
     // nobody has moved it yet: a screen which got another start view shows it. Otherwise only kept inside of the limits
-    const isAtStart = JSON.stringify(view) === JSON.stringify(clampView(viewOf(start), config.limits));
+    const isAtStart =
+      JSON.stringify(view) === JSON.stringify(clampView(viewOf(start), config.limits, config.view.targetOffset));
     changeView(isAtStart && byWidth ? viewOf(config.view) : view);
     restartChanged();
   }
@@ -1456,7 +1457,7 @@ export function createDollhouseViewer(el: HTMLElement, options: ViewerOptions) {
     },
     /** internal, for the tuner: the start view as a picture, whatever is looked at now */
     capture: (width: number, height: number): Promise<Blob | null> => {
-      const start = clampView(viewOf(config.view), config.limits);
+      const start = clampView(viewOf(config.view), config.limits, config.view.targetOffset);
       const camera = cameraFor(
         start,
         framed(),

@@ -142,7 +142,7 @@ describe("viewer", () => {
       const now = viewer.getView();
       viewer.setView(start);
       assert.deepStrictEqual([now.azimuthDeg, now.elevationDeg], [start.azimuthDeg, start.elevationDeg]);
-      return now.targetOffset.some((value) => value !== 0);
+      return now.targetOffset.some((value, axis) => value !== start.targetOffset[axis]);
     };
     for (const more of [{ button: 2 }, { button: 1 }, { shiftKey: true }, { metaKey: true }]) {
       send("pointerdown", 1, 0, more);
@@ -1601,7 +1601,7 @@ describe("tuner", () => {
     assert.deepStrictEqual(eye(), left);
     // one move = one step back
     byTestId("tuner-view-undo", el).click();
-    assert.deepStrictEqual((await saved()).view?.targetOffset, [0, 0, 0]);
+    assert.deepStrictEqual((await saved()).view?.targetOffset, [0, -0.34, 0]);
     // in another tab it is only looked at
     byTestId("tuner-tab-light", el).click();
     canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));

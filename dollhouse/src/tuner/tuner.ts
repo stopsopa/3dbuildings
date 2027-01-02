@@ -169,7 +169,7 @@ export function createDollhouseTuner(el: HTMLElement, options: TunerOptions) {
       if (remember) {
         earlier.push(before);
       }
-      const moved = [...now.targetOffset, ...before.targetOffset].some((value) => value !== 0);
+      const moved = JSON.stringify(now.targetOffset) !== JSON.stringify(before.targetOffset);
       change({
         "view.azimuthDeg": now.azimuthDeg,
         "view.elevationDeg": now.elevationDeg,
