@@ -5,7 +5,7 @@
  * the bones, so feathers slide over each other as real ones do, and nothing has to be stretched. Feet are put where the
  * ground is and the legs follow.
  *
- * Measures are those of a real pigeon, in metres. A crow is the same body with other shares (see SHAPES), made bigger. In its own space x is to its left, y up, z forwards. Headings as on the
+ * Measures are those of a real pigeon, in metres. A crow is the same body with other shares (see SHAPES), as big as a pigeon. In its own space x is to its left, y up, z forwards. Headings as on the
  * plan: 0 = up (towards -z), clockwise.
  */
 import type { Vec3 } from "../../core/parts.ts";
@@ -22,8 +22,6 @@ export const typeOfCoat = (coat: Coat): BirdType => (coat === "crow" || coat ===
 
 /** what differs between them, as shares of a pigeon */
 type Shape = {
-  /** how much bigger it is in life */
-  life: number;
   head: number;
   neck: number;
   beak: { long: number; thick: number };
@@ -40,11 +38,11 @@ type Shape = {
 };
 export const SHAPES: Record<BirdType, Shape> = {
   pigeon: {
-    ...{ life: 1, head: 1, neck: 1, beak: { long: 1, thick: 1 }, slim: 1, tail: 1, hand: 1, arm: 1, fingers: 0 },
+    ...{ head: 1, neck: 1, beak: { long: 1, thick: 1 }, slim: 1, tail: 1, hand: 1, arm: 1, fingers: 0 },
     ...{ legs: 1, beats: 1, bobs: 1 },
   },
   crow: {
-    ...{ life: 1.4, head: 1.16, neck: 1.14, beak: { long: 1.75, thick: 1.75 }, slim: 0.93, tail: 1.1, hand: 1.08 },
+    ...{ head: 1.16, neck: 1.14, beak: { long: 1.75, thick: 1.75 }, slim: 0.93, tail: 1.1, hand: 1.08 },
     ...{ arm: 1.16, fingers: 1, legs: 1.25, beats: 0.72, bobs: 0.3 },
   },
 };

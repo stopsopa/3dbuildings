@@ -192,8 +192,8 @@ type Foot = { at: Vec3; from: Vec3; to: Vec3; gone: number; seconds: number; hea
 
 /** surface: what is under a place. seconds of waiting, and everything else, are kept exactly */
 export function filmOf(bird: Bird, surface: Surface): Film {
-  const { life, beats, bobs } = shapeOf(bird.coat);
-  const size = bird.size * life;
+  const { beats, bobs } = shapeOf(bird.coat);
+  const { size } = bird;
   const random = randomOf(bird.id);
   const frames: number[] = [];
   const scenes: Scene[] = [];

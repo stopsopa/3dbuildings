@@ -370,12 +370,10 @@
       ],
       "walls": {
         "v-34": {
-          "kind": "low",
-          "height": 0.9
+          "kind": "none"
         },
         "v-35": {
-          "kind": "low",
-          "height": 0.9
+          "kind": "none"
         }
       }
     }
@@ -1091,7 +1089,44 @@
       }
     }
   ],
-  "railings": [],
+  "railings": [
+    {
+      "id": "railing-08558fvf3c",
+      "level": "level-2",
+      "path": [
+        {
+          "id": "v-ik2sbwbqgk",
+          "x": 6,
+          "z": 5
+        },
+        {
+          "id": "v-2xunybt7oa",
+          "x": 6,
+          "z": 9
+        }
+      ],
+      "height": 1,
+      "style": "bars"
+    },
+    {
+      "id": "railing-b4pfh54ko8",
+      "level": "level-2",
+      "path": [
+        {
+          "id": "v-3483afdlm1",
+          "x": 6,
+          "z": 9
+        },
+        {
+          "id": "v-pkauo1o26g",
+          "x": 3,
+          "z": 9
+        }
+      ],
+      "height": 1,
+      "style": "bars"
+    }
+  ],
   "roofs": [
     {
       "id": "roof-1",
@@ -1484,20 +1519,28 @@
       "id": "icon-1",
       "anchor": {
         "entityId": "room-3",
-        "edgeId": "v-10",
-        "x": 2.4,
-        "y": 2.4,
-        "z": 0.18,
+        "x": 1.0848,
+        "y": 2.65,
+        "z": -1.2826,
         "normal": [
           0,
-          0,
-          1
+          1,
+          0
         ]
       },
       "picture": "phone",
       "color": "#188038",
       "label": "Arrange a visit",
-      "event": "contact.open"
+      "event": "contact.open",
+      "camera": {
+        "towards": [
+          -0.6645,
+          -0.4548,
+          0.5929
+        ],
+        "angleDeg": 70,
+        "reach": 5.5
+      }
     },
     {
       "id": "icon-2",
@@ -1617,7 +1660,7 @@
   "birds": [
     {
       "id": "bird-8g4jshdfmi",
-      "coat": "grey",
+      "coat": "crow",
       "size": 2,
       "delaySec": 3,
       "againSec": 15,

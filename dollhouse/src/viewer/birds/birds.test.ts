@@ -259,11 +259,12 @@ describe("birds of a house", () => {
     assert.ok((birds.at(ends + 8.1).birds[0]?.pose.air ?? 0) > 0.9, "flying in");
   });
 
-  it("a crow is bigger than a pigeon of the same size", () => {
+  it("a crow is as big as a pigeon", () => {
     const birds = createBirds();
     birds.set([bird, { ...bird, id: "bird-2", coat: "crow" }], house.parts);
     const [pigeon, crow] = birds.at(3 + sceneOf("w").from + 3).birds;
-    assert.ok((crow?.pose.size ?? 0) > (pigeon?.pose.size ?? 9) * 1.3);
+    assert.ok(pigeon && crow);
+    assert.strictEqual(crow.pose.size, pigeon.pose.size);
   });
 
   it("its shadow is dark under its feet and gone when it is high", () => {
